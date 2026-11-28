@@ -460,6 +460,13 @@ class LiveEngine:
             self.log(f"Extra paper accounts not loaded: {e}")
         self.state = MarketState()
         self.state.clock = self.clock
+        try:                                         # 3.12: footprint chart (live/footprint.py): each trade by price, display only
+            from . import footprint as _fpm
+            self.fp = _fpm.Book()
+            self.state.fp = self.fp
+        except Exception as e:
+            self.fp = None
+            self.log(f"Footprint chart off: {e}")
         try:                                         # 3.11: each index's volume from its member stocks (shown, recorded; nothing trades on it)
             from lab import idxflow as _ixf
             self.ixlive, self.ixflow = _ixf.Live(self.data_dir), {}
@@ -468,6 +475,17 @@ class LiveEngine:
             self.log(f"Index volume from stocks off: {e}")
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
+        if getattr(self, "fp", None) is not None:   # 3.12: a stock's own trades; an index's near-month futures
+            try:
+                self.fp.set_keys({**{u.key: (s, s) for s, u in self.uni.underlyings.items() if not u.is_index},
+                                  **{u.fut_key: (s, f"{s} futures (near month)") for s, u in self.uni.underlyings.items()
+                                     if u.is_index and u.fut_key}})
+                if not is_practice(self.source):     # a restart in the day: today's trades so far come back
+                    got = self.fp.restore(self.data_dir, day)
+                    if got:
+                        self.log(f"Footprint: {got:,} trades of today restored")
+            except Exception as e:
+                self.log(f"Footprint set-up failed: {e}")
         self.recorder = Recorder(Path(self.data_dir) / "replay" if self.source == "replay" else self.data_dir,
                                  self.source, day)        # 2.76: a replay never writes into the real recordings
         self.tracker = Tracker(self.store, self.source)
@@ -1061,6 +1079,9 @@ class LiveEngine:
                 self._guard("Candle scanner", self.cdl.tick, now)
             if self._every("vault_bars", 1800):              # 2.96: its own thread (it held the loop 11.7 s after a restart)
                 self._save_bars_bg()
+            if getattr(self, "fp", None) is not None and not is_practice(self.source) and \
+                    self._every("fp_save", self._fp_every()):      # 3.12: the footprint's day so far, in its own thread
+                self._save_fp_bg()
             try:
                 if open_:
                     self.desk.tick(now)
@@ -1153,6 +1174,7 @@ class LiveEngine:
             self.log(f"Strategy desk close failed: {e}")
         self._compute_all(now, mins, emit=False)
         self._market_view()
+        self._save_fp_bg(prune=True)                 # 3.12: the footprint's whole day, older days beyond keep_days removed
         self.tracker.update(self.state, self.clock.ts(), force=True)
         try:
             self.shadow.update(self.state, self.clock.ts(), force=True)
@@ -1814,6 +1836,33 @@ class LiveEngine:
         snap = {s: [list(x) for x in rows] for s, rows in raw.items()}
         if snap:
             self.recorder.bars(snap)
+
+    def _fp_every(self) -> float:
+        try:
+            from .footprint import cfg as _fpc
+            return float(_fpc()["save_every_s"])
+        except Exception:
+            return 600.0
+
+    def _save_fp_bg(self, prune: bool = False):
+        """3.12: the footprint's day so far to data/footprint/<day>.npz in its own thread (one at a time); a sim / replay
+        never saves (its trades are not the market's)."""
+        th = getattr(self, "_fp_th", None)
+        if getattr(self, "fp", None) is None or is_practice(self.source) or (th is not None and th.is_alive()):
+            return
+
+        def go():
+            t0 = time.time()
+            try:
+                self.fp.save(self.data_dir)
+                if prune:
+                    from .footprint import prune as _prune
+                    _prune(self.data_dir)
+            except Exception as e:
+                self.log(f"Saving the footprint failed: {e}")
+            self.status["fp_save_ms"] = round((time.time() - t0) * 1000)
+        self._fp_th = threading.Thread(target=go, daemon=True, name="footprint-save")
+        self._fp_th.start()
 
     def _save_bars_bg(self):
         """2.96: the 30-minute save of the day's candles in its own thread, never inside the analysis pass; one at a time."""

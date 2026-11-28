@@ -529,17 +529,25 @@ def lab_table(data_dir, index: str, log=print, rebuild: bool = False) -> pd.Data
 # ------------------------------------------------------------------ live
 def flow_value(inst, closes: dict, since_min: int) -> tuple:
     """(buy rupees, sell rupees) of one stock's classified trades from minute `since_min` on (live/state.py flow:
-    [minute, buy qty, sell qty, n]), priced at that minute's close (else the last price)."""
+    [minute, buy qty, sell qty, n], the last 30 minutes only), priced at that minute's close (else the last price)."""
     b = s = 0.0
+    for _m, x, y in flow_minutes(inst, closes, since_min):
+        b += x
+        s += y
+    return b, s
+
+
+def flow_minutes(inst, closes: dict, since_min: int) -> list:
+    """[(minute, buy rupees, sell rupees)] of one stock from minute `since_min` on (within the feed's 30-minute window)."""
     if inst is None:
-        return b, s
+        return []
+    out = []
     for m, bq, sq, _n in list(getattr(inst, "flow", None) or ()):
         if m < since_min:
             continue
         px = closes.get(int(m)) or inst.ltp or 0.0
-        b += bq * px
-        s += sq * px
-    return b, s
+        out.append((int(m), bq * px, sq * px))
+    return out
 
 
 class Live:
@@ -551,6 +559,7 @@ class Live:
         self._prof: dict = {}
         self._busy = False
         self.last: dict = {}
+        self._flows: dict = {}            # (index, day) -> {(stock, minute): (buy rupees, sell rupees)}: the whole day
 
     def prof(self, index: str, day: dt.date) -> dict:
         """The usual volume per bar for today (previous 20 days on file), built once a day in a background thread:
@@ -600,12 +609,19 @@ class Live:
         pr = self.prof(index, day)
         f = facts(bars, w, prev, pr, k_last=k, frac_last=frac)
         now_min = int(now_ts // 60) * 60
-        b5 = s5 = bd = sd = 0.0
+        b5 = s5 = 0.0
+        fk = (index, day)                         # 3.12 fix: the feed keeps 30 minutes of flow; the day's total is
+        if fk not in self._flows:                 # kept here, minute by minute (from when the app started)
+            self._flows = {k: v for k, v in self._flows.items() if k[1] == day}
+            self._flows[fk] = {}
+        dayf = self._flows[fk]
         for s, i in insts.items():
-            x, y = flow_value(i, closes.get(s) or {}, now_min - 300)
-            b5, s5 = b5 + x, s5 + y
-            x, y = flow_value(i, closes.get(s) or {}, int(t0))
-            bd, sd = bd + x, sd + y
+            for m, x, y in flow_minutes(i, closes.get(s) or {}, int(t0)):
+                dayf[(s, m)] = (x, y)
+                if m >= now_min - 300:
+                    b5, s5 = b5 + x, s5 + y
+        bd = sum(v[0] for v in dayf.values())
+        sd = sum(v[1] for v in dayf.values())
         kc = k - 1 if frac < 1.0 and k > 0 else k            # the last finished bar
 
         def r(x, n=2):

@@ -457,6 +457,17 @@ def live_eval(sym: str, minutes: int = 45):
     return clean({"sym": sym, "minutes": minutes, "items": items[:20], "side": side, "lean": lean})
 
 
+@router.get("/api/live/footprint/{sym}")
+async def live_footprint(sym: str, tf: int = 5, n: int | None = None, row: float | None = None, day: str | None = None):
+    """3.12 footprint chart: buyers and sellers at each price inside every candle (live/footprint.py). Display only."""
+    from live import footprint
+    if day and not (len(day) == 10 and day[4] == "-" and day[7] == "-"):
+        raise HTTPException(400, "day must be YYYY-MM-DD")
+    n = max(5, min(200, int(n))) if n else None
+    row = float(row) if row and 0 < float(row) <= 10000 else None
+    return clean(await _run_blocking(footprint.view, engine(), sym.upper(), tf, n, row, day))
+
+
 @router.get("/api/live/fortune/{sym}")
 async def live_fortune(sym: str, tf: str = "15m"):
     """2.36 Fortune chart: ranges for the forming candle and the next few of a timeframe, from the symbol's own history

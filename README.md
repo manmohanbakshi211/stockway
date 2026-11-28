@@ -120,6 +120,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.12: footprint chart on the chart page (29 Nov 2026, testing)
+- **Mandeep (28-29 Nov):** a LuxAlgo footprint screenshot, "like this"; "fortune chart ke pehle or main chart ke baad
+  banao chart page par".
+- **What it shows (Chart page, between the main chart and the Fortune chart):** inside every candle (1, 3, 5 or 15
+  minutes), "sold x bought" at each price row; the box is the POC (the most traded row); a bold number is a diagonal
+  imbalance (3x the other side one row away); a coloured bar on the left of a candle marks 3+ stacked imbalances; the
+  band on the right is the value area (70% of the candle's volume); under each candle its delta (bought - sold), time
+  and volume. Row size Auto (about 12 rows a candle, from `row_steps`) or chosen; rows merge to fit the screen; older
+  candles with the arrows; earlier saved days from the day list.
+- **Gun (`live/footprint.py`):** each feed update that traded is already classified buyer / seller
+  (`live/state.py`); it is now also added to the footprint book by minute and price, with the minute's open / high /
+  low / close. A stock's own trades; an index's near-month futures (an index has no trades; the chart says so).
+  Saved every 10 minutes and at the close to `data/footprint/<day>.npz` (real market only; a sim / replay keeps its
+  trades in memory), restored after a restart in the day, 20 days kept. Numbers are the app's own classification of
+  Upstox's updates: close to, not equal to, the exchange's tick-by-tick data. History starts the day 3.12 runs.
+- **Bullets (`rules/footprint.json`):** timeframes, rows per candle, row steps, imbalance ratio and minimum share,
+  stacked count, value area, candles shown, save interval, days kept.
+- **API:** `GET /api/live/footprint/{sym}?tf=5&row=&day=`. Display only: nothing trades on it.
+- **Fix of 3.11:** the feed keeps only 30 minutes of buyer / seller flow per stock, so the index's "buyers' share today"
+  was really the last 30 minutes. `lab/idxflow.Live` now keeps the day's flow minute by minute (from when the app
+  started).
+- System & logins: "Footprint chart ..." and "Footprint recording each trade by price".
+
 ## 3.11: index volume, breadth and buyer / seller flow from the index's own stocks (28 Nov 2026, on trial)
 - **Mandeep (28 Nov):** "agar humein index ka volume nahi milta toh kyu na index me stocks hain unke volume se hum
   index ka volume banaye or is se setup shayad aur achha ho jaye".

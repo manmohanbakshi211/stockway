@@ -522,6 +522,18 @@ def static_checks(cfg: dict | None = None) -> list:
                         "shown on Live and the chart, kept with index alerts, tested in the Lab; nothing trades on it"))
     except Exception as e:
         out.append(_c("index_volume", "Index volume from its member stocks", False, f"could not load: {e}"))
+    try:                                             # 3.12: footprint chart
+        from live import footprint as _fp, state as _st
+        fc = _fp.cfg()
+        ok12 = (bool(fc.get("tfs")) and float(fc.get("imbalance_ratio") or 0) > 1 and 0 < float(fc.get("value_area") or 0) < 1
+                and "self.fp.add(" in inspect.getsource(_st.MarketState._classify))
+        out.append(_c("footprint", "Footprint chart: buyers and sellers at each price inside every candle (3.12, testing)", ok12,
+                      f"timeframes {', '.join(str(x) + 'm' for x in fc['tfs'])}; ~{fc['rows_per_candle']} rows a candle; imbalance "
+                      f"{fc['imbalance_ratio']}x; value area {round(100 * float(fc['value_area']))}%; a stock's own trades, an index's "
+                      f"near-month futures; saved every {int(fc['save_every_s']) // 60} min to data/footprint (real market only), "
+                      f"{fc['keep_days']} days kept; display only"))
+    except Exception as e:
+        out.append(_c("footprint", "Footprint chart", False, f"could not load: {e}"))
     return out
 
 
@@ -575,6 +587,13 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       + (f"; live weight with a price: " + ", ".join(f"{k} {round(100 * (v or 0))}%" for k, v in cov.items()) if cov else "")))
     except Exception as e:
         out.append(_c("index_volume_data", "Index members' history on disk", None, f"could not read: {e}"))
+    if engine is not None and getattr(engine, "fp", None) is not None:      # 3.12: footprint recording
+        fpb = engine.fp
+        age = (time.time() - fpb.saved_at) if fpb.saved_at else None
+        out.append(_c("footprint_rec", "Footprint recording each trade by price",
+                      True if fpb.n > 0 else (False if engine.running and getattr(engine, "trading_open", False) and fpb.keys else None),
+                      f"{len(fpb.keys)} instruments, {fpb.n:,} trades today" + (f", saved {int(age // 60)} min ago" if age is not None else "")
+                      if fpb.keys else "starts with the live scanner"))
     if engine is not None:
         hm = getattr(engine, "health", None)
         age = (time.time() - hm.last_check) if hm is not None and hm.last_check else None

@@ -339,7 +339,7 @@ function ixPanel(x) {
     <div><dt>Last 5-min bar</dt><dd>${x.val_bar_cr != null ? "₹" + fk(x.val_bar_cr) + " cr" : "–"} ${x.rvol_bar != null ? `<small class="muted">${x.rvol_bar.toFixed(2)}×</small>` : ""}</dd></div>
     <div><dt>Stocks up vs yesterday</dt><dd>${x.up_n} of ${x.with_price} <small class="muted">weight ${share(x.breadth)} up; since the open ${share(x.breadth_open)}</small></dd></div>
     <div><dt>Buyers vs sellers, 5 min</dt><dd>${x.delta_5m != null ? `<span class="${x.delta_5m > 0 ? "up" : "down"}">${pc(x.delta_5m)}</span>` : "–"}</dd></div>
-    <div><dt>Buyers' share today</dt><dd>${x.buy_share_day != null ? x.buy_share_day + "%" : "–"} ${x.cvd_cr != null ? `<small class="${x.cvd_cr >= 0 ? "up" : "down"}">net ₹${fk(x.cvd_cr)} cr</small>` : ""}</dd></div>
+    <div title="From when the app started today"><dt>Buyers' share today</dt><dd>${x.buy_share_day != null ? x.buy_share_day + "%" : "–"} ${x.cvd_cr != null ? `<small class="${x.cvd_cr >= 0 ? "up" : "down"}">net ₹${fk(x.cvd_cr)} cr</small>` : ""}</dd></div>
   </dl><p class="muted small" style="margin:6px 0 0">Information only (3.11, on trial): nothing trades on it until the Lab shows it helps on days it never saw.</p></div>`;
 }
 
@@ -2223,6 +2223,14 @@ async function pageChart() {
         <div class="panel tight" id="ch-scen-wrap"><h3>Scenarios <span class="muted small">next 5 / 15 / 60 min</span></h3><div id="ch-scen"><p class="muted small">Nifty and Bank Nifty.</p></div></div>
         <div class="panel tight"><h3>Setups today</h3><div id="ch-setups"></div></div>
         <div class="panel tight"><h3>Key levels</h3><div id="ch-levels"></div></div></aside></div>
+    <section class="fp panel tight" id="fp"><div class="toolbar" style="margin:0 0 6px"><div><h2 style="margin:0">Footprint <span class="pill p-amber">testing</span></h2>
+      <div class="small muted" id="fp-sub">Buyers and sellers at each price inside every candle</div></div>
+      <div class="btn-row small" style="margin:0;align-items:center"><div class="seg small-seg" id="fp-tfs"></div>
+        <label class="small">Row <select id="fp-row" aria-label="Price row size"><option value="">Auto</option></select></label>
+        <select id="fp-day" aria-label="Day"><option value="">Latest</option></select>
+        <button class="btn" id="fp-older" aria-label="Older candles">◀</button><button class="btn" id="fp-newer" aria-label="Newer candles">▶</button></div></div>
+      <div class="fp-wrap" id="fp-wrap"><canvas id="fp-canvas" aria-label="Footprint chart"></canvas></div>
+      <p class="small muted" id="fp-note" style="margin:6px 0 0"></p></section>
     <section class="fortune panel tight" id="fortune"><div class="toolbar" style="margin:0 0 6px"><div><h2 style="margin:0">Fortune chart <span class="pill p-amber">testing</span></h2>
       <div class="small muted" id="fo-sub">Fortune's own market: every candle is what it predicted, <span class="fo-up">blue = up</span>, <span class="fo-dn">orange = down</span></div></div>
       <div class="btn-row small" style="margin:0"><div class="seg small-seg" id="fo-tfs">${FO_TFS.map((t) => `<button data-fotf="${t}" aria-pressed="false">${t}</button>`).join("")}</div>
@@ -2303,7 +2311,106 @@ async function pageChart() {
   };
   if (await loadBars()) { overlay(); L.pageTimer = setTimeout(live, 2000); }
   mtfInit();
+  fpInit();
   fortuneInit();
+}
+
+/* 3.12 Footprint (live/footprint.py): inside every candle, "sell × buy" at each price row; box = POC (most volume),
+   bold = diagonal imbalance, band on the right = value area (70%), under each candle its delta. Display only. */
+const FP = { tf: null, row: "", day: "", off: 0, timer: null, last: null, key: null };
+const fpNum = (x) => { const a = Math.abs(x); return a < 1000 ? String(Math.round(x)) : a < 1e5 ? (x / 1e3).toFixed(a < 1e4 ? 1 : 0) + "K" : a < 1e7 ? (x / 1e5).toFixed(1) + "L" : (x / 1e7).toFixed(1) + "Cr"; };
+function fpInit() {
+  clearTimeout(FP.timer);
+  FP.tf = +(LS.get("fp_tf", 5)) || 5; FP.off = 0; FP.key = CH.sym; FP.last = null;
+  const older = $("#fp-older"), newer = $("#fp-newer"), rowSel = $("#fp-row"), daySel = $("#fp-day");
+  if (!older) return;
+  older.onclick = () => { FP.off += Math.max(1, (FP.vis || 4) - 1); if (FP.last) fpDraw(FP.last); };
+  newer.onclick = () => { FP.off = Math.max(0, FP.off - Math.max(1, (FP.vis || 4) - 1)); if (FP.last) fpDraw(FP.last); };
+  rowSel.onchange = () => { FP.row = rowSel.value; load(); };
+  daySel.onchange = () => { FP.day = daySel.value; FP.off = 0; load(); };
+  const load = async () => {
+    clearTimeout(FP.timer);
+    if (state.page !== "chart" || !$("#fp-canvas") || FP.key !== CH.sym) return;
+    let d;
+    try { d = await api(`/api/live/footprint/${encodeURIComponent(CH.sym)}?tf=${FP.tf}${FP.row ? `&row=${FP.row}` : ""}${FP.day ? `&day=${FP.day}` : ""}`); }
+    catch (e) { const n = $("#fp-note"); if (n) n.textContent = e.message; FP.timer = setTimeout(load, 30000); return; }
+    if (FP.key !== CH.sym) return;
+    FP.last = d;
+    const tfs = $("#fp-tfs");
+    if (tfs) { tfs.innerHTML = (d.tfs || [1, 3, 5, 15]).map((t) => `<button data-fptf="${t}" aria-pressed="${t === d.tf}">${t}m</button>`).join("");
+      tfs.querySelectorAll("[data-fptf]").forEach((b) => b.onclick = () => { FP.tf = +b.dataset.fptf; LS.set("fp_tf", FP.tf); FP.off = 0; load(); }); }
+    if (d.row && d.steps) { const ok = d.steps.filter((x) => x >= d.row / 4 && x <= d.row * 8);
+      rowSel.innerHTML = `<option value="">Auto${FP.row ? "" : ` (${d.row})`}</option>` + ok.map((x) => `<option value="${x}" ${String(x) === FP.row ? "selected" : ""}>${x}</option>`).join(""); }
+    daySel.innerHTML = `<option value="">Latest</option>` + (d.days || []).slice().reverse().map((x) => `<option value="${x}" ${x === FP.day ? "selected" : ""}>${x}</option>`).join("");
+    fpDraw(d);
+    const running = L.snap && L.snap.status && L.snap.status.running;
+    FP.timer = setTimeout(load, running && !FP.day && d.source === "live" ? 5000 : 60000);
+  };
+  window.removeEventListener("resize", fpResize); window.addEventListener("resize", fpResize);
+  load();
+}
+function fpResize() { if (state.page === "chart" && FP.last) fpDraw(FP.last); }
+function fpDraw(d) {
+  const cv = $("#fp-canvas"), wrap = $("#fp-wrap"), note = $("#fp-note"), sub = $("#fp-sub");
+  if (!cv || !wrap) return;
+  const W = wrap.clientWidth, H = wrap.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const cs = d.candles || [];
+  if (sub) sub.textContent = d.inst ? `${d.inst}${d.day ? " · " + d.day : ""}${d.source === "saved" ? " (saved)" : ""}` : "Buyers and sellers at each price inside every candle";
+  if (note) note.textContent = `${d.about || ""} Each cell: sold × bought at that price (shares or units); box = most traded price (POC); bold = 3× more than the diagonal row (imbalance); band on the right = where 70% traded; under each candle: bought − sold.`;
+  if (!cs.length) {
+    g.fillStyle = C.muted; g.font = "13px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center";
+    const msg = d.message || "No trades yet.", words = msg.split(" "), lines = []; let ln = "";
+    words.forEach((w) => { if (g.measureText(ln + " " + w).width > W - 40) { lines.push(ln); ln = w; } else ln = ln ? ln + " " + w : w; }); lines.push(ln);
+    lines.forEach((t, i) => g.fillText(t, W / 2, H / 2 - (lines.length - 1) * 9 + i * 18)); return;
+  }
+  const font = getComputedStyle(document.body).fontFamily;
+  const axisW = W < 600 ? 54 : 66, footH = 34, topH = 6, colW = W < 600 ? 86 : 122;
+  const nVis = Math.max(1, Math.floor((W - axisW) / colW)); FP.vis = nVis;
+  FP.off = Math.min(FP.off, Math.max(0, cs.length - nVis));
+  const end = cs.length - FP.off, vis = cs.slice(Math.max(0, end - nVis), end);
+  const base = Math.round((d.row || 0.05) * 100);
+  let lo = Infinity, hi = -Infinity;
+  vis.forEach((c) => { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h); c.rows.forEach((r) => { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[0] + base / 100); }); });
+  const plotH = H - footH - topH, need = Math.ceil((hi - lo) * 100 / base) + 1, k = Math.max(1, Math.ceil(need / Math.floor(plotH / 13)));
+  const rp = base * k, i0 = Math.floor(Math.round(lo * 100) / rp), i1 = Math.floor(Math.round(hi * 100) / rp), nr = i1 - i0 + 1, rh = plotH / nr;
+  const yRow = (i) => topH + (i1 - i) * rh, yPx = (p) => topH + (i1 + 1 - Math.round(p * 100) / rp) * rh;
+  const merged = vis.map((c) => { const m = new Map(); c.rows.forEach(([p, s, b, f]) => { const i = Math.floor(Math.round(p * 100) / rp), x = m.get(i) || [0, 0, 0];
+    x[0] += s; x[1] += b; x[2] |= f; m.set(i, x); }); return m; });
+  let mx = 1; merged.forEach((m) => m.forEach((x) => { mx = Math.max(mx, x[0] + x[1]); }));
+  g.strokeStyle = C.rule; g.lineWidth = 1; g.font = `10px ${font}`; g.textBaseline = "middle";
+  const xoff = (nVis - vis.length) * colW;          // the newest candle next to the price axis
+  vis.forEach((c, j) => {
+    const x0 = xoff + j * colW, cellX = x0 + 12, cellW = colW - 18, m = merged[j];
+    m.forEach((x, i) => {
+      const y = yRow(i), t = x[0] + x[1], inten = Math.min(1, t / mx);
+      g.fillStyle = alpha(x[1] >= x[0] ? C.up : C.down, 0.08 + 0.42 * inten); g.fillRect(cellX, y + 0.5, cellW, Math.max(1, rh - 1));
+      if (rh >= 11) {
+        g.textAlign = "right"; g.fillStyle = x[2] & 2 ? C.down : C.ink; g.font = `${x[2] & 2 ? "700 " : ""}10px ${font}`; g.fillText(fpNum(x[0]), cellX + cellW / 2 - 6, y + rh / 2);
+        g.textAlign = "center"; g.fillStyle = C.muted; g.font = `10px ${font}`; g.fillText("×", cellX + cellW / 2, y + rh / 2);
+        g.textAlign = "left"; g.fillStyle = x[2] & 1 ? C.up : C.ink; g.font = `${x[2] & 1 ? "700 " : ""}10px ${font}`; g.fillText(fpNum(x[1]), cellX + cellW / 2 + 6, y + rh / 2);
+      }
+    });
+    if (c.poc != null) { const i = Math.floor(Math.round(c.poc * 100) / rp); g.strokeStyle = C.amber; g.lineWidth = 2; g.strokeRect(cellX + 1, yRow(i) + 1, cellW - 2, Math.max(2, rh - 2)); g.lineWidth = 1; }
+    if (c.vah != null) { g.fillStyle = alpha(C.signal, 0.55); g.fillRect(x0 + colW - 5, yPx(c.vah), 2, Math.max(1, yPx(c.val) - yPx(c.vah))); }
+    (c.stacked || []).forEach(([a, b, side]) => { g.fillStyle = side === "buy" ? C.up : C.down; g.fillRect(cellX - 3, yPx(b), 2, Math.max(2, yPx(a) - yPx(b))); });
+    const up = c.c >= c.o, col = up ? C.up : C.down;
+    g.strokeStyle = col; g.beginPath(); g.moveTo(x0 + 5.5, yPx(c.h)); g.lineTo(x0 + 5.5, yPx(c.l)); g.stroke();
+    g.fillStyle = col; const yo = yPx(c.o), yc = yPx(c.c); g.fillRect(x0 + 3, Math.min(yo, yc), 5, Math.max(1, Math.abs(yc - yo)));
+    g.textAlign = "center"; g.font = `600 11px ${font}`; g.fillStyle = c.delta >= 0 ? C.up : C.down;
+    g.fillText(`Δ ${c.delta >= 0 ? "+" : ""}${fpNum(c.delta)}`, x0 + colW / 2, H - footH + 10);
+    g.font = `10px ${font}`; g.fillStyle = C.muted;
+    g.fillText(`${hm(c.t - 19800)} · ${fpNum(c.vol)}`, x0 + colW / 2, H - footH + 25);
+    g.strokeStyle = C.rule; g.beginPath(); g.moveTo(x0 + colW - 0.5, topH); g.lineTo(x0 + colW - 0.5, H - footH); g.stroke();
+  });
+  const ax = nVis * colW, step = Math.max(1, Math.ceil(16 / rh));
+  g.fillStyle = C.muted; g.textAlign = "left"; g.font = `10px ${font}`;
+  for (let i = i1; i >= i0; i -= step) g.fillText(fx(i * rp / 100), ax + 4, yRow(i) + rh / 2);
+  const last = vis[vis.length - 1];
+  if (last && FP.off === 0) { const y = yPx(last.c); g.setLineDash([3, 3]); g.strokeStyle = C.signal; g.beginPath(); g.moveTo(xoff, y); g.lineTo(ax, y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = C.signal; g.fillRect(ax, y - 8, axisW, 16); g.fillStyle = "#fff"; g.fillText(fx(last.c), ax + 4, y); }
+  if (k > 1) { g.fillStyle = C.muted; g.textAlign = "right"; g.fillText(`rows of ${rp / 100} (merged to fit)`, ax - 4, topH + 6); }
 }
 
 /* 2.36 Fortune chart: ranges for the forming candle and the next few, from the symbol's own history (testing) */
