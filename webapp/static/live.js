@@ -2358,7 +2358,7 @@ function fpDraw(d) {
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const cs = d.candles || [];
   if (sub) sub.textContent = d.inst ? `${d.inst}${d.day ? " · " + d.day : ""}${d.source === "saved" ? " (saved)" : ""}` : "Buyers and sellers at each price inside every candle";
-  if (note) note.textContent = `${d.about || ""} Each cell: sold × bought at that price (shares or units); box = most traded price (POC); bold = 3× more than the diagonal row (imbalance); band on the right = where 70% traded; under each candle: bought − sold.`;
+  if (note) note.textContent = `${d.about || ""} Left of each candle: sold at that price (red); right: bought (green); darker = more (shares or units). Box = most traded price (POC); ▲ / ▼ bold = 3× more than the other side one row away (imbalance); thin band on the right edge = where 70% traded; under each candle: bought − sold.`;
   if (!cs.length) {
     g.fillStyle = C.muted; g.font = "13px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center";
     const msg = d.message || "No trades yet.", words = msg.split(" "), lines = []; let ln = "";
@@ -2366,7 +2366,7 @@ function fpDraw(d) {
     lines.forEach((t, i) => g.fillText(t, W / 2, H / 2 - (lines.length - 1) * 9 + i * 18)); return;
   }
   const font = getComputedStyle(document.body).fontFamily;
-  const axisW = W < 600 ? 54 : 66, footH = 34, topH = 6, colW = W < 600 ? 86 : 122;
+  const axisW = W < 600 ? 54 : 66, footH = 34, topH = 6, colW = W < 600 ? 92 : 134;
   const nVis = Math.max(1, Math.floor((W - axisW) / colW)); FP.vis = nVis;
   FP.off = Math.min(FP.off, Math.max(0, cs.length - nVis));
   const end = cs.length - FP.off, vis = cs.slice(Math.max(0, end - nVis), end);
@@ -2378,38 +2378,45 @@ function fpDraw(d) {
   const yRow = (i) => topH + (i1 - i) * rh, yPx = (p) => topH + (i1 + 1 - Math.round(p * 100) / rp) * rh;
   const merged = vis.map((c) => { const m = new Map(); c.rows.forEach(([p, s, b, f]) => { const i = Math.floor(Math.round(p * 100) / rp), x = m.get(i) || [0, 0, 0];
     x[0] += s; x[1] += b; x[2] |= f; m.set(i, x); }); return m; });
-  let mx = 1; merged.forEach((m) => m.forEach((x) => { mx = Math.max(mx, x[0] + x[1]); }));
-  g.strokeStyle = C.rule; g.lineWidth = 1; g.font = `10px ${font}`; g.textBaseline = "middle";
+  let mx = 1; merged.forEach((m) => m.forEach((x) => { mx = Math.max(mx, x[0], x[1]); }));
+  g.lineWidth = 1; g.textBaseline = "middle";
   const xoff = (nVis - vis.length) * colW;          // the newest candle next to the price axis
+  // 3.12.1 (Mandeep: "lux algo wala mein toh dono side tha"): sellers on the left of the candle, buyers on the right
   vis.forEach((c, j) => {
-    const x0 = xoff + j * colW, cellX = x0 + 12, cellW = colW - 18, m = merged[j];
+    const x0 = xoff + j * colW, xc = x0 + colW / 2, m = merged[j];
+    const lx = x0 + 6, lw = xc - 5 - lx, rx = xc + 5, rw = x0 + colW - 6 - rx;
     m.forEach((x, i) => {
-      const y = yRow(i), t = x[0] + x[1], inten = Math.min(1, t / mx);
-      g.fillStyle = alpha(x[1] >= x[0] ? C.up : C.down, 0.08 + 0.42 * inten); g.fillRect(cellX, y + 0.5, cellW, Math.max(1, rh - 1));
+      const y = yRow(i), hh = Math.max(1, rh - 1);
+      if (x[0] > 0) { g.fillStyle = alpha(C.down, 0.07 + 0.55 * Math.min(1, x[0] / mx)); g.fillRect(lx, y + 0.5, lw, hh); }
+      if (x[1] > 0) { g.fillStyle = alpha(C.up, 0.07 + 0.55 * Math.min(1, x[1] / mx)); g.fillRect(rx, y + 0.5, rw, hh); }
       if (rh >= 11) {
-        g.textAlign = "right"; g.fillStyle = x[2] & 2 ? C.down : C.ink; g.font = `${x[2] & 2 ? "700 " : ""}10px ${font}`; g.fillText(fpNum(x[0]), cellX + cellW / 2 - 6, y + rh / 2);
-        g.textAlign = "center"; g.fillStyle = C.muted; g.font = `10px ${font}`; g.fillText("×", cellX + cellW / 2, y + rh / 2);
-        g.textAlign = "left"; g.fillStyle = x[2] & 1 ? C.up : C.ink; g.font = `${x[2] & 1 ? "700 " : ""}10px ${font}`; g.fillText(fpNum(x[1]), cellX + cellW / 2 + 6, y + rh / 2);
+        g.textAlign = "right"; g.fillStyle = x[2] & 2 ? C.down : x[0] ? C.ink : C.muted; g.font = `${x[2] & 2 ? "700 " : ""}10px ${font}`;
+        g.fillText((x[2] & 2 ? "▼" : "") + fpNum(x[0]), lx + lw - 3, y + rh / 2);
+        g.textAlign = "left"; g.fillStyle = x[2] & 1 ? C.up : x[1] ? C.ink : C.muted; g.font = `${x[2] & 1 ? "700 " : ""}10px ${font}`;
+        g.fillText(fpNum(x[1]) + (x[2] & 1 ? "▲" : ""), rx + 3, y + rh / 2);
       }
     });
-    if (c.poc != null) { const i = Math.floor(Math.round(c.poc * 100) / rp); g.strokeStyle = C.amber; g.lineWidth = 2; g.strokeRect(cellX + 1, yRow(i) + 1, cellW - 2, Math.max(2, rh - 2)); g.lineWidth = 1; }
-    if (c.vah != null) { g.fillStyle = alpha(C.signal, 0.55); g.fillRect(x0 + colW - 5, yPx(c.vah), 2, Math.max(1, yPx(c.val) - yPx(c.vah))); }
-    (c.stacked || []).forEach(([a, b, side]) => { g.fillStyle = side === "buy" ? C.up : C.down; g.fillRect(cellX - 3, yPx(b), 2, Math.max(2, yPx(a) - yPx(b))); });
+    if (c.poc != null) { const i = Math.floor(Math.round(c.poc * 100) / rp); g.strokeStyle = C.amber; g.lineWidth = 2; g.strokeRect(lx, yRow(i) + 1, x0 + colW - 6 - lx, Math.max(2, rh - 2)); g.lineWidth = 1; }
+    if (c.vah != null) { g.fillStyle = alpha(C.signal, 0.55); g.fillRect(x0 + colW - 3, yPx(c.vah), 2, Math.max(1, yPx(c.val) - yPx(c.vah))); }
+    (c.stacked || []).forEach(([a, b, side]) => { g.fillStyle = side === "buy" ? C.up : C.down;
+      g.fillRect(side === "buy" ? rx + rw - 2 : lx, yPx(b), 2, Math.max(2, yPx(a) - yPx(b))); });
     const up = c.c >= c.o, col = up ? C.up : C.down;
-    g.strokeStyle = col; g.beginPath(); g.moveTo(x0 + 5.5, yPx(c.h)); g.lineTo(x0 + 5.5, yPx(c.l)); g.stroke();
-    g.fillStyle = col; const yo = yPx(c.o), yc = yPx(c.c); g.fillRect(x0 + 3, Math.min(yo, yc), 5, Math.max(1, Math.abs(yc - yo)));
+    g.strokeStyle = col; g.beginPath(); g.moveTo(xc + 0.5, yPx(c.h)); g.lineTo(xc + 0.5, yPx(c.l)); g.stroke();
+    g.fillStyle = col; const yo = yPx(c.o), yc = yPx(c.c); g.fillRect(xc - 2, Math.min(yo, yc), 5, Math.max(1, Math.abs(yc - yo)));
     g.textAlign = "center"; g.font = `600 11px ${font}`; g.fillStyle = c.delta >= 0 ? C.up : C.down;
-    g.fillText(`Δ ${c.delta >= 0 ? "+" : ""}${fpNum(c.delta)}`, x0 + colW / 2, H - footH + 10);
+    g.fillText(`Δ ${c.delta >= 0 ? "+" : ""}${fpNum(c.delta)}`, xc, H - footH + 10);
     g.font = `10px ${font}`; g.fillStyle = C.muted;
-    g.fillText(`${hm(c.t - 19800)} · ${fpNum(c.vol)}`, x0 + colW / 2, H - footH + 25);
+    g.fillText(`${hm(c.t - 19800)} · ${fpNum(c.vol)}`, xc, H - footH + 25);
     g.strokeStyle = C.rule; g.beginPath(); g.moveTo(x0 + colW - 0.5, topH); g.lineTo(x0 + colW - 0.5, H - footH); g.stroke();
   });
   const ax = nVis * colW, step = Math.max(1, Math.ceil(16 / rh));
   g.fillStyle = C.muted; g.textAlign = "left"; g.font = `10px ${font}`;
-  for (let i = i1; i >= i0; i -= step) g.fillText(fx(i * rp / 100), ax + 4, yRow(i) + rh / 2);
+  const dec = rp % 100 === 0 ? 0 : rp % 10 === 0 ? 1 : 2;          // 0.05 rows need two decimals on the axis
+  const pxs = (v) => v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  for (let i = i1; i >= i0; i -= step) g.fillText(pxs(i * rp / 100), ax + 4, yRow(i) + rh / 2);
   const last = vis[vis.length - 1];
   if (last && FP.off === 0) { const y = yPx(last.c); g.setLineDash([3, 3]); g.strokeStyle = C.signal; g.beginPath(); g.moveTo(xoff, y); g.lineTo(ax, y); g.stroke(); g.setLineDash([]);
-    g.fillStyle = C.signal; g.fillRect(ax, y - 8, axisW, 16); g.fillStyle = "#fff"; g.fillText(fx(last.c), ax + 4, y); }
+    g.fillStyle = C.signal; g.fillRect(ax, y - 8, axisW, 16); g.fillStyle = "#fff"; g.fillText(pxs(last.c), ax + 4, y); }
   if (k > 1) { g.fillStyle = C.muted; g.textAlign = "right"; g.fillText(`rows of ${rp / 100} (merged to fit)`, ax - 4, topH + 6); }
 }
 

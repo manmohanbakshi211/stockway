@@ -382,7 +382,7 @@ def view(e, sym: str, tf: int = 5, n: int | None = None, row: float | None = Non
         if key and bk:
             label = (bk.names.get(key) or (sym, sym))[1]
     base = {"sym": sym, "tf": tf, "tfs": c["tfs"], "inst": label, "source": src, "days": saved_days(e.data_dir)[-int(c["keep_days"]):],
-            "about": "Buyers and sellers at each price inside every candle: sell x buy per row, from the app's own trade "
+            "about": "Buyers and sellers at each price inside every candle, from the app's own buyer / seller "
                      "classification of the feed (close to, not equal to, the exchange's tick data)."
                      + (" An index has no trades of its own: these are its near-month futures." if label and "futures" in label else "")}
     if not bk or not key:

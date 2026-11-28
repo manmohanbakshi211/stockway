@@ -123,6 +123,9 @@ Costs: Upstox data is free with an account. Claude uses the plan you already hav
 ## 3.12: footprint chart on the chart page (29 Nov 2026, testing)
 - **Mandeep (28-29 Nov):** a LuxAlgo footprint screenshot, "like this"; "fortune chart ke pehle or main chart ke baad
   banao chart page par".
+- **3.12.1 (Mandeep: "lux algo wala mein toh dono side tha"):** two sides, as TradingView's and LuxAlgo's footprints:
+  sold volume on the left of each candle (red), bought on the right (green), darker = more; ▼ / ▲ mark imbalances; price
+  axis with the row's decimals.
 - **What it shows (Chart page, between the main chart and the Fortune chart):** inside every candle (1, 3, 5 or 15
   minutes), "sold x bought" at each price row; the box is the POC (the most traded row); a bold number is a diagonal
   imbalance (3x the other side one row away); a coloured bar on the left of a candle marks 3+ stacked imbalances; the
