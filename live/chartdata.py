@@ -1138,14 +1138,30 @@ class ChartData:
             pats = self._chart_patterns(sym, T, o, h, l, c, ctx)
         except Exception as ex:
             pats = {"patterns": [], "swings": [], "structure": None, "error": str(ex)[:120]}
+        ixv, ix_note = None, None                    # 3.11: an index's volume bars = traded value of its member stocks
+        try:
+            from lab import idxflow
+            if sym in idxflow.indexes():
+                now_d = e.clock.now().date() if getattr(e, "clock", None) else dt.date.today()
+                tr = {s_: self.today_bars(s_) for s_ in idxflow.members(sym, now_d)} if live_m else {}
+                ixv = idxflow.chart_volume(e.data_dir, sym, t, tf, tr, today=now_d)
+                if ixv is not None:
+                    n_ = len(idxflow.members(sym, dates[-1]))
+                    ix_note = (f"Volume bars: rupees traded in the {n_} stocks of the index (crore a bar), from their own volume"
+                               + ("" if tf % 5 == 0 else "; earlier days need a 5-, 15-, 30- or 60-minute chart"))
+        except Exception:
+            ixv, ix_note = None, None
+        vol_bars = ixv if ixv is not None else v
         return {"sym": sym, "name": m.get("name"), "tf": tf, "spot": m.get("spot"), "chg_pct": m.get("chg_pct"), "scenario": scen, **pats,
                 "offline": ({"as_of": str(dates[-1]), "source": "saved 1-minute history" if (Path_(e.data_dir) / "history" / sym / "minutes.parquet").exists()
                              else "Yahoo Finance 5-minute bars"} if offline else None),
                 "candles": [{"time": int(a_), "open": round(float(b_), 2), "high": round(float(c_), 2), "low": round(float(d_), 2), "close": round(float(e_), 2)}
                             for a_, b_, c_, d_, e_ in zip(T, o, h, l, c)],
-                "volume": [{"time": int(a_), "value": float(x), "color": "rgba(30,138,90,.45)" if cc >= oo else "rgba(194,59,50,.45)"}
-                           for a_, x, cc, oo in zip(T, v, c, o)],
-                "has_volume": bool(np.nansum(v) > 0),
+                "volume": [{"time": int(a_), "value": round(float(x), 2) if ixv is not None else float(x),
+                            "color": "rgba(30,138,90,.45)" if cc >= oo else "rgba(194,59,50,.45)"}
+                           for a_, x, cc, oo in zip(T, np.nan_to_num(vol_bars), c, o)],
+                "has_volume": bool(np.nansum(vol_bars) > 0),
+                "volume_note": ix_note,
                 "series": {"vwap": line(vw), "u1": line(bands[0]), "d1": line(bands[1]), "u2": line(bands[2]), "d2": line(bands[3]),
                            "ema9": line(ta.ema(c, 9)), "ema21": line(ta.ema(c, 21)), "ema50": line(ta.ema(c, 50)),
                            "st_up": line(np.where(sd > 0, st, np.nan)), "st_dn": line(np.where(sd < 0, st, np.nan)),

@@ -120,6 +120,41 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.11: index volume, breadth and buyer / seller flow from the index's own stocks (28 Nov 2026, on trial)
+- **Mandeep (28 Nov):** "agar humein index ka volume nahi milta toh kyu na index me stocks hain unke volume se hum
+  index ka volume banaye or is se setup shayad aur achha ho jaye".
+- **Gun (`lab/idxflow.py`, the same code live and in the Lab):** from the member stocks' bars, for every 5-minute bar:
+  rupees traded (the index's "volume"), that volume vs the usual for the same time of day (previous 20 days, each stock
+  weighed by its index weight, one stock capped at 10x), weighted breadth vs yesterday's close and vs today's open,
+  rupee volume of rising minus falling bars, stocks up, and the weight that has a price (a fact is unknown below half).
+  Live it also adds the buyer / seller split of the stocks' trades (the app's trade classifier, in rupees).
+- **Bullet (`rules/index_members.json`, dated):** Nifty 50 (stockmojo, 23 Nov 2026) and Bank Nifty: 12 banks before the
+  rejig, 14 from 31 Dec 2025 (Yes Bank, Union Bank added), weights after the last tranche (NSE factsheet, 30 Oct 2026).
+  Old entries keep their old values. Where a stock joined or left earlier without an entry, the past uses today's list
+  (a small bias, written in every study). The heavyweights file (`rules/heavyweights.json`) is unchanged.
+- **Data:** the 5-year download fetches the member stocks' 5-minute bars first (Dhan `/charts/intraday`, 90-day windows,
+  5 years, through `lab/dhan.py`: the shared speed limit and daily count). About 1,400 calls once, then one a stock a
+  day; resumable; the last saved day is fetched again; never in market hours (the job already pauses). Only in the full
+  download, not in a download of chosen stocks. Files: `data/lab5y/members/<stock>.parquet`, `manifest.json`.
+- **Checked on the recording of 27 Nov:** all 50 Nifty and 14 Bank Nifty stocks were in it; Nifty's stocks traded
+  Rs29,786 crore that day; weighted breadth since the open moved with the index (correlation 0.96 Nifty, 0.93 Bank
+  Nifty over the day's 5-minute bars).
+- **Live (information only):** every 30 seconds for Nifty and Bank Nifty (`LiveEngine._ixflow_tick`), on the index
+  cards ("Stocks' volume ... x usual so far, N of 50 stocks up, buyers N% today"), a panel on the index's page, kept with
+  each index alert (`data.ixflow`). The usual level is read from the member files in the background once a day; until
+  then (or before the first download) the rest shows without it.
+- **Chart:** an index's volume bars are now its stocks' rupee volume (crore a bar): today from the feed, earlier days from
+  the member files (5-minute and longer charts). The chart's VWAP for an index is unchanged (each bar counts equally) and
+  the server's VWAP lines are unchanged too (the volume is only drawn).
+- **Study (`lab/idxflow_study.py`, nightly on the 5-year Lab after the day-type forecaster, or Strategy Lab → "Index
+  volume from its stocks" → Run now), shadow only:** (1) the day-type forecaster at 09:45 and every 3.10 checkpoint,
+  walk-forward by month, its own facts vs its own facts + the stocks' volume so far, breadth and up / down volume, same
+  days and models; (2) opening-range breakouts on the index with busy vs thin stock volume and with vs against breadth
+  and flow; (3) Aseem 2.4 (RSI + Volume Oscillator 5,10), untestable before for lack of index volume. Index moves in %,
+  no option prices or costs. Nothing joins the Lab bar table (FEATURES), a rule, an alert or a paper trade until it
+  wins on days it never saw and Mandeep says so.
+- System & logins: "Index volume, breadth and flow from its member stocks" and "Index members' 5-minute history on disk".
+
 ## 3.10: the day type read during the morning; "Trailing · protect" and "Trailing · day type" (26 Nov 2026, on trial)
 - **Mandeep (26 Nov):** "trailing ke liye kya aisa best karein jo bade profitable traders karte hain ki profit mein aakar
   loss na le" ... "different day type par kaisa kaam karega" ... "ye sab solve karo".

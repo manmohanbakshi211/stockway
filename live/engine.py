@@ -460,6 +460,12 @@ class LiveEngine:
             self.log(f"Extra paper accounts not loaded: {e}")
         self.state = MarketState()
         self.state.clock = self.clock
+        try:                                         # 3.11: each index's volume from its member stocks (shown, recorded; nothing trades on it)
+            from lab import idxflow as _ixf
+            self.ixlive, self.ixflow = _ixf.Live(self.data_dir), {}
+        except Exception as e:
+            self.ixlive, self.ixflow = None, {}
+            self.log(f"Index volume from stocks off: {e}")
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
         self.recorder = Recorder(Path(self.data_dir) / "replay" if self.source == "replay" else self.data_dir,
@@ -1029,6 +1035,7 @@ class LiveEngine:
             if self.dguard is not None:              # before the alerts: a suspect price holds its symbol's alerts
                 self._guard("Data quality guard", self.dguard.check, now)
             open_ = self.trading_open                # 2.48: no alert, paper or bench trade outside an open session
+            self._ixflow_tick(now)                   # 3.11: before the metrics, so the index cards carry it
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
@@ -1275,6 +1282,9 @@ class LiveEngine:
                 if vix:
                     m["vol"]["vix_pct"] = percentile(vix["ltp"], (self.daily.get("_vix") or {}).get("closes") or [])
                 m["regime"] = self.regimes[sym] = regime(m, mins, self.open_marks[sym], vix["chg_pct"] if vix else None)
+                ixr = (getattr(self, "ixflow", None) or {}).get(sym)
+                if ixr:                               # 3.11: volume, breadth and flow from the index's stocks
+                    m["ixflow"] = ixr
             if emit:
                 try:
                     new_alerts += detectors.run(m, self.prev.get(sym), dcfg, mins)
@@ -1292,6 +1302,27 @@ class LiveEngine:
             self.vix_prev = vix["ltp"]
         for a in sorted(new_alerts, key=lambda a: -a["severity"]):
             self._emit_safe(a, now, lc)
+
+    def _ixflow_tick(self, now):
+        """3.11 (Mandeep, 28 Nov): each index's volume, breadth and buyer / seller flow made from its member stocks
+        (lab/idxflow.py, the same code as the Lab), every 30 seconds. Shown on the Live page and the chart, recorded
+        on index alerts; nothing trades on it."""
+        if getattr(self, "ixlive", None) is None or not self.uni or not self.state or not self._every("ixflow", 30):
+            return
+        t1 = time.perf_counter()
+        try:
+            from lab import idxflow
+            keys = {s: u.key for s, u in self.uni.underlyings.items() if not u.is_index}
+            for sym in idxflow.indexes():
+                if sym not in self.uni.underlyings:
+                    continue
+                x = self.ixlive.compute(self.state, sym, now.date(), now.timestamp(), keys)
+                if x:
+                    self.ixflow[sym] = x
+        except Exception as e:
+            if self._every("ixflow_err", 600, clock_time=False):
+                self.log(f"Index volume from stocks skipped: {e}")
+        self._prof["Index volume from its stocks"] = time.perf_counter() - t1
 
     def _trading_open(self, now) -> bool:
         """2.48: alerts and trades only while an NSE session is open (calendar: holidays, special sessions) and the
@@ -2247,6 +2278,13 @@ class LiveEngine:
         except Exception as e:
             if self._every("strict_err", 600, clock_time=False):
                 self.log(f"Strict test verdict skipped: {e}")
+        try:                                         # 3.11: the index's volume / breadth / flow from its stocks, kept with the alert
+            ixr = (getattr(self, "ixflow", None) or {}).get(a["sym"]) if a.get("is_index") else None
+            if ixr and ts - float(ixr.get("as_of") or 0) <= 300:
+                from lab.idxflow import slim as _ix_slim
+                a["data"]["ixflow"] = _ix_slim(ixr)
+        except Exception:
+            pass
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
         new_story = not s or ts - s["last"] > STORY_GAP_MIN * 60
@@ -3209,6 +3247,10 @@ class LiveEngine:
                         proc.run("daytype", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
                     except Exception as e:
                         log(f"[5y] Day-type forecaster failed: {e}")
+                    try:                                  # 3.11: index volume from its stocks, tested (shadow, reports only)
+                        proc.run("idxflow", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
+                    except Exception as e:
+                        log(f"[5y] Index volume study failed: {e}")
                     proc.run("factory", r5, log=lambda m: log("[5y] " + m), n_random=3000, n_mutate=1500, pause=self.lab_paused)
                     try:                                  # 2.87: Trend Rider on five years of Nifty / Bank Nifty
                         proc.run("rider", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)

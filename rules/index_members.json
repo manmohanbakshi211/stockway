@@ -1,0 +1,42 @@
+{
+ "about": "3.11 (Mandeep, 28 Nov 2026: 'index ka volume nahi milta toh kyu na index me stocks hain unke volume se hum index ka volume banaye'). Which stocks make up each index, with their approximate index weights, by date. lab/idxflow.py (the same code live and in the Lab) builds the index's volume, breadth and buyer / seller flow from these stocks. Each entry is valid from its 'since' date; when NSE changes the index, add a new entry with a new date and keep the old ones, so past tests stay the same. Weights are shares of the index; only their relative size matters (they are scaled to add up to 1). Traded value (rupees) needs no weights; the weights decide how much each stock counts in breadth and relative volume.",
+ "survivorship": "Older entries use the members we have a source for. Where a stock joined or left the index earlier and no dated entry records it, the past uses today's list: a small bias in old breadth / volume numbers, noted in every study.",
+ "NIFTY": [
+  {"since": "2021-01-01",
+   "source": "stockmojo.in Nifty 50 index weightage, as of 23 Nov 2026 (current list used for the past: see 'survivorship')",
+   "weights": {"HDFCBANK": 10.54, "ICICIBANK": 8.81, "RELIANCE": 7.52, "BHARTIARTL": 5.12, "LT": 4.17, "SBIN": 3.79,
+               "INFY": 3.41, "AXISBANK": 3.32, "KOTAKBANK": 2.84, "BAJFINANCE": 2.53, "M&M": 2.51, "ITC": 2.43,
+               "ETERNAL": 2.26, "TCS": 1.97, "SUNPHARMA": 1.88, "TITAN": 1.84, "HINDUNILVR": 1.57, "TATASTEEL": 1.48,
+               "MARUTI": 1.47, "NTPC": 1.46, "ADANIPORTS": 1.36, "BEL": 1.32, "HINDALCO": 1.32, "SHRIRAMFIN": 1.29,
+               "BSE": 1.24, "HCLTECH": 1.22, "ULTRACEMCO": 1.22, "JSWSTEEL": 1.17, "POWERGRID": 1.13, "BAJAJ-AUTO": 1.12,
+               "GRASIM": 1.11, "INDIGO": 1.05, "ASIANPAINT": 1.04, "COALINDIA": 0.97, "BAJAJFINSV": 0.96, "ADANIENT": 0.96,
+               "EICHERMOT": 0.94, "NESTLEIND": 0.92, "TECHM": 0.91, "ONGC": 0.85, "APOLLOHOSP": 0.85, "TRENT": 0.83,
+               "SBILIFE": 0.74, "CIPLA": 0.74, "DRREDDY": 0.73, "MAXHEALTH": 0.70, "JIOFIN": 0.68, "TATACONSUM": 0.60,
+               "TMPV": 0.56, "HDFCLIFE": 0.54}}
+ ],
+ "BANKNIFTY": [
+  {"since": "2021-01-01",
+   "source": "12 banks before the SEBI / NSE rejig (Business Standard, 31 Oct 2025). Top five weights from an older NSE Nifty Bank factsheet (28.71 / 24.65 / 10.12 / 8.95 / 8.93); the other seven approximate",
+   "approx": true,
+   "weights": {"HDFCBANK": 28.71, "ICICIBANK": 24.65, "SBIN": 10.12, "AXISBANK": 8.95, "KOTAKBANK": 8.93, "INDUSINDBK": 4.0,
+               "FEDERALBNK": 3.2, "BANKBARODA": 3.0, "IDFCFIRSTB": 2.6, "AUBANK": 2.5, "PNB": 1.8, "CANBK": 1.8}},
+  {"since": "2025-12-31",
+   "source": "Yes Bank and Union Bank added from 31 Dec 2025 (NSE press release, 1 Dec 2025); weights as of mid-January 2026 (5paisa: 25.1 / 20.2 / 9.6 / 9.3 / 9.2 / 4.3 / 3.7 / 3.6 / 3.6); Bank of Baroda, PNB, Canara, Yes, Union approximate",
+   "approx": true,
+   "weights": {"HDFCBANK": 25.1, "ICICIBANK": 20.2, "SBIN": 9.6, "AXISBANK": 9.3, "KOTAKBANK": 9.2, "FEDERALBNK": 4.3,
+               "INDUSINDBK": 3.7, "AUBANK": 3.6, "IDFCFIRSTB": 3.6, "BANKBARODA": 3.4, "PNB": 2.8, "CANBK": 2.8,
+               "YESBANK": 1.5, "UNIONBANK": 1.0}},
+  {"since": "2026-03-30",
+   "source": "After the fourth and last rejig tranche (March 2026). Top ten from the NSE Nifty Bank factsheet of 30 Oct 2026; Canara, PNB, Yes, Union (the other 12.14%) approximate",
+   "approx": true,
+   "weights": {"HDFCBANK": 18.18, "ICICIBANK": 14.99, "KOTAKBANK": 11.28, "AXISBANK": 9.97, "SBIN": 9.94, "FEDERALBNK": 7.02,
+               "INDUSINDBK": 4.62, "AUBANK": 4.14, "IDFCFIRSTB": 4.01, "BANKBARODA": 3.71, "CANBK": 3.4, "PNB": 3.2,
+               "YESBANK": 3.0, "UNIONBANK": 2.54}}
+ ],
+ "study": {
+  "about": "What lab/idxflow_study.py tests on the 5-year Lab (shadow: it changes nothing anyone trades). Each result is on days the models never saw (walk-forward by month) or split in two halves of the years, to see if it holds.",
+  "breakout": {"or_bars": 3, "last_tod": 225, "fwd_min": [30, 60], "rvol_high": 1.3, "rvol_low": 0.8},
+  "aseem_24": {"rsi_n": 14, "rsi_low": 32, "rsi_high": 68, "vo_fast": 5, "vo_slow": 10, "vo_max": -25, "fwd_min": [30, 60], "gap_bars": 6},
+  "daytype_facts": ["ix_rvol_cum", "ix_breadth_abs", "ix_breadth_dir", "ix_flow_dir"]
+ }
+}

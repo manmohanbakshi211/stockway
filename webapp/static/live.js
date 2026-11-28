@@ -314,12 +314,33 @@ function indexCard(m) {
       <div><dt>Flip</dt><dd>${m.gex.flip ? fk(Math.round(m.gex.flip)) : "–"}</dd></div>` : ""}
     </dl>
     ${m.regime && m.regime.code !== "opening" ? `<p class="ic-regime"><b>${esc(m.regime.label)}</b></p>` : ""}
+    ${ixLine(m.ixflow)}
     ${idxMore(m)}
     ${depthLine(L.snap && L.snap.depth ? L.snap.depth[m.sym] : null)}
     ${biasMeter(m.score)}
     ${m.reasons && m.reasons.length ? `<p class="ic-why">${esc(m.reasons.slice(0, 3).join(" · "))}</p>` : ""}
     <p class="ic-asof">${L.snap ? asOf(L.snap.status && !L.snap.status.running && L.snap.last_session ? L.snap.last_session.asof : L.snap.fetched, L.snap.status && !L.snap.status.running ? "Last session's data" : "Data fetched at") : ""}</p>
   </a>`;
+}
+
+/* 3.11: the index's volume, breadth and buyer / seller flow, made from its member stocks (information only) */
+function ixLine(x) {
+  if (!x || !x.words) return "";
+  const rv = x.rvol_day;
+  return `<p class="ic-why" title="Made from the ${x.members} stocks of the index: their rupee volume vs the usual for this time of day (20 days), how many are up, and the buyer / seller split of their trades. Information only.">📊 <b>Stocks' volume</b> <span class="${rv == null ? "" : rv >= 1.3 ? "amber" : rv <= 0.8 ? "muted" : ""}">${esc(x.words)}</span></p>`;
+}
+
+function ixPanel(x) {
+  if (!x) return "";
+  const pc = (v) => v == null ? "–" : `${v > 0 ? "+" : ""}${Math.round(v)}%`;
+  const share = (b) => b == null ? "–" : `${Math.round(50 * (b + 1))}%`;
+  return `<div class="panel tight"><h3>Index volume <small class="muted">(from its ${x.members} stocks)</small></h3><dl class="kvs">
+    <div><dt>Traded today</dt><dd>${x.val_day_cr != null ? "₹" + fk(x.val_day_cr) + " cr" : "–"} ${x.rvol_day != null ? `<small class="${x.rvol_day >= 1.3 ? "amber" : "muted"}">${x.rvol_day.toFixed(2)}× usual by now</small>` : `<small class="muted">usual level needs the 5-year download</small>`}</dd></div>
+    <div><dt>Last 5-min bar</dt><dd>${x.val_bar_cr != null ? "₹" + fk(x.val_bar_cr) + " cr" : "–"} ${x.rvol_bar != null ? `<small class="muted">${x.rvol_bar.toFixed(2)}×</small>` : ""}</dd></div>
+    <div><dt>Stocks up vs yesterday</dt><dd>${x.up_n} of ${x.with_price} <small class="muted">weight ${share(x.breadth)} up; since the open ${share(x.breadth_open)}</small></dd></div>
+    <div><dt>Buyers vs sellers, 5 min</dt><dd>${x.delta_5m != null ? `<span class="${x.delta_5m > 0 ? "up" : "down"}">${pc(x.delta_5m)}</span>` : "–"}</dd></div>
+    <div><dt>Buyers' share today</dt><dd>${x.buy_share_day != null ? x.buy_share_day + "%" : "–"} ${x.cvd_cr != null ? `<small class="${x.cvd_cr >= 0 ? "up" : "down"}">net ₹${fk(x.cvd_cr)} cr</small>` : ""}</dd></div>
+  </dl><p class="muted small" style="margin:6px 0 0">Information only (3.11, on trial): nothing trades on it until the Lab shows it helps on days it never saw.</p></div>`;
 }
 
 /* 2.29: day / 52-week / all-time range, merged support and resistance, daily and weekly trend */
@@ -1031,7 +1052,7 @@ function symInsights(d) {
     <div><dt>Call wall / put wall</dt><dd><span class="down">${g.call_wall ? fk(g.call_wall) : "–"}</span> / <span class="up">${g.put_wall ? fk(g.put_wall) : "–"}</span></dd></div>
   </dl><p class="muted small" style="margin:6px 0 0">${g.regime === "pinning" ? "Dealers hedge against the move: dips get bought, rallies sold. Price tends to stick near big strikes." : "Dealers hedge with the move: breaks can run fast. Below the flip, volatility rises."} Standard assumption: dealers are long calls and short puts.</p></div>` : "";
   const regBox = r && r.code !== "opening" ? `<div class="panel tight"><h3>Day type: ${esc(r.label)}</h3><p class="small" style="margin:0">${esc(r.detail)}</p></div>` : "";
-  return `<div class="insights">${volBox}${flowBox}${gBox}${regBox}</div>
+  return `<div class="insights">${volBox}${flowBox}${m.is_index ? ixPanel(m.ixflow) : ""}${gBox}${regBox}</div>
     <div class="plans">${planCard("up", d.levels.up, d.structure.up)}${planCard("down", d.levels.down, d.structure.down)}</div>
     ${g && g.profile ? `<div class="chart" id="gex-chart" style="height:220px;margin-top:14px"></div>` : ""}`;
 }
@@ -2221,7 +2242,7 @@ async function pageChart() {
         <aside class="mtf-side panel tight" id="mtf-s-${tf}"><h3>${tf} scene</h3><p class="muted small">Loading…</p></aside></div>`).join("")}</div>
       <div class="panel tight" style="margin-top:12px"><h3>Confluence zones <span class="muted small">where levels from 2+ timeframes meet</span></h3><div id="mtf-conf"><p class="muted small">Loading…</p></div></div>
     </section>
-    <p class="note">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts. ${""}Index VWAP counts each bar equally (indices have no volume).</p>`;
+    <p class="note">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts. <span id="ch-volnote"></span>Index VWAP counts each bar equally (an index has no volume of its own; its volume bars, where shown, are its stocks').</p>`;
   $("#ch-sym").onchange = (e) => { location.hash = `#/chart?s=${encodeURIComponent(e.target.value)}&tf=${CH.tf}`; };
   main.querySelectorAll("[data-tf]").forEach((b) => b.onclick = () => { LS.set("ch2_tf", b.dataset.tf); location.hash = `#/chart?s=${encodeURIComponent(CH.sym)}&tf=${b.dataset.tf}`; });
   main.querySelectorAll("[data-tog]").forEach((c) => c.onchange = () => { LS.set("ch2_" + c.dataset.tog, c.checked); const r = CH.chart && CH.chart.timeScale().getVisibleLogicalRange(); buildChart(); drawBars(false); if (CH.data) drawChart(CH.data, false); if (r) CH.chart.timeScale().setVisibleLogicalRange(r); });
@@ -2245,7 +2266,8 @@ async function pageChart() {
     try {
       const r = await api(`/api/live/candles/${encodeURIComponent(CH.sym)}?tf=${CH.tf}`);
       if (!r.candles.length) throw new Error(r.message || "No candles yet.");
-      CH.bars = r.candles; CH.vol = r.volume; CH.more = r.more; CH.src = r.source; CH.hasVol = r.has_volume;
+      CH.bars = r.candles; CH.vol = r.volume; CH.more = r.more; CH.src = r.source; CH.hasVol = r.has_volume; CH.volNote = r.volume_note || null;
+      const vn = $("#ch-volnote"); if (vn) vn.textContent = CH.volNote ? CH.volNote + ". " : "";
       if (!CH.chart) buildChart();
       drawBars(true);
     } catch (err) {
@@ -2713,7 +2735,7 @@ function drawBars(first) {
   const put = (ser, arr, from = 0) => ser && ser.setData(B.map((b, i) => (arr[i] == null || i < from ? null : { time: b.time, value: arr[i] })).filter(Boolean));
   if (S.ema9) { put(S.ema9, IND.ema(c, 9), 8); put(S.ema21, IND.ema(c, 21), 20); put(S.ema50, IND.ema(c, 50), 49); }
   if (S.st_up) { const st = IND.st(h, l, c); put(S.st_up, st.line.map((x, i) => (st.dir[i] > 0 ? x : null)), 10); put(S.st_dn, st.line.map((x, i) => (st.dir[i] < 0 ? x : null)), 10); }
-  if (S.vwap) { const w = IND.vwap(B, CH.vol); put(S.vwap, w.v); put(S.u1, w.u1); put(S.d1, w.d1); put(S.u2, w.u2); put(S.d2, w.d2); }
+  if (S.vwap) { const w = IND.vwap(B, CH.volNote ? null : CH.vol); put(S.vwap, w.v); put(S.u1, w.u1); put(S.d1, w.d1); put(S.u2, w.u2); put(S.d2, w.d2); }
   if (S.rsi) put(S.rsi, IND.rsi(c), 14);
   if (S.macd) { const m = IND.macd(c); put(S.macd, m.m, 26); put(S.macd_sig, m.s, 34); S.macd_hist.setData(B.map((b, i) => (i < 34 ? null : { time: b.time, value: m.h[i], color: m.h[i] >= 0 ? alpha(C.up, .5) : alpha(C.down, .5) })).filter(Boolean)); }
   if (S.vol) S.vol.setData(CH.vol || []);
@@ -3515,6 +3537,34 @@ async function labRider() {
     const poll = async () => { if (state.page !== "lab") return; let x; try { x = await api("/api/lab/rider"); } catch (_) { return; } if (x.busy) setTimeout(poll, 5000); else labRider(); };
     setTimeout(poll, 4000); };
 }
+async function labIxflow() {
+  // 3.11: the index's volume from its stocks (lab/idxflow.py), and whether it helps (lab/idxflow_study.py); shadow only
+  const el = $("#lab-ixf"); if (!el) return;
+  let v; try { v = await api("/api/lab/idxflow"); } catch (e) { el.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
+  const mb = v.members || {}, st = v.study || {};
+  const pct = (x) => x == null ? "–" : `<span class="nw ${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}%</span>`;
+  const row = (name, g) => !g || !g.n ? "" : `<tr><td>${esc(name)}</td><td class="r">${g.n}</td><td class="r">${pct(g.fwd30)}</td><td class="r">${pct(g.fwd60)}</td><td class="r">${g.eod !== undefined ? pct(g.eod) : "–"}</td><td class="r">${g.win != null ? g.win + "%" : "–"}</td><td class="r">${(g.halves || []).map(pct).join(" · ") || "–"}</td></tr>`;
+  const head = `<thead><tr><th>Group</th><th class="r">Times</th><th class="r">30 min</th><th class="r">60 min</th><th class="r">To 15:15</th><th class="r">Up</th><th class="r">First half · second half</th></tr></thead>`;
+  const G = (st.breakout || {}).groups || {}, K = (st.aseem_24 || {}).kinds || {}, D = st.daytype || {};
+  const NAMES = { all: "All breakouts", busy: "Busy stock volume in the break bar (1.3×+)", thin: "Thin stock volume (0.8× or less)",
+    busy_day: "Busy day so far", thin_day: "Thin day so far", breadth_with: "Stocks' breadth with the break", breadth_against: "Breadth against it",
+    flow_with: "Up / down volume with it", flow_against: "Up / down volume against it", busy_and_with: "Busy and breadth with it" };
+  const KN = { rsi_dip: "RSI dip, alone (buy)", rsi_dip_vo: "RSI dip + volume drying up (book 2.4)", rsi_peak: "RSI peak, alone (sell)", rsi_peak_vo: "RSI peak + volume drying up" };
+  const dtRows = Object.values(D).filter((x) => x && x.base).map((x) => `<tr><td>${esc(x.hhmm)}</td><td class="r">${x.base.tested_days ?? "–"}</td><td class="r">${x.base.logloss_skill ?? "–"} → <b>${x.with.logloss_skill ?? "–"}</b></td><td class="r">${(x.base.call || {}).caught ?? "–"}% → <b>${(x.with.call || {}).caught ?? "–"}%</b></td><td class="r">${(x.base.call || {}).right ?? "–"}% → ${(x.with.call || {}).right ?? "–"}%</td></tr>`).join("");
+  el.innerHTML = `<h3 style="margin-top:0">Index volume from its stocks <span class="pill p-amber">on trial</span></h3>
+    <p class="small" style="margin:0 0 8px">An index has no volume of its own; its stocks do. Nifty's ${(v.indexes || {}).NIFTY ? v.indexes.NIFTY.members : 50} and Bank Nifty's ${(v.indexes || {}).BANKNIFTY ? v.indexes.BANKNIFTY.members : 14} stocks give its volume, breadth and up / down volume (live: also buyers vs sellers). Shown on the Live page and the chart; tested here on 5 years. Nothing trades on it.</p>
+    <p class="small" style="margin:0 0 8px">Member stocks on your Mac: <b>${mb.on_disk || 0} of ${mb.stocks || 0}</b>${mb.first ? `, ${esc(mb.first)} to ${esc(mb.last)}` : ""}${(mb.missing || []).length ? ` · still to fetch: ${esc(mb.missing.join(", "))}` : ""}. The 5-year download fetches them first (about 1,400 Dhan calls once, then one a stock a day).</p>
+    ${st.verdict && st.verdict.length ? `<ul class="small" style="margin:0 0 8px">${st.verdict.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="small muted">${esc(st.note || "Not run yet: it runs every night after the 5-year Lab, or Run now once the stocks are downloaded.")}</p>`}
+    ${dtRows ? `<h4 style="margin:8px 0 4px">Day type: own facts → own facts + the stocks' facts (days never seen)</h4><div class="table-wrap"><table class="small"><thead><tr><th>Time</th><th class="r">Days</th><th class="r">Skill</th><th class="r">Trend days caught</th><th class="r">Right when called</th></tr></thead><tbody>${dtRows}</tbody></table></div>` : ""}
+    ${G.all ? `<h4 style="margin:12px 0 4px">Opening-range breakouts on the index</h4><p class="small muted" style="margin:0 0 4px">${esc(st.breakout.rule || "")}</p><div class="table-wrap"><table class="small">${head}<tbody>${Object.keys(NAMES).map((k) => row(NAMES[k], G[k])).join("")}</tbody></table></div>` : ""}
+    ${K.rsi_dip ? `<h4 style="margin:12px 0 4px">Aseem 2.4: RSI + Volume Oscillator</h4><p class="small muted" style="margin:0 0 4px">${esc(st.aseem_24.rule || "")}</p><div class="table-wrap"><table class="small">${head.replace("<th class=\"r\">To 15:15</th>", "<th class=\"r\">–</th>")}<tbody>${Object.keys(KN).map((k) => row(KN[k], K[k])).join("")}</tbody></table></div>` : ""}
+    <p class="small muted" style="margin:6px 0 0">Index moves in % without option prices or costs: they show whether the stocks' facts separate good moments from bad. ${esc(st.survivorship || "")}</p>
+    <p style="margin:8px 0 0"><button class="btn" id="ixf-run" ${v.busy ? "disabled" : ""}>${v.busy ? "Running…" : "Run now"}</button></p>`;
+  const b = $("#ixf-run"); if (!b) return;
+  b.onclick = async () => { b.disabled = true; b.textContent = "Running…"; try { await api("/api/lab/idxflow/run", { method: "POST" }); } catch (e) { toast(e.message); }
+    const poll = async () => { if (state.page !== "lab") return; let x; try { x = await api("/api/lab/idxflow"); } catch (_) { return; } if (x.busy) setTimeout(poll, 5000); else labIxflow(); };
+    setTimeout(poll, 4000); };
+}
 async function labPatterns() {
   // 2.93: pattern learning (lab/pattern_learn.py): which candle patterns pay, in which situation; shadow only
   const el = $("#lab-pat"); if (!el) return;
@@ -3601,6 +3651,7 @@ async function pageLab() {
           <li><b>The numbers:</b> trades · average ₹ per trade after charges · <b>t</b> = how sure (2+ strong, 1–2 some, below 1 could be luck) · green = % of days that ended in profit.</li></ol></div>
       <div class="panel tight" id="lab-rider" style="margin-top:14px"></div>
       <div class="panel tight" id="lab-pat" style="margin-top:14px"></div>
+      <div class="panel tight" id="lab-ixf" style="margin-top:14px"></div>
       <div class="panel tight" id="lab-sit" style="margin-top:14px"></div>
       <div class="panel tight" id="lab-mass" style="margin-top:14px"></div>
       <div class="panel tight" id="lab-packs" style="margin-top:14px"></div>
@@ -3655,6 +3706,7 @@ async function pageLab() {
     labSituation();
     labRider();
     labPatterns();
+    labIxflow();
     main.querySelectorAll("[data-rexp]").forEach((tr) => tr.onclick = (ev) => { if (ev.target.closest("input,label,a,button")) return;
       const row = main.querySelector(`[data-rrow="${CSS.escape(tr.dataset.rexp)}"]`); if (!row) return;
       row.hidden = !row.hidden; if (!row.hidden && !row.dataset.done) { row.dataset.done = "1"; labRuleDetail(row.firstElementChild, [tr.dataset.rexp], ["1y"]); } });

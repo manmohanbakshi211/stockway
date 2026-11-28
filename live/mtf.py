@@ -326,11 +326,40 @@ class MTF:
         more = len(rows) > limit or (not tail and bool(rows) and not self.errors.get(("long", sym, base)) and bool(self._dhan()))
         rows = rows[-limit:]
         T = [int(r[0] + IST_SHIFT) for r in rows]
+        vols, note = [r[5] or 0 for r in rows], None
+        ixv = self._index_volume(sym, rows, step) if rows else None
+        if ixv is not None:                              # 3.11: an index's volume bars = rupees traded in its stocks
+            vols = [round(float(x), 2) for x in ixv]
+            note = "Volume bars: rupees traded in the index's stocks (crore a bar), from their own volume"
         return {"sym": sym, "tf": tf, "source": src, "more": more, "intraday": base != "D",
                 "candles": [{"time": t, "open": _f(r[1]), "high": _f(r[2]), "low": _f(r[3]), "close": _f(r[4])} for t, r in zip(T, rows)],
-                "volume": [{"time": t, "value": r[5] or 0, "color": "rgba(30,138,90,.35)" if r[4] >= r[1] else "rgba(194,59,50,.35)"}
-                           for t, r in zip(T, rows)],
-                "has_volume": any((r[5] or 0) > 0 for r in rows[-50:])}
+                "volume": [{"time": t, "value": x, "color": "rgba(30,138,90,.35)" if r[4] >= r[1] else "rgba(194,59,50,.35)"}
+                           for t, r, x in zip(T, rows, vols)],
+                "has_volume": any((x or 0) > 0 for x in vols[-50:]), "volume_note": note}
+
+    def _index_volume(self, sym, rows, step):
+        """3.11: member stocks' traded value for each bar of an index chart (lab/idxflow.py); None for other symbols,
+        weekly / monthly bars, or when nothing is known."""
+        try:
+            from lab import idxflow
+            if sym not in idxflow.indexes() or step in ("W", "M"):
+                return None
+            mins = 375 if step == "D" else int(step)
+            clk = getattr(self.e, "clock", None)
+            today = clk.now().date() if clk else dt.date.today()
+            tr = {}
+            if self.e.metrics.get(sym):
+                for s in idxflow.members(sym, today):
+                    try:
+                        tr[s] = self.e.charts.today_bars(s)
+                    except Exception:
+                        pass
+            t = [r[0] for r in rows]
+            if step == "D":
+                t = [_session_start(dt.datetime.fromtimestamp(x, IST).date()) for x in t]
+            return idxflow.chart_volume(self.e.data_dir, sym, t, mins, tr, today=today)
+        except Exception:
+            return None
 
     def bars(self, sym, tf) -> list:
         spec = TFS[tf]

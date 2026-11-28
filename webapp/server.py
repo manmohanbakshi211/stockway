@@ -1125,6 +1125,27 @@ def daytype_run():
     return {"id": JOBS.start("daytype", "Day-type forecaster: learning from the Lab's bar tables", job)["id"]}
 
 
+# ---- 3.11 index volume from its member stocks (lab/idxflow.py, lab/idxflow_study.py): data and the study (shadow)
+@app.get("/api/lab/idxflow")
+def idxflow_view():
+    from lab import dhan_hist, idxflow, idxflow_study
+    r5 = dhan_hist.root(ROOT / "data")
+    st = idxflow_study.load(r5)
+    busy = bool(JOBS.busy() and (JOBS.current or {}).get("kind") == "idxflow")
+    return clean({"members": idxflow.status(r5), "study": st, "busy": busy,
+                  "indexes": {i: {"members": len(idxflow.members(i)), "since": idxflow.entry(i).get("since"),
+                                  "source": idxflow.entry(i).get("source")} for i in idxflow.indexes()}})
+
+
+@app.post("/api/lab/idxflow/run")
+def idxflow_run():
+    from lab import dhan_hist, proc
+
+    def job(log, stop):
+        proc.run("idxflow", dhan_hist.root(ROOT / "data"), log=log, should_stop=stop)
+    return {"id": JOBS.start("idxflow", "Index volume from its stocks: the three tests on the 5-year Lab", job)["id"]}
+
+
 # ---- 2.65 evening AI analyst (live/analyst.py)
 @app.get("/api/analyst")
 def analyst_latest():

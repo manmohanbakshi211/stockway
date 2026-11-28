@@ -431,6 +431,14 @@ def download(dhan, data_dir, stocks=None, log=print, should_stop=lambda: False, 
     Resumable at any point; safe to stop, close the app, lose the network or sleep the Mac."""
     r = root(data_dir)
     hd5 = r / "history"
+    if stocks is None:                               # 3.11: the index members' 5-minute bars first (lab/idxflow.py, few calls)
+        try:
+            from . import idxflow
+            idxflow.download(dhan, data_dir, log=log, should_stop=should_stop)
+        except PermissionError:
+            raise
+        except Exception as e:                       # never stops the options download
+            log(f"Index members' 5-minute bars failed (the rest goes on): {e}")
     uni = universe(dhan, data_dir, stocks, log)
     ids = stock_ids(Path(data_dir), [s for s, _ in uni]) if uni else {}
     miss_ids = [s for s, _ in uni if s not in ids]

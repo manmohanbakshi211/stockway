@@ -509,6 +509,19 @@ def static_checks(cfg: dict | None = None) -> list:
     except Exception as e:
         bx_ok, bx_det = False, str(e)[:160]
     out.append(_c("base_exit", "Base exit of paper trades on the chart (3.09)", bx_ok, bx_det))
+    try:                                             # 3.11: index volume from its member stocks
+        from lab import idxflow as _ixf
+        ixs = _ixf.indexes()
+        ws = {i: _ixf.members(i) for i in ixs}
+        ok11 = (bool(ixs) and all(abs(sum(w.values()) - 1) < 1e-6 and len(w) >= 10 for w in ws.values())
+                and "idxflow" in __import__("lab.proc", fromlist=["JOBS"]).JOBS
+                and "idxflow.download" in inspect.getsource(dhan_hist.download))
+        out.append(_c("index_volume", "Index volume, breadth and flow from its member stocks (3.11, on trial)", ok11,
+                      ", ".join(f"{i}: {len(w)} stocks from {_ixf.entry(i).get('since')}" for i, w in ws.items())
+                      + "; members' 5-minute bars come with the 5-year download (Dhan Data API through lab/dhan.py); "
+                        "shown on Live and the chart, kept with index alerts, tested in the Lab; nothing trades on it"))
+    except Exception as e:
+        out.append(_c("index_volume", "Index volume from its member stocks", False, f"could not load: {e}"))
     return out
 
 
@@ -550,6 +563,18 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         n_htf = sum(1 for k, v in dl.items() if isinstance(v, dict) and v.get("htf"))
         out.append(_c("daily_trend", "Daily / weekly trend known for the scanned symbols", (n_htf > 0) if engine.running else None,
                       f"{n_htf} symbols" if n_htf else "loads with the daily candles at start"))
+    try:                                             # 3.11: the member stocks' history on disk, and live coverage
+        from lab import idxflow as _ixf
+        ms = _ixf.status(Path(data_dir))
+        live_ix = (getattr(engine, "ixflow", None) or {}) if engine is not None else {}
+        cov = {k: v.get("cover") for k, v in live_ix.items()}
+        out.append(_c("index_volume_data", "Index members' 5-minute history on disk (for usual volume and the Lab test)",
+                      (ms["on_disk"] >= ms["stocks"] - len(ms.get("not_at_dhan") or [])) if ms["on_disk"] else None,
+                      (f"{ms['on_disk']} of {ms['stocks']} stocks, {ms['first']} to {ms['last']}" if ms["on_disk"]
+                       else "not fetched yet: the 5-year download fetches them first")
+                      + (f"; live weight with a price: " + ", ".join(f"{k} {round(100 * (v or 0))}%" for k, v in cov.items()) if cov else "")))
+    except Exception as e:
+        out.append(_c("index_volume_data", "Index members' history on disk", None, f"could not read: {e}"))
     if engine is not None:
         hm = getattr(engine, "health", None)
         age = (time.time() - hm.last_check) if hm is not None and hm.last_check else None
