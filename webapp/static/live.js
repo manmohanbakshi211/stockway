@@ -315,6 +315,7 @@ function indexCard(m) {
     </dl>
     ${m.regime && m.regime.code !== "opening" ? `<p class="ic-regime"><b>${esc(m.regime.label)}</b></p>` : ""}
     ${ixLine(m.ixflow)}
+    ${xLine(m.xread)}
     ${idxMore(m)}
     ${depthLine(L.snap && L.snap.depth ? L.snap.depth[m.sym] : null)}
     ${biasMeter(m.score)}
@@ -341,6 +342,26 @@ function ixPanel(x) {
     <div><dt>Buyers vs sellers, 5 min</dt><dd>${x.delta_5m != null ? `<span class="${x.delta_5m > 0 ? "up" : "down"}">${pc(x.delta_5m)}</span>` : "–"}</dd></div>
     <div title="From when the app started today"><dt>Buyers' share today</dt><dd>${x.buy_share_day != null ? x.buy_share_day + "%" : "–"} ${x.cvd_cr != null ? `<small class="${x.cvd_cr >= 0 ? "up" : "down"}">net ₹${fk(x.cvd_cr)} cr</small>` : ""}</dd></div>
   </dl><p class="muted small" style="margin:6px 0 0">Information only (3.11, on trial): nothing trades on it until the Lab shows it helps on days it never saw.</p></div>`;
+}
+
+/* 3.14: the 11:00 check: has today's low (or high) already been made? Odds from our own 1-minute history */
+function xLine(x) {
+  if (!x || !x.kind || x.kind === "quiet") return "";
+  const lowIn = x.kind === "low_in";
+  return `<p class="ic-why" title="${esc(x.words)} Information for stops and targets, not a buy or sell signal.">🕚 <b>${esc(x.at)} check</b> ${x.move > 0 ? "+" : ""}${x.move}%: today's ${lowIn ? "low" : "high"} <b>${fk(Math.round(x.level))}</b> already in on <b>${x.odds}%</b> of such days <small class="muted">(${x.n} days)</small></p>`;
+}
+
+function xPanel(x) {
+  if (!x) return "";
+  const lowIn = x.kind === "low_in", quiet = x.kind === "quiet";
+  const halves = (x.halves || []).filter((v) => v != null);
+  return `<div class="panel tight"><h3>${esc(x.at)} check <small class="muted">(has today's ${quiet ? "low or high" : lowIn ? "low" : "high"} been made?)</small></h3><dl class="kvs">
+    <div><dt>Move from the open at ${esc(x.at)}</dt><dd class="${x.move > 0 ? "up" : x.move < 0 ? "down" : ""}">${x.move > 0 ? "+" : ""}${x.move}%</dd></div>
+    <div><dt>Morning low / high</dt><dd>${fk(Math.round(x.low))} / ${fk(Math.round(x.high))}</dd></div>
+    ${quiet ? `<div><dt>Quiet morning</dt><dd>low already in on ${x.low_in}%, high on ${x.high_in}% <small class="muted">(${x.n} days)</small></dd></div>` : `
+    <div><dt>Today's ${lowIn ? "low" : "high"} already in</dt><dd><b>${x.odds}%</b> <small class="muted">of ${x.n} days ${lowIn ? "≥ +" : "≤ −"}${x.threshold}% · all days ${lowIn ? x.base_low_in : x.base_high_in}%${halves.length === 2 ? ` · each half of the years ${halves[0]}% / ${halves[1]}%` : ""}</small></dd></div>
+    <div><dt>Closed ${lowIn ? "above" : "below"} the ${esc(x.at)} price</dt><dd>${x.close_beyond}% <small class="muted">${x.close_beyond >= 40 && x.close_beyond <= 60 ? "close to a coin flip: " : ""}the extreme, not the direction</small></dd></div>`}
+  </dl><p class="muted small" style="margin:6px 0 0">From ${esc(x.from || "")} to ${esc(x.to || "")} (${x.days} days of 1-minute history). Use: a stop beyond this ${quiet ? "level" : lowIn ? "low" : "high"}; a target beyond it is unlikely today. Information only (3.14): no alert, score or trade uses it.</p></div>`;
 }
 
 /* 2.29: day / 52-week / all-time range, merged support and resistance, daily and weekly trend */
@@ -391,6 +412,8 @@ function alertItem(a, full = false, extra = "") {
   const ag = (v, label) => v == null || v === 0 ? "" : `<span class="ev ${v > 0 ? "yes" : "no"}">${v > 0 ? "✓" : "✗"} ${label}</span>`;
   const ctxChips = [ag(cx.nifty_al, "Nifty"), ag(cx.sector_al, "sector"), ag(cx.global_al, "global"), ag(cx.breadth_al, "breadth"),
     cx.news_n ? `<span class="ev ${cx.news_al > 0 ? "yes" : cx.news_al < 0 ? "no" : ""}">📰 ${cx.news_n} news</span>` : ""].join("");
+  const mr = d.morning && d.morning.read ? d.morning.read : null;     // 3.14: the index's 11:00 check when the alert came
+  const xChip = mr ? `<span class="ev" title="When this alert came: today's ${mr.kind === "low_in" ? "low" : "high"} was already in by ${esc(d.morning.at)} on ${mr.odds}% of such days (${mr.n} days). Information only.">🕚 ${mr.kind === "low_in" ? "low" : "high"} ${fk(Math.round(mr.level))} likely in (${mr.odds}%)</span>` : "";
   const strictP = d.strict ? `<a class="pill p-up" href="#/strict" title="This alert type passed the strict test: profit after every real cost on days it was never tuned on, beyond luck and beyond coin flips">✅ Strict</a>` : "";
   const conv = d.conviction != null ? `<span class="pill ${d.conviction >= 85 ? "p-up" : ""}" title="Conviction: where this alert ranks among all graded alerts by the learned model (90 = top 10%)">Conviction ${d.conviction}</span>` : "";
   const fits = "";                                  // 2.48: no ₹40K pill; the risk check sizes every idea for your capital
@@ -399,7 +422,7 @@ function alertItem(a, full = false, extra = "") {
     <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a></div>
       <p>${esc(a.detail)}${link} <span class="muted small">${esc(KIND[a.kind] || a.kind)}</span> ${track}</p>${live ? `<p class="small" style="margin:2px 0 6px">${live}</p>` : ""}
       ${d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : ""}${bigLine(d.bigger)}${eventLine(d.event_risk)}
-      ${ev || ctxChips || conv || fits || strictP ? `<div class="evs">${strictP}${conv}${fits}${ev}${ctxChips}</div>` : ""}${plan}${pro}${mvLine(d.mv)}${trade}${riskLine(d.risk)}
+      ${ev || ctxChips || conv || fits || strictP || xChip ? `<div class="evs">${strictP}${conv}${fits}${ev}${xChip}${ctxChips}</div>` : ""}${plan}${pro}${mvLine(d.mv)}${trade}${riskLine(d.risk)}
       ${a.ai ? `<div class="ai-text">${fmtAI(a.ai)}</div>` : ""}${extra}</div></li>`;
 }
 
@@ -1052,7 +1075,7 @@ function symInsights(d) {
     <div><dt>Call wall / put wall</dt><dd><span class="down">${g.call_wall ? fk(g.call_wall) : "–"}</span> / <span class="up">${g.put_wall ? fk(g.put_wall) : "–"}</span></dd></div>
   </dl><p class="muted small" style="margin:6px 0 0">${g.regime === "pinning" ? "Dealers hedge against the move: dips get bought, rallies sold. Price tends to stick near big strikes." : "Dealers hedge with the move: breaks can run fast. Below the flip, volatility rises."} Standard assumption: dealers are long calls and short puts.</p></div>` : "";
   const regBox = r && r.code !== "opening" ? `<div class="panel tight"><h3>Day type: ${esc(r.label)}</h3><p class="small" style="margin:0">${esc(r.detail)}</p></div>` : "";
-  return `<div class="insights">${volBox}${flowBox}${m.is_index ? ixPanel(m.ixflow) : ""}${gBox}${regBox}</div>
+  return `<div class="insights">${volBox}${flowBox}${m.is_index ? ixPanel(m.ixflow) + xPanel(m.xread) : ""}${gBox}${regBox}</div>
     <div class="plans">${planCard("up", d.levels.up, d.structure.up)}${planCard("down", d.levels.down, d.structure.down)}</div>
     ${g && g.profile ? `<div class="chart" id="gex-chart" style="height:220px;margin-top:14px"></div>` : ""}`;
 }

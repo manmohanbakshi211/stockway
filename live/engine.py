@@ -479,6 +479,7 @@ class LiveEngine:
         except Exception as e:
             self.ixlive, self.ixflow = None, {}
             self.log(f"Index volume from stocks off: {e}")
+        self.xreads = {}                             # 3.14: the 11:00 check per index (lab/extremes.py; information only)
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
         if getattr(self, "fp", None) is not None:   # 3.12: a stock's own trades; an index's near-month futures
@@ -917,6 +918,13 @@ class LiveEngine:
                 if not (Path(d) / "lab" / "factory_bars.parquet").exists():
                     continue
                 out[str(d)] = proc.run("daytype", d, log=lambda m: self.log(f"Day type: {m}")) or {}
+            try:                                     # 3.14: the 11:00 check's odds, once, when the study is not there yet
+                from lab import extremes
+                if not (Path(self.data_dir) / "lab" / extremes.OUT).exists() and any(
+                        (Path(self.data_dir) / "history" / s / "minutes.parquet").exists() for s in extremes.cfg()["syms"]):
+                    out["extremes"] = proc.run("extremes", self.data_dir, log=lambda m: self.log(f"11:00 check: {m}")) or {}
+            except Exception as e:
+                self.log(f"11:00 check study failed: {e}")
         except Exception as e:
             self.log(f"Day-type first learning failed: {e}")
         finally:
@@ -1069,6 +1077,7 @@ class LiveEngine:
                 self._guard("Data quality guard", self.dguard.check, now)
             open_ = self.trading_open                # 2.48: no alert, paper or bench trade outside an open session
             self._ixflow_tick(now)                   # 3.11: before the metrics, so the index cards carry it
+            self._extremes_tick(now)                 # 3.14: the 11:00 check (has today's low / high been made?)
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
@@ -1329,6 +1338,9 @@ class LiveEngine:
                 ixr = (getattr(self, "ixflow", None) or {}).get(sym)
                 if ixr:                               # 3.11: volume, breadth and flow from the index's stocks
                     m["ixflow"] = ixr
+                xr = (getattr(self, "xreads", None) or {}).get(sym)
+                if xr:                                # 3.14: the 11:00 check (information only)
+                    m["xread"] = xr
             if emit:
                 try:
                     new_alerts += detectors.run(m, self.prev.get(sym), dcfg, mins)
@@ -1370,6 +1382,29 @@ class LiveEngine:
         st_ = getattr(self, "status", None)          # 3.13: for the speed guard
         if isinstance(st_, dict):
             st_["ixflow_ms"] = round((time.perf_counter() - t1) * 1000, 1)
+
+    def _extremes_tick(self, now):
+        """3.14 (Mandeep, 29 Nov, the 11:00 reel): at 10:00 / 11:00 / 12:00 the index's move from the open says how often
+        today's low (or high) was already made by then on our 1-minute history (lab/extremes.py). Every 30 seconds;
+        shown on the index card and page, kept with index alerts. Nothing trades on it."""
+        if not self.uni or not self.state or not self._every("extremes", 30):
+            return
+        t1 = time.perf_counter()
+        try:
+            from lab import extremes
+            for sym in extremes.cfg()["syms"]:
+                if sym not in self.uni.underlyings:
+                    continue
+                m0 = self.metrics.get(sym) or {}
+                x = extremes.read(self.data_dir, sym, self.charts.today_bars(sym), m0.get("day_o"), now)
+                if x:
+                    self.xreads[sym] = x
+                else:
+                    self.xreads.pop(sym, None)
+        except Exception as e:
+            if self._every("extremes_err", 600, clock_time=False):
+                self.log(f"11:00 check skipped: {e}")
+        self._prof["11:00 check"] = time.perf_counter() - t1
 
     def _trading_open(self, now) -> bool:
         """2.48: alerts and trades only while an NSE session is open (calendar: holidays, special sessions) and the
@@ -2410,6 +2445,18 @@ class LiveEngine:
                 a["data"]["ixflow"] = _ix_slim(ixr)
         except Exception:
             pass
+        try:                                         # 3.14: with / against the morning move at the last checkpoint (grading only)
+            if m and a.get("direction") in ("up", "down"):
+                from lab import extremes as _xt
+                iv_ = (m.get("opt") or {}).get("atm_iv") or m.get("atm_iv")
+                mo = _xt.morning(self.charts.today_bars(a["sym"]), m.get("day_o"), now, iv_, a["direction"])
+                if mo:
+                    xr = (getattr(self, "xreads", None) or {}).get(a["sym"])
+                    if xr and xr.get("kind") in ("low_in", "high_in"):
+                        mo["read"] = {k: xr.get(k) for k in ("kind", "odds", "n", "level", "threshold", "close_beyond")}
+                    a["data"]["morning"] = mo
+        except Exception:
+            pass
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
         new_story = not s or ts - s["last"] > STORY_GAP_MIN * 60
@@ -3370,6 +3417,10 @@ class LiveEngine:
                 proc.run("daytype", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"Day-type forecaster failed: {e}")
+            try:                                          # 3.14: the 11:00 check's odds from the 1-minute history
+                proc.run("extremes", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"11:00 check study failed: {e}")
             proc.run("factory", self.data_dir, log=log, n_random=6000, n_mutate=3000, pause=self.lab_paused)
             try:                                          # 2.73: which live rule fits which market situation
                 proc.run("situation", self.data_dir, log=log, pause=self.lab_paused)

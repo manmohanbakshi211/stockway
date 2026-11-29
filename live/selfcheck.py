@@ -522,6 +522,18 @@ def static_checks(cfg: dict | None = None) -> list:
                         "shown on Live and the chart, kept with index alerts, tested in the Lab; nothing trades on it"))
     except Exception as e:
         out.append(_c("index_volume", "Index volume from its member stocks", False, f"could not load: {e}"))
+    try:                                             # 3.14: the 11:00 check (has today's low / high been made?)
+        from lab import extremes as _xt
+        xc = _xt.cfg()
+        ok14 = (bool(xc.get("syms")) and bool(xc.get("checkpoints")) and bool(xc.get("thresholds"))
+                and "extremes" in __import__("lab.proc", fromlist=["JOBS"]).JOBS
+                and all(int(v) > 555 for v in xc["checkpoints"].values()))
+        out.append(_c("day_extremes", "11:00 check: has today's low / high been made (3.14, information only)", ok14,
+                      f"{', '.join(xc['syms'])} at {', '.join(xc['checkpoints'])}; odds from our own 1-minute history, "
+                      f"rebuilt nightly; shown on the index cards and pages, kept with alerts (data.morning, weight 0); "
+                      f"no alert, score or trade uses it"))
+    except Exception as e:
+        out.append(_c("day_extremes", "11:00 check", False, f"could not load: {e}"))
     try:                                             # 3.12: footprint chart
         from live import footprint as _fp, state as _st
         fc = _fp.cfg()
@@ -599,6 +611,15 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       + (f"; live weight with a price: " + ", ".join(f"{k} {round(100 * (v or 0))}%" for k, v in cov.items()) if cov else "")))
     except Exception as e:
         out.append(_c("index_volume_data", "Index members' history on disk", None, f"could not read: {e}"))
+    try:                                             # 3.14: the 11:00 check's odds on disk
+        from lab import extremes as _xt
+        xs = _xt.status(Path(data_dir))
+        out.append(_c("day_extremes_data", "11:00 check's odds built from the 1-minute history",
+                      True if xs["syms"] else None,
+                      (f"built {xs['built']}: " + ", ".join(f"{k} {v['days']} days ({v['from']} to {v['to']})" for k, v in xs["syms"].items()))
+                      if xs["syms"] else "built at start-up or with tonight's Lab (needs data/history/<index>/minutes.parquet)"))
+    except Exception as e:
+        out.append(_c("day_extremes_data", "11:00 check's odds", None, f"could not read: {e}"))
     if engine is not None and getattr(engine, "speed", None) is not None:   # 3.13: speed budgets right now
         sv = engine.speed.view()
         slow = sv.get("slow_now") or []

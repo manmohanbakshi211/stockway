@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "idxflow", "echo")
+        "patlearn", "scenario", "idxflow", "extremes", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -87,6 +87,9 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "idxflow":                                 # 3.11: index volume from its stocks: does it help? (lab/idxflow_study.py)
         from . import idxflow_study
         return idxflow_study.run(data_dir, log=log, should_stop=should_stop)
+    if job == "extremes":                                # 3.14: the 11:00 check's odds (lab/extremes.py)
+        from . import extremes
+        return extremes.study(data_dir, log=log)
     if job == "scenario":                                # 3.00: the scenario engine's daily test (live/analog.py)
         from live import analog
         return analog.eval_job(data_dir, log=log)

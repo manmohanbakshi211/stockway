@@ -1,0 +1,11 @@
+{
+ "about": "3.14 the 11:00 check (bullets for lab/extremes.py). Mandeep, 29 Nov 2026, a reel: '11:00 baje hi Sharma ji ko pata chal jata hai aaj Nifty ka low ban chuka hai ya nahi': move = (price at the checkpoint - the day's open) / open; +0.5% or more = the day's low is probably already in, -0.5% or less = the high. Tested first on our 1-minute history (Jan 2022 - Nov 2026, 1,208 days): Nifty low already in 85.3% of +0.5% days at 11:00 (all days 47.9%), high already in 80.4% of -0.5% days; Bank Nifty 85.3% / 79.2%; the close was above the 11:00 price on only 54.8-56.9% of the up days (the direction after 11:00 is close to a coin flip). So this is information for where a stop and a target sit, never a buy or sell signal. syms: the indexes with 1-minute history (data/history/<sym>/minutes.parquet). checkpoints: name -> minutes after midnight (IST); the price at a checkpoint is the close of the minute before it (10:59 for 11:00). thresholds: the |move| in % that counts as an up / down morning, smallest first; the live read uses the largest one the move passes that has min_n days or more. alert_k_sigma: on every directional alert (any symbol) the move at the last checkpoint vs this many of the day's priced moves (ATM IV / sqrt(252); 0.55 = 0.5% for Nifty at IV ~14) says whether the alert is with the morning move, against it or the morning was quiet: recorded with the alert (data.morning) for grading only, weight 0. stop_buffer_pct: the with-the-move trade in the study puts its stop this far beyond the morning extreme. exit_min: that trade is out at this minute (15:15).",
+ "valid_from": "2026-11-30",
+ "syms": ["NIFTY", "BANKNIFTY"],
+ "checkpoints": {"10:00": 600, "11:00": 660, "12:00": 720},
+ "thresholds": [0.3, 0.5, 0.7, 1.0],
+ "min_n": 30,
+ "alert_k_sigma": 0.55,
+ "stop_buffer_pct": 0.02,
+ "exit_min": 915
+}

@@ -120,6 +120,34 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.14: the 11:00 check: has today's low (or high) already been made? (30 Nov 2026, information only)
+- **Mandeep (29 Nov):** a reel ("11:00 baje hi Sharma ji ko pata chal jata hai aaj Nifty ka low ban chuka hai ya nahi")
+  and an ML candle-pattern video, then "jo unique value add karrha hai vo banao".
+- **Tested first (our 1-minute history, Jan 2022 - Nov 2026, 1,208 days):** at 11:00, Nifty +0.5% or more from the
+  open: the day's low was already in on 85.3% of 109 days (all days 47.9%; the reel said 82% / 45%); -0.5% or less: the
+  high on 80.4% of 143 (reel 85%); Bank Nifty 85.3% / 79.2%. Both halves of the years agree (Nifty 88.0% / 83.1%). But
+  the close was above the 11:00 price on only 54.8-56.9% of the up days, and the reel's trade (in at 11:00, stop under
+  the morning's low, out 15:15) made +0.078R (Nifty up days) to -0.052R (Bank Nifty down days) with losing years, before
+  option costs. On our graded live alerts (12 days) the ones against the morning move after 11:00 averaged -0.030R vs
+  +0.037R with it, worse on 7 of 12 days only. So it is a read of where today's extreme probably is (a stop beyond it;
+  a target beyond it is unlikely), not which way the price goes: built as information, nothing trades on it.
+- **Gun (`lab/extremes.py`):** the odds from `data/history/<index>/minutes.parquet` at 10:00, 11:00 and 12:00 for moves
+  of 0.3 / 0.5 / 0.7 / 1% either way (and quiet mornings): low already in, high already in, close beyond the checkpoint
+  price, the with-the-move trade in R; both halves of the days kept apart. Saved to `data/lab/extremes.json`, rebuilt
+  with the nightly Lab (job "extremes") and once at start-up when missing (a few seconds).
+- **Bullets (`rules/extremes.json`):** indexes, checkpoints, thresholds, minimum days (30), the alert threshold.
+- **Live:** the index card line "🕚 11:00 check +0.54%: today's low 24,099 already in on 85.3% of such days (109
+  days)" and a panel on the index page (move, morning low / high, the odds, both halves, close beyond). Quiet mornings
+  show on the page only.
+- **Recorded with every directional alert (`data.morning`, weight 0):** the move at the last checkpoint vs 0.55 x the
+  day's priced move (ATM IV / sqrt(252); 0.5% for Nifty at IV ~14): with the morning move, against it, or quiet; on index
+  alerts also the read (a "🕚 low 24,099 likely in (85%)" chip). No score, Focus, risk check, paper or Pro rule reads it;
+  the claims study grades it later.
+- **Video 2 (ML on candle shapes):** nothing new to build: pattern detection, the candle shape labeller, pattern learning
+  with train / validation / holdout and every cost (2.93) and the live test bench already do what the video describes;
+  on 533 Lab days the learner's top 10% of 296,973 candle patterns still lost 2.0% of the premium after costs on unseen
+  days (all of them -6.4%), which is the video's own point: recognition is not prediction, prediction is not profit.
+
 ## 3.13.1: two reels tested on our own data first; nothing beat the current system, nothing changed (29 Nov 2026)
 - **Mandeep (29 Nov):** "check karo is se humara system aur better ban sakta hai ?" … "jo beneficial hai vo banao".
   Input 1: an order-flow process (volume profile VAH / VAL / POC and nodes, footprint, stacked imbalance, absorption,
