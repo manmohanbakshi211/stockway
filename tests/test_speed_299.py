@@ -199,8 +199,9 @@ def test_paper_rows_are_read_again_only_when_they_change(tmp_path, monkeypatch):
         assert [t["id"] for t in o] == [a]
         o[0]["unreal"] = 999                                      # callers change their copy, never the kept rows
     assert len(reads) == 1 and "unreal" not in s.trades(status="open", source="upstox")[0]
-    s.update_trade(a, last=105.0)                                 # a write: read again at once
-    assert s.trades(status="open", source="upstox")[0]["last"] == 105.0 and len(reads) == 2
+    s.update_trade(a, last=105.0)                                 # 3.13: a value-only write patches the kept rows
+    assert s.trades(status="open", source="upstox")[0]["last"] == 105.0 and len(reads) == 1
+    assert dict(real("SELECT * FROM paper WHERE id=?", (a,), True))["last"] == 105.0      # the same as the database
     s.update_trade(a, status="closed", exit=110.0, net=700.0)
     assert s.trades(status="open", source="upstox") == [] and s.trades(source="upstox")[0]["net"] == 700.0
     with s.lock:                                                  # a direct write that says so

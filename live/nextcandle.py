@@ -174,12 +174,19 @@ def table(rows: list, tf: str, sub: str, ks, now: float | None = None, mkt: list
 
 
 # ------------------------------------------------------------------ similar past moments
-def knn(Xp: np.ndarray, Yp: np.ndarray, x: np.ndarray, k: int) -> dict | None:
-    """The k most similar past moments (facts scaled by the pool's spread) and how their candles ended."""
+def knn_weights(Xp: np.ndarray) -> np.ndarray:
+    """The pool's scaling: 1 / spread of each fact (0 for a fact that never moves)."""
+    sd = Xp.std(axis=0)
+    return np.where(sd > 1e-9, 1.0 / np.where(sd > 1e-9, sd, 1.0), 0.0)
+
+
+def knn(Xp: np.ndarray, Yp: np.ndarray, x: np.ndarray, k: int, w: np.ndarray | None = None) -> dict | None:
+    """The k most similar past moments (facts scaled by the pool's spread) and how their candles ended. w: the pool's
+    knn_weights when already known (3.13: the backtest's pool is the same for every moment of a day)."""
     if len(Xp) < max(10, k // 2):
         return None
-    sd = Xp.std(axis=0)
-    w = np.where(sd > 1e-9, 1.0 / np.where(sd > 1e-9, sd, 1.0), 0.0)
+    if w is None:
+        w = knn_weights(Xp)
     d = np.sqrt((((Xp - x) * w) ** 2).sum(axis=1))
     kk = min(k, len(d))
     idx = np.argpartition(d, kk - 1)[:kk]
@@ -208,11 +215,16 @@ def backtest(t: dict, after: int, neighbors: int, share: float, call_min: float)
     day_arr = np.asarray([m["day"] for m in meta])
     k_arr = np.asarray([m["k"] for m in meta])
     res, shown = [], []
+    pools = {}                                 # 3.13: one pool (and its scaling) per test day, not per moment: same result
     for j, m in enumerate(meta):
         if m["day"] not in test_days or m["k"] != after or not m["done"]:
             continue
-        mask = (day_arr < m["day"]) & (k_arr == after)
-        nb = knn(X[mask], Y[mask], X[j], neighbors)
+        pl = pools.get(m["day"])
+        if pl is None:
+            mask = (day_arr < m["day"]) & (k_arr == after)
+            Xm, Ym = X[mask], Y[mask]
+            pl = pools[m["day"]] = (Xm, Ym, knn_weights(Xm) if len(Xm) >= max(10, neighbors // 2) else None)
+        nb = knn(pl[0], pl[1], X[j], neighbors, pl[2])
         if nb is None:
             continue
         pc = candle_from(m, nb)

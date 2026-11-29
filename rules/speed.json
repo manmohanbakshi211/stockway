@@ -1,0 +1,20 @@
+{
+ "about": "3.13 speed guard (live/speedguard.py). Mandeep (29 Nov 2026): 'kahi bhi kuch slow na chale live mein. na live elements na hi scaner, chart or na hi paper trade stock ya index sab fast as a strong setup needs'. Every part of the live path has a time budget. While the market is open the guard checks them every check_every_s seconds; a part over its budget for sustain_checks checks in a row is a 'slow' warning (System & logins, the log, Telegram at most every notify_every_min minutes per part, and a message when it is quick again). Each day's numbers are kept in data/speed/<day>.json (real market only). The guard only measures: it changes no alert, trade or rule.",
+ "valid_from": "2026-11-30",
+ "check_every_s": 30,
+ "sustain_checks": 3,
+ "notify_every_min": 30,
+ "budgets": [
+  {"id": "feed_lag", "name": "Live prices reach the app", "budget_ms": 1500, "what": "delay from the exchange's trade time to the app (Upstox feed)"},
+  {"id": "feed_apply", "name": "Prices processed (each batch from the feed)", "budget_ms": 50, "what": "the slowest batch of prices in the last 30 seconds: state, buyer / seller, footprint"},
+  {"id": "paper_watch", "name": "Paper exit checks (every 0.25 s)", "budget_ms": 100, "what": "one check of every open paper trade's stop / target / trail"},
+  {"id": "loop", "name": "Analysis pass (every symbol, alerts, accounts)", "budget_ms": 1500, "what": "95% of passes in the last 5 minutes"},
+  {"id": "scan", "name": "5-minute scan (setups, Lab rules, Trend Rider)", "budget_ms": 5000, "what": "from the bar close to every signal found (its own thread)"},
+  {"id": "bar_to_trade", "name": "Bar close to the last alert / paper trade", "budget_ms": 8000, "what": "the scan plus raising its alerts and paper trades"},
+  {"id": "alert_drain", "name": "Raising the scan's alerts and paper trades", "budget_ms": 2000, "what": "all alerts found in one 5-minute bar, in the analysis loop"},
+  {"id": "page", "name": "Live page refresh", "budget_ms": 500, "what": "the pages' main data call"},
+  {"id": "screens", "name": "Screens (charts, option chain, other pages)", "budget_ms": 1500, "what": "the slowest screen call in the last 5 minutes (after the first 2 minutes of a start)"},
+  {"id": "ixflow", "name": "Index volume from its stocks", "budget_ms": 150, "what": "one update of Nifty and Bank Nifty (every 30 s)"},
+  {"id": "footprint_save", "name": "Footprint save (its own thread)", "budget_ms": 10000, "what": "the day so far to disk, every 10 minutes"}
+ ]
+}

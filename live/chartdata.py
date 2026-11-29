@@ -699,16 +699,20 @@ class ChartData:
         if slot < 3 or slot == self.last_slot or now.timestamp() < t0:
             return
         self.last_slot = slot
+        t_ = time.perf_counter()
+        parts = {}                                 # 3.13: time of each part of the 5-minute scan (speed guard)
         try:
             self._factory(now, slot, emit)
         except Exception as ex:
             self.e.log(f"Strategy Lab rules check failed: {ex}")
+        parts["Strategy Lab rules"], t_ = time.perf_counter() - t_, time.perf_counter()
         for sym, m in list(self.e.metrics.items()):
             try:                                   # one stock's bad data or a setup bug never stops the others
                 self._scan_one(sym, m, now, slot, emit)
             except Exception as ex:
                 if self._rate(f"scan_err:{sym}", 600):
                     self.e.log(f"Setup scan {sym} skipped: {ex}")
+        parts["Setups, patterns, candles"], t_ = time.perf_counter() - t_, time.perf_counter()
         rd = getattr(self.e, "rider", None)        # 2.84: Trend Rider (lab/rider.py), on trial; a bug here never stops the scan
         if rd is not None:
             try:
@@ -716,6 +720,12 @@ class ChartData:
             except Exception as ex:
                 if self._rate("rider_err", 600):
                     self.e.log(f"Trend Rider check failed: {ex}")
+        parts["Trend Rider"] = time.perf_counter() - t_
+        try:
+            self.e.status["scan_parts"] = {"at": time.time(), "slot": slot,
+                                           "parts": [[k, round(v * 1000)] for k, v in sorted(parts.items(), key=lambda x: -x[1])]}
+        except Exception:
+            pass
 
     def _scan_one(self, sym, m, now, slot, emit):
         b = self.five_min(sym, now.date())

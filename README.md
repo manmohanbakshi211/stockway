@@ -120,6 +120,34 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.13: speed guard, and the slow parts found on 27 Nov made faster (30 Nov 2026)
+- **Mandeep (29 Nov):** "kahi bhi kuch slow na chale live mein. na live elements na hi scaner, chart or na hi paper
+  trade stock ya index sab fast as a strong setup needs".
+- **What 27 Nov's log showed (real day):** the 5-minute scan at 09:30 took 92.6 s and Trend Rider's paper trades came
+  in from 09:30:06 to 09:31:33 (COALINDIA 62 s after the bar closed); the 09:35 scan about 60 s; raising the scan's
+  alerts held the analysis loop 2-10 s at most 5-minute bars (09:50: 9.8 s). In a replay of the same day the same scan
+  took 2-6 s: live, several threads want the one Python core at once (the open is the busiest minute).
+- **Measured in the replay (27 Nov, scan in its own thread as live, the app's own sampler at 09:30 / 09:35):** raising
+  alerts 33 s over the day, 53% of it the multiverse verdict (11 ms an alert), 20% the trial alerts (Trend Rider, Pro);
+  in the busiest minutes: Fortune's next-candle backtests 16-38% of a core, the paper watcher re-reading every
+  account's trades from the database every 0.25 s 13-17%, Pro v2's "main account PASS" check 12% of the analysis
+  thread (it read all 51,671 alerts each time: no index).
+- **Made faster, every result the same (tests prove it):**
+  - `alerts(source, sym, ts)` index: Pro v2's check reads a few rows, not the whole table.
+  - Paper rows: a price-only update (peak, plan, last) patches the cached rows instead of throwing them away, so the
+    0.25 s watcher stops re-reading every account; a status change still reads again.
+  - Fortune's backtest works out each test day's pool and its scaling once, not once per moment (the same numbers,
+    checked against 3.12's code).
+- **Speed guard (`live/speedguard.py`, budgets in `rules/speed.json`):** while the market is open, every 30 s: prices
+  reaching the app (1.5 s), each batch of prices processed (50 ms), paper exit checks (100 ms), analysis pass (95% within
+  1.5 s), 5-minute scan (5 s), bar close to the last alert / paper trade (8 s), raising the scan's alerts (2 s), page
+  refresh (0.5 s), screens (1.5 s), index volume (150 ms), footprint save (10 s). Three slow checks in a row = a warning
+  on System & logins and Telegram (at most every 30 min a part, with a message when quick again); the day's numbers in
+  `data/speed/<day>.json` and one line in the evening summary. It only measures.
+- **New timings:** each part of raising an alert (`status.alert_drain`), each part of the 5-minute scan
+  (`status.scan_parts`), bar close to the last paper trade (`status.bar_to_trade`), the slowest batch of prices.
+  System & logins → Speed budgets shows them.
+
 ## 3.12: footprint chart on the chart page (29 Nov 2026, testing)
 - **Mandeep (28-29 Nov):** a LuxAlgo footprint screenshot, "like this"; "fortune chart ke pehle or main chart ke baad
   banao chart page par".

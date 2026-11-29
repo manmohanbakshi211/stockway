@@ -15,6 +15,7 @@ _lock = threading.Lock()
 _slow: collections.deque = collections.deque(maxlen=60)
 _stats: dict = {}
 _parts: dict = {}                 # 2.94: the pieces of a slow call (e.g. "system: checks"), so the fix goes to the right one
+_recent: collections.deque = collections.deque(maxlen=3000)   # 3.13: every screen call (time, ms, kind) for the speed guard
 START = time.time()
 STARTUP_S = 120                   # 2.94: a slow call in the first 2 minutes after the start is marked "just after start"
 
@@ -36,9 +37,22 @@ def record(method: str, path: str, query: str, ms: float, status: int):
         s[1] += ms
         s[2] = max(s[2], ms)
         s[3] = now
+        if method == "GET":
+            _recent.append((now, ms, g))
         if method == "GET" and ms >= SLOW_MS:
             _slow.appendleft({"path": path + ("?" + query if query else ""), "ms": round(ms), "at": now, "status": status,
                               "startup": now - START < STARTUP_S})
+
+
+def recent(secs: float = 300) -> dict:
+    """3.13: the screen calls of the last `secs` seconds (not the first STARTUP_S after a start): count, slowest, p95."""
+    now = time.time()
+    with _lock:
+        xs = [(ms, g) for t, ms, g in _recent if now - t <= secs and t - START >= STARTUP_S]
+    if not xs:
+        return {"n": 0, "max_ms": None, "p95_ms": None, "slowest": None}
+    xs.sort()
+    return {"n": len(xs), "max_ms": round(xs[-1][0]), "p95_ms": round(xs[int(0.95 * (len(xs) - 1))][0]), "slowest": xs[-1][1]}
 
 
 def record_part(name: str, ms: float):

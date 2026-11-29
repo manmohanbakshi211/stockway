@@ -4230,6 +4230,7 @@ async function pageSystem() {
       </div>
 
       ${healthPanel(x.health)}
+      ${speedBudgets(x.perf && x.perf.guard)}
       ${speedPanel(x.perf)}
       ${qualityPanel(x.vault && x.vault.quality)}
       ${vaultPanel(x.vault)}
@@ -4298,6 +4299,25 @@ function wherePanel(w) {
       <td class="small">${r.top.slice(0, 3).map((t) => `<code>${esc(t.code)}</code> ${t.pct}%`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p class="small muted" style="margin:4px 0 0">${esc(w.note)}</p>`;
 }
+/* 3.13 speed guard: every live part against its budget (live/speedguard.py, rules/speed.json) */
+function speedBudgets(g) {
+  if (!g || g.error || !(g.rows || []).length) return "";
+  const f = (ms) => ms == null ? "–" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+  const any = g.rows.some((r) => r.checks);
+  const rows = g.rows.map((r) => {
+    const over = r.now != null && r.now > r.budget_ms, worst = r.max != null && r.max > r.budget_ms;
+    return `<tr><td class="small" title="${esc(r.what)}">${esc(r.name)}${r.slow ? ` <span class="pill p-down">slow</span>` : ""}${r.detail && (r.slow || over) ? `<br><span class="muted">${esc(r.detail)}</span>` : ""}</td>
+      <td class="r small ${over ? "down" : ""}">${f(r.now)}</td><td class="r small">${f(r.p95)}</td><td class="r small ${worst ? "down" : ""}">${f(r.max)}</td>
+      <td class="r small muted">${f(r.budget_ms)}</td><td class="r small ${r.slow_checks ? "down" : "muted"}">${r.checks ? `${r.slow_checks} of ${r.checks}` : "–"}</td></tr>`; }).join("");
+  const dr = g.alert_drain, sp = g.scan_parts;
+  const parts = [sp && sp.parts ? `Last 5-minute scan: ${sp.parts.map((x) => `${esc(x[0])} ${f(x[1])}`).join(", ")}` : "",
+    dr && dr.parts ? `Last alerts raised (${dr.n}): ${dr.parts.slice(0, 5).map((x) => `${esc(x[0])} ${f(x[1])}`).join(", ")}` : ""].filter(Boolean).join("<br>");
+  return `<div class="panel tight" style="margin-top:12px"><h3>Speed budgets <span class="pill ${(g.slow_now || []).length ? "p-down" : any ? "p-up" : "p-amber"}">${(g.slow_now || []).length ? `${g.slow_now.length} slow now` : any ? "all quick" : "checks while the market is open"}</span></h3>
+    <p class="small muted" style="margin:0 0 6px">Every part of the live path against its time budget, checked every ${g.every_s || 30} s while the market is open; ${g.sustain || 3} slow checks in a row = a warning here and on Telegram${g.saved_day ? ` (shown: the last saved day, ${esc(g.day || "")})` : ""}. The guard only measures: nothing trades on it.</p>
+    <div class="table-wrap"><table class="mini"><thead><tr><th>Part</th><th class="r">Now</th><th class="r">95% today</th><th class="r">Worst</th><th class="r">Budget</th><th class="r">Over budget</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${parts ? `<p class="small muted" style="margin:6px 0 0">${parts}</p>` : ""}</div>`;
+}
+
 function speedPanel(p) {
   if (!p || p.error) return "";
   const t = (ts) => ts ? new Date(ts * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "–";

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS alerts (
   sym TEXT, kind TEXT, direction TEXT, severity INTEGER, title TEXT, detail TEXT,
   price REAL, data TEXT, option TEXT, ai TEXT);
 CREATE INDEX IF NOT EXISTS alerts_day ON alerts(day);
+CREATE INDEX IF NOT EXISTS alerts_src_sym_ts ON alerts(source, sym, ts);
 CREATE TABLE IF NOT EXISTS paper (
   id INTEGER PRIMARY KEY AUTOINCREMENT, alert_id INTEGER, source TEXT, day TEXT,
   sym TEXT, kind TEXT, opt_key TEXT, label TEXT, side TEXT, lot INTEGER, lots INTEGER,
@@ -184,7 +185,13 @@ class Store:
         with self.lock:
             self.db.execute(f"UPDATE paper SET {', '.join(k + '=?' for k in f)} WHERE id=?", [*f.values(), tid])
             self.db.commit()
-            self._pver += 1
+            if any(k in f for k in ("status", "source", "day", "id")):
+                self._pver += 1                       # which rows a query returns may change: read them again
+            else:                                     # 3.13: only values changed (peak, plan, last), every 0.25 s on an
+                for hit in list(self._tcache.values()):   # open trade: the cached rows are patched, not read again (the
+                    for r in hit[2]:                  # paper watcher re-read every account each time: 13-17% of a core)
+                        if r.get("id") == tid:
+                            r.update(f)
 
     def trades(self, status=None, limit=500, source=None):
         q, args = "SELECT * FROM paper WHERE 1=1", []

@@ -460,6 +460,12 @@ class LiveEngine:
             self.log(f"Extra paper accounts not loaded: {e}")
         self.state = MarketState()
         self.state.clock = self.clock
+        try:                                         # 3.13: speed guard (live/speedguard.py): every live part against its budget
+            from .speedguard import Guard as _SpeedGuard
+            self.speed = _SpeedGuard(self)
+        except Exception as e:
+            self.speed = None
+            self.log(f"Speed guard off: {e}")
         try:                                         # 3.12: footprint chart (live/footprint.py): each trade by price, display only
             from . import footprint as _fpm
             self.fp = _fpm.Book()
@@ -786,7 +792,16 @@ class LiveEngine:
     def _on_ticks(self, ticks):
         st = self.state
         if st is not None:
+            t0 = time.perf_counter()
             st.apply(ticks, self.clock.ts())
+            d_ = time.perf_counter() - t0              # 3.13: the slowest batch and the total, for the speed guard
+            w = self.__dict__.get("_apply_win")
+            if w is None:
+                w = self.__dict__["_apply_win"] = [0.0, 0, 0.0]
+            if d_ > w[0]:
+                w[0] = d_
+            w[1] += 1
+            w[2] += d_
 
     # ------------------------------------------------------------ option windows
     def _recenter(self):
@@ -1082,6 +1097,8 @@ class LiveEngine:
             if getattr(self, "fp", None) is not None and not is_practice(self.source) and \
                     self._every("fp_save", self._fp_every()):      # 3.12: the footprint's day so far, in its own thread
                 self._save_fp_bg()
+            if getattr(self, "speed", None) is not None and open_ and self._every("speed_guard", self._speed_every(), clock_time=False):
+                self._guard("Speed guard", self._speed_check, now)
             try:
                 if open_:
                     self.desk.tick(now)
@@ -1175,6 +1192,11 @@ class LiveEngine:
         self._compute_all(now, mins, emit=False)
         self._market_view()
         self._save_fp_bg(prune=True)                 # 3.12: the footprint's whole day, older days beyond keep_days removed
+        if getattr(self, "speed", None) is not None and not is_practice(self.source):
+            try:                                     # 3.13: the day's speed numbers
+                self.speed.save(self.data_dir)
+            except Exception as e:
+                self.log(f"Saving the speed numbers failed: {e}")
         self.tracker.update(self.state, self.clock.ts(), force=True)
         try:
             self.shadow.update(self.state, self.clock.ts(), force=True)
@@ -1345,6 +1367,9 @@ class LiveEngine:
             if self._every("ixflow_err", 600, clock_time=False):
                 self.log(f"Index volume from stocks skipped: {e}")
         self._prof["Index volume from its stocks"] = time.perf_counter() - t1
+        st_ = getattr(self, "status", None)          # 3.13: for the speed guard
+        if isinstance(st_, dict):
+            st_["ixflow_ms"] = round((time.perf_counter() - t1) * 1000, 1)
 
     def _trading_open(self, now) -> bool:
         """2.48: alerts and trades only while an NSE session is open (calendar: holidays, special sessions) and the
@@ -1837,6 +1862,25 @@ class LiveEngine:
         if snap:
             self.recorder.bars(snap)
 
+    def _speed_every(self) -> float:
+        try:
+            from .speedguard import cfg as _sgc
+            return float(_sgc().get("check_every_s") or 30)
+        except Exception:
+            return 30.0
+
+    def _speed_check(self, now):
+        """3.13: the speed guard's look (Telegram through the health monitor; never for a sim / replay); the day's
+        numbers saved every 10 minutes (real market only)."""
+        hm = getattr(self, "health", None)
+        notify = None if is_practice(self.source) or hm is None else (lambda k, txt: hm.notify(k, txt, every_min=0))
+        self.speed.check(now, notify)
+        if not is_practice(self.source) and self._every("speed_save", 600, clock_time=False):
+            try:
+                self.speed.save(self.data_dir)
+            except Exception as e:
+                self.log(f"Saving the speed numbers failed: {e}")
+
     def _fp_every(self) -> float:
         try:
             from .footprint import cfg as _fpc
@@ -2208,9 +2252,33 @@ class LiveEngine:
               "und_key": u.key if i is not None and i.ltp else None, "chart_named": self._chart_named(a["sym"], now)}
         return bs.offer_early(a2, self.state, now)
 
+    def _ep(self, name: str, t0: float) -> float:
+        """3.13: time one part of raising an alert (shown on the System page and checked by the speed guard)."""
+        t = time.perf_counter()
+        d = self.__dict__.setdefault("_emit_prof", {})
+        x = d.get(name)
+        dt_ = t - t0
+        if x is None:
+            d[name] = [dt_, 1, dt_]
+        else:
+            x[0] += dt_
+            x[1] += 1
+            if dt_ > x[2]:
+                x[2] = dt_
+        return t
+
+    def _trial_timed(self, a, now, lc):
+        """3.13: an idea on trial (recorded and graded only), timed for the speed guard."""
+        _t = time.perf_counter()
+        try:
+            return self._trial(a, now, lc)
+        finally:
+            self._ep("Trial alerts (Trend Rider, Pro, candles)", _t)
+
     def _emit(self, a, now, lc):
         if registry.is_shadow(a.get("kind")):
-            return self._trial(a, now, lc)
+            return self._trial_timed(a, now, lc)
+        _t = time.perf_counter()
         if self._data_hold(a):                       # 2.33: its own price is suspect or stale right now
             return
         ts = now.timestamp()
@@ -2240,6 +2308,7 @@ class LiveEngine:
         except Exception:
             ctx["mkt"] = {}
         feats = features(a, m, ev, reg, mins, ctx)
+        _t = self._ep("Facts and evidence", _t)
         big = {}
         try:                                  # recorded with the alert; only a challenger model may use them (learn.py)
             big = self.bigger_picture(a["sym"], a["direction"], m, now)
@@ -2247,6 +2316,7 @@ class LiveEngine:
         except Exception as e:
             if self._every("bigpic_err", 600, clock_time=False):
                 self.log(f"Bigger-picture facts skipped: {e}")
+        _t = self._ep("Bigger picture", _t)
         evr = None
         if getattr(self, "events", None) is not None:   # 2.35: event risk (information and warnings only)
             try:
@@ -2256,6 +2326,7 @@ class LiveEngine:
                 evr = None
                 if self._every("event_risk_err", 600, clock_time=False):
                     self.log(f"Event risk skipped: {e}")
+        _t = self._ep("Event risk", _t)
         p = self.ranker.predict(feats) if self.ranker else None
         sc = signal_score(a["severity"], ev, st, regime_adjust((reg or {}).get("code"), a["kind"], a["direction"]), p)
         sev0 = a["severity"]                         # before any scorecard demotion (the shadow Focus judges it too)
@@ -2288,6 +2359,7 @@ class LiveEngine:
                 fch = None
                 if self._every("focuslab_err", 600, clock_time=False):
                     self.log(f"Shadow Focus skipped: {e}")
+        _t = self._ep("Score and Focus", _t)
         lv_setup = (a.get("data") or {}).get("setup_levels")
         tp_plan, tp_R, tp_s0 = None, None, None
         try:
@@ -2306,12 +2378,14 @@ class LiveEngine:
                      "event_risk": {k: evr.get(k) for k in ("level", "line", "items", "warnings")} if evr and evr.get("items") else None,
                      "fits_small": bool(a.get("option") and (a["option"].get("cost_per_lot") or 1e9) <= float(lc.get("small_lot_max") or 10000)),
                      "context": {k: feats.get(k) for k in ("nifty_al", "sector_al", "global_al", "breadth_al", "news_n", "news_al")}}
+        _t = self._ep("Trade plan and levels", _t)
         # risk gate: PASS / BLOCK with reasons and lots, before anything can become a paper trade
         try:
             if a.get("option") and self.paper:
                 a["data"]["risk"] = self.risk_for(a, now)
         except Exception as e:
             self.log(f"Risk gate failed: {e}")
+        _t = self._ep("Risk check", _t)
         try:                                         # 2.61: what the multiverse says about signals like this one
             if a.get("direction") in ("up", "down"):
                 mvv = self._mv_verdict(a, now)
@@ -2320,6 +2394,7 @@ class LiveEngine:
         except Exception as e:
             if self._every("mv_verdict_err", 600, clock_time=False):
                 self.log(f"Multiverse verdict skipped: {e}")
+        _t = self._ep("Multiverse verdict", _t)
         try:                                         # 2.77: the strict test's word on this alert type (live/strict.py)
             sv = strict_verdict(a, self.data_dir)
             if sv:
@@ -2327,6 +2402,7 @@ class LiveEngine:
         except Exception as e:
             if self._every("strict_err", 600, clock_time=False):
                 self.log(f"Strict test verdict skipped: {e}")
+        _t = self._ep("Strict test verdict", _t)
         try:                                         # 3.11: the index's volume / breadth / flow from its stocks, kept with the alert
             ixr = (getattr(self, "ixflow", None) or {}).get(a["sym"]) if a.get("is_index") else None
             if ixr and ts - float(ixr.get("as_of") or 0) <= 300:
@@ -2354,6 +2430,7 @@ class LiveEngine:
         if self.ai.enabled() and a["severity"] >= int(aic.get("explain_min_severity") or 3) and self._auto_explain_ok(a, aic) \
                 and self.source != "replay":                 # 2.76: a replay spends no AI calls
             threading.Thread(target=self._explain_one, args=(a["id"],), daemon=True).start()
+        _t = self._ep("Save and notify", _t)
         try:
             self.tracker.add(a, m, self.state, self.clock.ts(), feats)
         except Exception as e:
@@ -2366,6 +2443,7 @@ class LiveEngine:
                                 float(lc.get("small_lot_max") or 10000))
         except Exception as e:
             self.log(f"Shadow exits failed: {e}")
+        _t = self._ep("Tracker and shadow exits", _t)
         main_trade = None
         if not muted:
             try:
@@ -2375,23 +2453,27 @@ class LiveEngine:
                                       {"id": tid, "lots": 1})
             except Exception as e:
                 self.log(f"Paper trade failed: {e}")
+        _t = self._ep("Main paper trade", _t)
         if getattr(self, "books", None) is not None:   # 2.49: Best only / 3% a day look at the same alert
             try:
                 self.books.consider(a, self.state, now, main=main_trade)
             except Exception as e:
                 if self._every("books_err", 600, clock_time=False):
                     self.log(f"Extra paper accounts skipped an alert: {e}")
+        _t = self._ep("Other paper accounts", _t)
         if self.bench is not None:                   # every directional alert, Focus or not, demoted or not
             try:
                 self._bench_add(a, now)
             except Exception as e:
                 if self._every("bench_err", 600, clock_time=False):
                     self.log(f"Test bench skipped an alert: {e}")
+        _t = self._ep("Test bench", _t)
         try:                                         # 2.59: several alert types agree on this symbol right now
             self._confluence_check(a, now, lc)
         except Exception as e:
             if self._every("confluence_err", 600, clock_time=False):
                 self.log(f"Signals-agree check skipped: {e}")
+        self._ep("Signals agree", _t)
 
     def _bench_only(self, a, rid, now):
         """2.68.1: a Strategy Lab rule whose alert was held back because a DIFFERENT Lab rule just fired the same side on
@@ -2605,6 +2687,13 @@ class LiveEngine:
             return False
         self._scan_busy = True
         out = self.__dict__.setdefault("_scan_out", collections.deque())
+        try:                                             # 3.13: bar close -> last alert / paper trade (speed guard)
+            t0s = self.charts._session_start(now.date())
+            bar_end = t0s + int((now.timestamp() - t0s) // 300) * 300
+            late = 0.0 if is_practice(self.source) else max(0.0, self.clock.ts() - bar_end)
+        except Exception:
+            late = 0.0
+        self._scan_wall0, self._scan_n = time.time() - late, 0
 
         def job():
             t0 = time.perf_counter()
@@ -2624,17 +2713,33 @@ class LiveEngine:
         return True
 
     def _scan_drain(self) -> int:
-        """2.81: raises the alerts the background scan found (in the loop thread, in order, with the scan's own time)."""
+        """2.81: raises the alerts the background scan found (in the loop thread, in order, with the scan's own time).
+        3.13: times each part of raising them (status "alert_parts"), for the speed guard and the System page."""
         out = getattr(self, "_scan_out", None)
         n = 0
         t1 = time.perf_counter()
+        if out:
+            self._emit_prof = {}
         while out:
             a, now, lc = out.popleft()
             self._emit_safe(a, now, lc)
             n += 1
         if n:
+            t2 = time.perf_counter()
             self._rider_flush(now)
-            self._prof["Setup / Lab rules alerts"] = time.perf_counter() - t1
+            self._ep("Pro v2 ranked signals", t2)
+            self._scan_n = getattr(self, "_scan_n", 0) + n
+            if getattr(self, "_scan_wall0", None):
+                self.status["bar_to_trade"] = {"at": time.time(), "ms": round((time.time() - self._scan_wall0) * 1000),
+                                               "n": self._scan_n}
+            dur = time.perf_counter() - t1
+            self._prof["Setup / Lab rules alerts"] = dur
+            parts = sorted(((k, v) for k, v in (self._emit_prof or {}).items()), key=lambda x: -x[1][0])
+            self.status["alert_drain"] = {"at": time.time(), "n": n, "ms": round(dur * 1000),
+                                          "parts": [[k, round(v[0] * 1000), v[1], round(v[2] * 1000)] for k, v in parts[:8]]}
+            if dur >= 2.0 and self._every("slow_drain_log", 300, clock_time=False):
+                self.log(f"Raising {n} alerts of the 5-minute scan took {dur:.1f} s (slowest: "
+                         + ", ".join(f"{k} {v[0]:.1f} s" for k, v in parts[:3]) + ")")
         return n
 
     def _rider_flush(self, now):

@@ -534,6 +534,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{fc['keep_days']} days kept; display only"))
     except Exception as e:
         out.append(_c("footprint", "Footprint chart", False, f"could not load: {e}"))
+    try:                                             # 3.13: speed guard
+        from live import speedguard as _sg, engine as _en13
+        sc = _sg.cfg()
+        bs = sc.get("budgets") or []
+        ok13 = (len(bs) >= 10 and all(float(b.get("budget_ms") or 0) > 0 for b in bs)
+                and "_speed_check" in inspect.getsource(_en13.LiveEngine._loop) and "_apply_win" in inspect.getsource(_en13.LiveEngine._on_ticks))
+        out.append(_c("speed_guard", "Speed guard: every live part against its time budget (3.13)", ok13,
+                      f"{len(bs)} budgets (" + ", ".join(f"{b['name']} {_sg.fmt(b['budget_ms'])}" for b in bs[:4]) + ", ...); "
+                      f"checked every {sc.get('check_every_s')} s in market hours; {sc.get('sustain_checks')} slow checks in a row = "
+                      f"a warning (System page, Telegram at most every {sc.get('notify_every_min')} min a part); measures only"))
+    except Exception as e:
+        out.append(_c("speed_guard", "Speed guard", False, f"could not load: {e}"))
     return out
 
 
@@ -587,6 +599,14 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       + (f"; live weight with a price: " + ", ".join(f"{k} {round(100 * (v or 0))}%" for k, v in cov.items()) if cov else "")))
     except Exception as e:
         out.append(_c("index_volume_data", "Index members' history on disk", None, f"could not read: {e}"))
+    if engine is not None and getattr(engine, "speed", None) is not None:   # 3.13: speed budgets right now
+        sv = engine.speed.view()
+        slow = sv.get("slow_now") or []
+        out.append(_c("speed_budgets", "Every live part within its speed budget",
+                      (not slow) if sv.get("last_check") else None,
+                      ("slow now: " + ", ".join(slow)) if slow else
+                      (f"checked {sum(r['checks'] for r in sv['rows'])} times today, all within budget"
+                       if sv.get("last_check") else "checks while the market is open")))
     if engine is not None and getattr(engine, "fp", None) is not None:      # 3.12: footprint recording
         fpb = engine.fp
         age = (time.time() - fpb.saved_at) if fpb.saved_at else None

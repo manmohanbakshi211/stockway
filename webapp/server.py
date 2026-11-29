@@ -2033,8 +2033,26 @@ def system_view():
                   "overall": "bad" if bad else "warn" if warn else "ok", "services": svcs, "jobs": job_rows,
                   "checks": checks, "problems": sorted(probs.values(), key=lambda p: p["last"], reverse=True)[:12],
                   "bullets": bullets, "rules": rules_, "vault": vault, "health": health,
-                  "perf": _perf_view(),
+                  "perf": {**_perf_view(), "guard": _speed_view(e)},
                   "events": events})
+
+
+def _speed_view(e):
+    """3.13: the speed guard's budgets (live/speedguard.py): what each live part takes now and today vs its budget."""
+    try:
+        g = getattr(e, "speed", None)
+        if g is None:
+            return None
+        v = g.view()
+        if not v.get("day"):                                 # not checked yet today: the last saved day
+            from live import speedguard
+            d = Path(e.data_dir) / speedguard.FOLDER
+            fs = sorted(d.glob("????-??-??.json")) if d.exists() else []
+            if fs:
+                v = {**json.loads(fs[-1].read_text()), "saved_day": True}
+        return v
+    except Exception as ex:
+        return {"error": str(ex)[:160]}
 
 
 def _events_view(e):

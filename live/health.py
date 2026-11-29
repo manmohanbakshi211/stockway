@@ -281,6 +281,12 @@ class Health:
         if not ran:
             txt = "📊 Stockway today: the live scanner did not run today, so nothing was recorded."
         txt += f" Gaps: {len(gaps)} ({lost:.0f} market minutes lost)." if gaps else " No gaps: the whole session was recorded."
+        try:                                                # 3.13: the speed guard's word on the day
+            sl = e.speed.summary_line() if getattr(e, "speed", None) is not None and ran else ""
+            if sl:
+                txt += " " + sl
+        except Exception:
+            pass
         self.notify(f"summary:{day}", txt, force=True)
 
     # ------------------------------------------------------------ for the System page
