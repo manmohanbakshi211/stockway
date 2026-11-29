@@ -45,6 +45,7 @@ KINDS = {
     "early_breakout": {"family": "setup", "label": "Early breakout 09:20-09:30 (on trial)", "cooldown": 1, "shadow": True},   # 3.08: live/early.py, rules/pro_v2.json
     "range_sell": {"family": "lab", "label": "Range-day sell (Lab straddle rules)"},
     "expiry_sell": {"family": "lab", "label": "Expiry-day straddle sell (paper, on trial)"},   # 3.15: live/seller.py, rules/seller.json   # 2.55: one a day per index (rules/range_sell.json), no paper
+    "router": {"family": "lab", "label": "Day Router (paper, on trial)"},   # 3.16: live/router.py, rules/router.json
     "library": {"family": "lab", "label": "Library / book rule (test bench only)"},
     "pack": {"family": "lab", "label": "Strategy file rule (test bench only)"},       # 2.43: lab/packs.py
     "fusion": {"family": "lab", "label": "Fusion of two strategies (test bench only)"},  # 2.46: lab/fusions.py

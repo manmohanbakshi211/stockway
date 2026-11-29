@@ -375,7 +375,7 @@ NOW: dict = {}           # 3.10: the latest read per index today (set by live/ch
 
 def set_now(sym: str, day: str, row: dict):
     NOW[sym] = {"day": day, "at": row.get("hhmm"), "trend": bool(row.get("trend_call")), "dir": int(row.get("dir_hint") or 0),
-                "p": (row.get("probs") or {}).get("trend")}
+                "p": (row.get("probs") or {}).get("trend"), "probs": dict(row.get("probs") or {})}   # 3.16: all three (Day Router)
 
 
 def trend_now(sym: str, ts: float | None = None) -> dict | None:

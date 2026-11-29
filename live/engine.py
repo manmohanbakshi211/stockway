@@ -918,6 +918,15 @@ class LiveEngine:
                 if not (Path(d) / "lab" / "factory_bars.parquet").exists():
                     continue
                 out[str(d)] = proc.run("daytype", d, log=lambda m: self.log(f"Day type: {m}")) or {}
+            try:                                     # 3.16: the direction read's sources and model, once, if missing
+                from lab import disha_facts as _df16
+                if not (_df16.hist(self.data_dir) / _df16.PART_FILE).exists():
+                    out["disha_data"] = proc.run("disha_data", self.data_dir, log=lambda m: self.log(f"Disha data: {m}")) or {}
+                for d in (self.data_dir, dhan_hist.root(self.data_dir)):
+                    if (Path(d) / "lab" / "factory_bars.parquet").exists() and not (Path(d) / "disha.json").exists():
+                        out[f"disha:{Path(d).name}"] = proc.run("disha", d, log=lambda m: self.log(f"Disha: {m}")) or {}
+            except Exception as e:
+                self.log(f"Disha first learning failed: {e}")
             try:                                     # 3.14: the 11:00 check's odds, once, when the study is not there yet
                 from lab import extremes
                 if not (Path(self.data_dir) / "lab" / extremes.OUT).exists() and any(
@@ -2283,6 +2292,26 @@ class LiveEngine:
             self.log(f"Seller engine {a['sym']}: " + "; ".join(f"{k}: {v}" for k, v in r.items()))
         return r
 
+    def _router_offer(self, a, now):
+        """3.16: the Day Router's play for the accounts with pick.router (live/books.py offer_router). Paper only."""
+        bs = getattr(self, "books", None)
+        if bs is None or not self.paper or not getattr(bs, "has_router", lambda: False)():
+            return {}
+        if self.dguard is not None and self.dguard.symbol_problem(a["sym"]):
+            return {}
+        u = self.uni.underlyings.get(a["sym"]) if self.uni else None
+        i = self.state.get(u.key) if u and self.state is not None else None
+        a2 = {**a, "is_index": bool(u and u.is_index), "und_key": (u.key if i is not None and i.ltp else u.fut_key) if u else None}
+        try:
+            r = bs.offer_router(a2, self.state, now)
+        except Exception as e:
+            if self._every("router_paper_err", 600, clock_time=False):
+                self.log(f"Day Router accounts skipped a read: {e}")
+            return {}
+        if r:
+            self.log(f"Day Router {a['sym']}: " + "; ".join(f"{k}: {v}" for k, v in r.items()))
+        return r
+
     def _chart_named(self, sym, now) -> list:
         """3.08: the support / resistance known now for Pro v2's chart exit (lab/chart_exit.named_levels)."""
         try:
@@ -3441,6 +3470,12 @@ class LiveEngine:
                 proc.run("extremes", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"11:00 check study failed: {e}")
+            cap16 = float((self.paper.cfg if self.paper else {}).get("capital") or 500000)    # the capital set in the app
+            for job16 in ("disha_data", "disha", "router_lab"):    # 3.16: sources, direction read, the Day Router's test
+                try:
+                    proc.run(job16, self.data_dir, log=log, pause=self.lab_paused, **({"capital": cap16} if job16 == "router_lab" else {}))
+                except Exception as e:
+                    log(f"{job16} failed: {e}")
             proc.run("factory", self.data_dir, log=log, n_random=6000, n_mutate=3000, pause=self.lab_paused)
             try:                                          # 2.73: which live rule fits which market situation
                 proc.run("situation", self.data_dir, log=log, pause=self.lab_paused)
@@ -3476,6 +3511,12 @@ class LiveEngine:
                         proc.run("idxflow", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
                     except Exception as e:
                         log(f"[5y] Index volume study failed: {e}")
+                    for job16 in ("disha", "router_lab"):  # 3.16: the direction read and the Day Router on five years
+                        try:
+                            proc.run(job16, r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused,
+                                     **({"capital": cap16} if job16 == "router_lab" else {}))
+                        except Exception as e:
+                            log(f"[5y] {job16} failed: {e}")
                     proc.run("factory", r5, log=lambda m: log("[5y] " + m), n_random=3000, n_mutate=1500, pause=self.lab_paused)
                     try:                                  # 2.87: Trend Rider on five years of Nifty / Bank Nifty
                         proc.run("rider", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)

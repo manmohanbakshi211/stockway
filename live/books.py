@@ -102,7 +102,7 @@ class Books:
                     pc.update(kinds=main_cfg.get("kinds") or "all", min_severity=int(main_cfg.get("min_severity") or 2))
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
                         or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early") \
-                        or (sp.get("pick") or {}).get("seller"):
+                        or (sp.get("pick") or {}).get("seller") or (sp.get("pick") or {}).get("router"):
                     pc.update(kinds="all", min_severity=1)        # 2.58 / 2.69 / 2.85 / 3.08: the picks / file / setup decide
                 if (sp.get("pick") or {}).get("mirror_main"):     # 2.56.2: the main account's own trades decide; its
                     pc.update(kinds="all", min_severity=1, max_open=99, max_trades_day=99,    # limits already applied
@@ -212,8 +212,8 @@ class Books:
                 sp = self.specs[bid]
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
                         or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early") \
-                        or (sp.get("pick") or {}).get("seller"):
-                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08 / 3.15: their own signals, not alerts
+                        or (sp.get("pick") or {}).get("seller") or (sp.get("pick") or {}).get("router"):
+                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08 / 3.15 / 3.16: their own signals, not alerts
                 mirror = bool((sp.get("pick") or {}).get("mirror_main"))
                 ds = self.day_state(bid, state, now) if (sp.get("day_target_pct") or sp.get("day_stop_pct")
                                                           or sp.get("compound")) else None
@@ -573,6 +573,89 @@ class Books:
             except Exception as e:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped the expiry-day sell: {e}")
+        return out
+
+    # ------------------------------------------------------------------ 3.16: the Day Router accounts
+    def has_router(self) -> bool:
+        return any((sp.get("pick") or {}).get("router") for sp in self.specs.values())
+
+    def _played_today(self, bk, sym: str, now: dt.datetime) -> bool:
+        day = now.date().isoformat()
+        return any(t.get("day") == day and t.get("sym") == sym and t.get("kind") == "router"
+                   for t in self.store.trades(source=bk.source, limit=400))
+
+    def offer_router(self, a: dict, state, now: dt.datetime) -> dict:
+        """3.16: a Day Router checkpoint (live/router.py signal): each account with pick.router applies its own variant of
+        rules/router.json (pick.variant) to the same reads, at most one play per index per day. Sells: the ATM call and
+        put of the nearest expiry with a stop on each leg; buys: the ATM call (up) or put (down) with the play's Lab exit.
+        Sizes from the account's capital (the capital set in the app). Paper only."""
+        from . import router as RT
+        out = {}
+        rd = (a.get("data") or {}).get("router") or {}
+        for bid, bk in list(self.books.items()):
+            p = self.specs[bid].get("pick") or {}
+            if not p.get("router"):
+                continue
+            try:
+                if self._played_today(bk, a["sym"], now):
+                    continue
+                vc = RT.variant(p.get("variant"))
+                d = RT.decide(vc, a["sym"], int(rd.get("at") or 0), rd.get("read") or {}, bool(rd.get("expiry")), bool(rd.get("last")))
+                if not d:
+                    out[bid] = "waiting for a clearer read"
+                    continue
+                g = bk.guard(now)
+                if g.get("blocked"):
+                    out[bid] = g.get("why") or "account rules"
+                    self._count(bid, now, out[bid])
+                    continue
+                cap = float(bk.cfg.get("capital") or 0)
+                und = state.get(a.get("und_key")) if a.get("und_key") and state is not None else None
+                und_px = und.ltp if und is not None and und.ltp else a.get("price")
+                why_tag = f"Day Router ({p.get('variant') or 'router'}): {RT.WORDS[d['play']]}, {d['why']}"
+                if d["play"] in ("expiry_sell", "quiet_sell"):
+                    lg = (rd.get("legs") or {}).get("legs") or {}
+                    if len(lg) != 2:
+                        out[bid] = "no live prices for the straddle"
+                        self._count(bid, now, out[bid])
+                        continue
+                    per = sum(bk.need(float(x["bid"]), int(x["lot"]), -1, und_px) for x in lg.values())
+                    lots = max(1, int(min(bk.free_cash(state), cap * float(vc.get("sell_margin_pct", 100)) / 100) // per)) if per > 0 else 1
+                    opened = []
+                    for side in ("CE", "PE"):
+                        x = lg[side]
+                        i = state.get(x["key"]) if state is not None else None
+                        px = (i.bid or i.ltp) if i is not None and i.ltp else x["bid"]
+                        opt = {"key": x["key"], "label": x["label"], "side": side, "lot": int(x["lot"])}
+                        tid = bk._open(state, now, sym=a["sym"], kind="router", opt=opt, entry=float(px),
+                                       ltp=float(i.ltp if i is not None and i.ltp else px), lots=lots, direction=-1, manual=0,
+                                       und_key=a.get("und_key"), why=why_tag, exit=[None, float(d.get("stop_pct") or 50), 400])
+                        if tid:
+                            opened.append(opt["label"])
+                    why = None if opened else "not enough free money for the legs"
+                    out[bid] = f"sold {' + '.join(opened)} × {lots}" if opened else why
+                else:
+                    o = rd.get("opt_CE" if d["side"] == "up" else "opt_PE")
+                    if not o:
+                        out[bid] = "no live price for the option"
+                        self._count(bid, now, out[bid])
+                        continue
+                    i = state.get(o["key"]) if state is not None else None
+                    px = (i.ask or i.ltp) if i is not None and i.ltp else o["ask"]
+                    per = float(px) * int(o["lot"])
+                    lots = int(d.get("lots") or 0)
+                    if not lots:                               # a trusted read: the buy budget of the account's capital
+                        lots = max(1, int(cap * float(vc.get("buy_budget_pct", 30)) / 100 // per)) if per > 0 else 1
+                    opt = {"key": o["key"], "label": o["label"], "side": o["side"], "lot": int(o["lot"])}
+                    tid = bk._open(state, now, sym=a["sym"], kind="router", opt=opt, entry=float(px),
+                                   ltp=float(i.ltp if i is not None and i.ltp else px), lots=lots, direction=1, manual=0,
+                                   und_key=a.get("und_key"), why=why_tag, exit=RT.exit_list(d.get("exit") or "trail"))
+                    why = None if tid else "account rules (open trades, trades a day, free money)"
+                    out[bid] = f"bought {o['label']} × {lots}" if tid else why
+                self._count(bid, now, why)
+            except Exception as e:
+                self.errors[bid] = str(e)
+                self.log(f"Paper account {bid} skipped a Day Router read: {e}")
         return out
 
     @staticmethod

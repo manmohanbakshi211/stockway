@@ -120,6 +120,39 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.16: Day Router, direction read and its data sources (30 Nov 2026, paper only, on trial)
+- **Mandeep (29 Nov):** "day type kaisa bhi ho put ya call buy ya sell ... minimum 3% ... 3% ke liye system strict nahi
+  karna hai ki trade hi na le darr ki wajah se balki smart banana hai or 3% is not the max cap" and "apne hisab se best to
+  best karo isme (data sources). or sab banao".
+- **The ceiling first (`tools/router_study.py`, 1-year Lab, 1,005 index days):** even knowing the day type perfectly at
+  10:15 and calling the rest of the day's direction 100% right, today's plays make about 2.4% a day on 5 lakh (Nifty, ~18
+  lots of buys); 60% right: 0.13%; 50% (a coin flip): -0.45%. The morning's own move is right 49.4% / 50.9%.
+- **New data sources (`lab/disha_facts.py`, gun; switched on / off in `rules/disha.json` "sources"):** NSE participant-wise
+  OI (FII / client / pro index-futures longs, FII options positioning; free nsearchives, 1,457 days from Jan 2021), the
+  F&O bhavcopy (put / call OI ratio near the price and overall, its change, futures premium and OI change, max-pain
+  distance; plus a nightly top-up), global closes from Yahoo (S&P 500, Nasdaq, Nikkei, Hang Seng, USD/INR, Brent, dollar
+  index, US VIX, US 10-year), and the index's own stocks (3.11). A daily number is used only for later days and only if
+  at most 6 days old. Each source loads on its own (a broken one is skipped and reported). System page: "disha_sources".
+- **Direction read (`lab/disha.py`):** at 10:15 / 10:45 / 11:15, will the index close above where it is now? Six source
+  sets x two models, walked forward by month; the best log-loss skill is the live one. **5-year Lab, 1,395-1,397 unseen
+  days:** 10:15 best 51.9% right (usual 50.8%), skill below the base rate; 10:45 54.9% with the index's stocks (usual
+  49.9%); 11:15 54.1% with global markets. All sources together at 10:45: the 30% most confident calls 55-58% right and
+  +77 / +153 a lot (logit / trees), but not steady across both halves for every model: **on trial**, not trusted
+  (trust needs 54% / 56% confident, both halves, 200+ days, then 20 live days).
+- **Day Router (`live/router.py`, gun; plays in `rules/router.json`):** one play per index per day at 10:15 / 10:45 /
+  11:15: Nifty's expiry-day straddle sell (no trend read), a call / put buy on a confident direction read (1 lot while the
+  read is on trial), and at 11:15 with nothing better a 1-lot buy on the read, so every day trades on paper and is graded.
+  The quiet-day sell is off (it lost on unseen days; kept as the challenger variant). Paper accounts **Day Router** and
+  **Day Router · sells only** (the Lab's champion). Alerts below Focus, no Telegram, no real order.
+- **Router Lab (`lab/router_lab.py`, nightly; 5-year Lab, 721 unseen days Dec 2023 - Nov 2026, on 5 lakh):**
+  Day Router as it trades +67 a day (0.013%), 45% green days, max drawdown -84,238; the same plays with buys at 30% of
+  capital -1,959 a day (max drawdown -25 lakh); sells only +300 a day (0.06%), 72% of months green, max drawdown -19,332;
+  buys only -255 a day. Plays: expiry-day sell +1,044 a lot (103 days, 79% won); direction buys -243 a lot (812); the 11:15
+  small buy +62 a lot (472). **3% a day is not reachable with any play we have; the panel shows that gap honestly.**
+- **On the Strategy board:** a Day Router panel (today's reads, each router account against the 3% line, the Router Lab's
+  variants, the direction read per checkpoint, the sources); Run now fetches the sources and re-learns.
+- Nothing else changes: the main account, the Seller accounts and every existing rule are as they were.
+
 ## 3.15: seller engine: the Nifty expiry-day straddle sell, on paper (30 Nov 2026)
 - **Mandeep (29 Nov):** "tum apni taraf se system ki profitability par kyu kaam nahi kar rhe ... think like a best of world
   trader" -> "okay go" (research first; the seller on paper only, never a real order).

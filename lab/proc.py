@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "idxflow", "extremes", "echo")
+        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -90,6 +90,15 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "extremes":                                # 3.14: the 11:00 check's odds (lab/extremes.py)
         from . import extremes
         return extremes.study(data_dir, log=log)
+    if job == "disha_data":                              # 3.16: NSE participant OI, global markets, bhavcopy top-up
+        from . import disha_facts
+        return disha_facts.refresh(data_dir, log=log, should_stop=should_stop)
+    if job == "disha":                                   # 3.16: the direction forecaster, every candidate (lab/disha.py)
+        from . import disha
+        return disha.learn(data_dir, log=log)
+    if job == "router_lab":                              # 3.16: the Day Router's policy on unseen days (lab/router_lab.py)
+        from . import router_lab
+        return router_lab.run(data_dir, log=log, should_stop=should_stop, capital=float(kw.get("capital") or 500000))
     if job == "scenario":                                # 3.00: the scenario engine's daily test (live/analog.py)
         from live import analog
         return analog.eval_job(data_dir, log=log)

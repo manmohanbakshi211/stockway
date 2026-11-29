@@ -499,6 +499,40 @@
     "max_trades_day": 2,
     "short_margin_pct": 9
    }
+  },
+  "router": {
+   "name": "Day Router",
+   "short": "Every day, by the day type and the direction read: expiry-day straddle sell, or a call / put buy (paper)",
+   "explain": "3.16 Day Router (Mandeep, 29 Nov 2026: 'day type kaisa bhi ho put ya call buy ya sell ... 3% ke liye system strict nahi karna hai ki trade hi na le darr ki wajah se balki smart banana hai'). At 10:15, 10:45 and 11:15 it reads the day type (lab/daytype.py) and the direction (lab/disha.py) of Nifty and Bank Nifty and takes one play per index per day (live/router.py, rules/router.json): Nifty's expiry day without a trend read: sell the ATM straddle; a confident direction read: buy the ATM call or put; at 11:15 with nothing better: a 1-lot buy on the direction read, so every day trades and is graded. While the direction read is on trial a buy is 1 lot. Router Lab, 5 years (721 days no read had seen, Dec 2023 - Nov 2026, on 5 lakh): +67 a day, 45% green days, max drawdown -84,238; the same plays sized at 30% of capital: -1,959 a day. The 3% line is shown as the target, not a cap. Paper only: nothing here can place an order.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "router": true,
+    "variant": "router"
+   },
+   "paper": {
+    "max_open": 4,
+    "max_trades_day": 4,
+    "short_margin_pct": 9,
+    "max_daily_loss_pct": 3
+   }
+  },
+  "router_sells": {
+   "name": "Day Router · sells only",
+   "short": "The Router Lab's champion: only the expiry-day straddle sell (paper)",
+   "explain": "3.16: the same reads and rules as the Day Router, only its selling play (rules/router.json variant sells_only). Router Lab, 5 years (721 unseen days, on 5 lakh): +300 a day, 72% of months green, max drawdown -19,332; it is the champion the full router has to beat. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "router": true,
+    "variant": "sells_only"
+   },
+   "paper": {
+    "max_open": 4,
+    "max_trades_day": 4,
+    "short_margin_pct": 9,
+    "max_daily_loss_pct": 3
+   }
   }
  }
 }

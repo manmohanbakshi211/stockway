@@ -1,0 +1,109 @@
+{
+  "about": "3.16 Day Router (live/router.py, tested by lab/router_lab.py): Mandeep, 29 Nov 2026: 'ek aisa app jisme smartly engines ... day type kaisa bhi ho put ya call buy ya sell ... 3% ke liye system strict nahi karna hai ki trade hi na le darr ki wajah se balki smart banana hai'. At each checkpoint the router reads the day type (lab/daytype.py) and the direction (lab/disha.py) and picks one play per index per day: the expiry-day straddle sell, a quiet-day straddle sell, a call / put buy on a confident direction read, or (at the last checkpoint, nothing better) a small buy on the direction read so every day trades on paper and is graded. Sizes come from the capital set in the app. Paper only, never a real order, never Telegram; on trial (its own paper account) until the Lab and the live record agree.",
+  "valid_from": "2026-11-30",
+  "on": true,
+  "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+  ],
+  "checkpoints": [
+    60,
+    90,
+    120
+  ],
+  "target_pct": 3.0,
+  "day_loss_cap_pct": 3.0,
+  "buy_budget_pct": 30,
+  "sell_margin_pct": 100,
+  "plays": {
+    "expiry_sell": {
+      "on": true,
+      "syms": [
+        "NIFTY"
+      ],
+      "at": [
+        60
+      ],
+      "skip_trend_p": 45,
+      "stop_pct": 50
+    },
+    "quiet_sell": {
+      "on": false,
+      "p_quiet": 45,
+      "stop_pct": 50,
+      "why_off": "3.16 Router Lab, 5 years (721 unseen days Dec 2023 - Nov 2026): selling the straddle on the days the day-type read called quiet lost on average at every checkpoint and threshold that had enough days (e.g. 10:45, quiet >= 45%: -518 a lot over 46 days, both halves negative). Kept as the challenger variant router_quiet."
+    },
+    "dir_buy": {
+      "on": true,
+      "min_conf": 12,
+      "exit": "trail",
+      "untrusted_lots": 1,
+      "why_small": "While the direction read is on trial (lab/disha.py 'trust' not cleared), a direction buy is 1 lot: the trade is still taken every day and graded, but the account does not bet its capital on a read that has not earned it. Router Lab: the same plays sized at 30% of capital lost -1,867 a day (max drawdown -24 lakh on 5 lakh)."
+    },
+    "weak": {
+      "mode": "small",
+      "lots": 1,
+      "exit": "trail"
+    }
+  },
+  "variants": {
+    "router": {},
+    "router_full_size": {
+      "plays": {
+        "dir_buy": {
+          "untrusted_lots": 0
+        }
+      }
+    },
+    "sells_only": {
+      "plays": {
+        "dir_buy": {
+          "on": false
+        },
+        "weak": {
+          "mode": "skip"
+        }
+      }
+    },
+    "buys_only": {
+      "plays": {
+        "expiry_sell": {
+          "on": false
+        }
+      }
+    },
+    "router_quiet": {
+      "plays": {
+        "quiet_sell": {
+          "on": true
+        }
+      }
+    },
+    "router_strict_conf": {
+      "plays": {
+        "dir_buy": {
+          "min_conf": 20
+        }
+      }
+    }
+  },
+  "quiet_grid": [
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60
+  ],
+  "conf_grid": [
+    0,
+    6,
+    10,
+    12,
+    16,
+    20,
+    25,
+    30
+  ]
+}

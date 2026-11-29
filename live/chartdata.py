@@ -214,6 +214,16 @@ class ChartData:
                 except Exception as ex:
                     if self._rate(f"seller:{sym}", 1800):
                         self.e.log(f"Seller engine for {sym} skipped: {ex}")
+                try:                               # 3.16: the direction read at 10:15 / 10:45 / 11:15 (lab/disha.py)
+                    self._disha(sym, now, slot, f)
+                except Exception as ex:
+                    if self._rate(f"disha:{sym}", 1800):
+                        self.e.log(f"Direction read for {sym} skipped: {ex}")
+                try:                               # 3.16: the Day Router (live/router.py; paper only)
+                    self._router(sym, m, now, slot, emit)
+                except Exception as ex:
+                    if self._rate(f"router:{sym}", 1800):
+                        self.e.log(f"Day Router for {sym} skipped: {ex}")
             for r in rules:
                 try:                               # one broken rule or model file is skipped, the rest still run
                     if r.get("ml"):
@@ -623,6 +633,90 @@ class ChartData:
             a["data"]["seller"]["accounts"] = took
             a["detail"] += " " + "; ".join(f"{k}: {v}" for k, v in took.items())
         emit(a)
+
+    def _disha(self, sym, now, slot, f):
+        """3.16 (lab/disha.py): at each checkpoint, the chance the index closes above where it is now, from the bar's facts
+        (the same as the Lab's bar table), yesterday's bhavcopy, NSE participant positions, the global close and the
+        index's own stocks; saved to data/disha_live.json, graded at the Lab's last bar. Read by the Day Router."""
+        from lab import disha as DS, disha_facts as DF, dhan_hist
+        from .practice import is_practice
+        c = DS.cfg()
+        if sym not in (c.get("syms") or []):
+            return
+        day = now.date().isoformat()
+        end = int(c.get("end_tod", 330)) // 5 - 1
+        rows = getattr(self, "_ds_rows", None)
+        if rows is None:
+            rows = self._ds_rows = DS.live_load(self.e.data_dir)
+        changed = False
+        practice = is_practice(getattr(self.e, "source", None))
+        for ck in c.get("checkpoints") or []:
+            bi = int(ck) // 5 - 1
+            if slot <= bi or slot > bi + 6:                   # only around its own bar (no stale reads after a late start)
+                continue
+            if any(r.get("day") == day and r.get("sym") == sym and r.get("at") == int(ck) for r in rows):
+                continue
+            fv = {k: float(v[bi]) for k, v in f.items()
+                  if isinstance(v, np.ndarray) and len(v) > bi and np.issubdtype(v.dtype, np.number)}
+            if not practice:                                  # a sim / replay has no real yesterday to read
+                daily, _rep = DF.live_daily(self.e.data_dir, sym, now.date())
+                fv.update(daily)
+                fv.update(DF.live_members((getattr(self.e, "ixflow", None) or {}).get(sym)))
+                self._disha_topup(now)
+            q = DS.predict_at([self.e.data_dir, dhan_hist.root(self.e.data_dir)], sym, fv, int(ck))
+            if not q:
+                continue
+            row = {"day": day, "sym": sym, "made": now.timestamp(), "late": slot > bi + 3, "r_at": fv.get("day_ret"), **q}
+            rows.append(row)
+            changed = True
+            DS.set_now(sym, day, row)
+            self.e.log(f"Direction {sym} at {q['hhmm']}: up {q['p_up']:.0f}% ({q['facts_known']} of {q['facts']} facts known; "
+                       f"on unseen days right {q['acc']}% vs {q['acc_base']}% usual; {'trusted' if q['trusted'] else 'on trial'})")
+        latest = max((r for r in rows if r.get("day") == day and r.get("sym") == sym), key=lambda r: r.get("at") or 0, default=None)
+        if latest and (DS.NOW.get(sym) or {}).get("day") != day:
+            DS.set_now(sym, day, latest)                     # after a restart the day's latest read is today's read again
+        if slot > end and "day_ret" in f and len(f["day_ret"]) > end:
+            for r in rows:
+                if r.get("day") == day and r.get("sym") == sym and "right" not in r:
+                    DS.grade(r, float(f["day_ret"][end]))
+                    changed = changed or "right" in r
+        if changed and not practice:
+            DS.live_save(self.e.data_dir, rows)
+
+    def _disha_topup(self, now):
+        """The overnight US close and yesterday's NSE files arrive after the nightly Lab: one quiet background top-up a
+        morning (lab/disha_facts.refresh; network only in its own thread, never in the scan)."""
+        day = now.date().isoformat()
+        if getattr(self, "_ds_topup", None) == day:
+            return
+        self._ds_topup = day
+        import threading
+        from lab import disha_facts as DF
+
+        def run():
+            try:
+                DF.refresh(self.e.data_dir, log=lambda m: self.e.log(f"Disha data: {m}"), bhav=True)
+            except Exception as ex:
+                self.e.log(f"Disha data top-up skipped: {ex}")
+        threading.Thread(target=run, daemon=True, name="disha-topup").start()
+
+    def _router(self, sym, m, now, slot, emit):
+        """3.16: at each checkpoint the Day Router's reads and play (live/router.py), offered to the accounts with
+        pick.router; an alert below Focus (not on Telegram) only when there is a play or an account took one."""
+        from . import router as RT
+        u = self.e.uni.underlyings.get(sym) if self.e.uni else None
+        done = self.__dict__.setdefault("_router_done", set())
+        a = RT.signal(u, self.e.state, (m or {}).get("spot"), now, slot, done)
+        if not a:
+            return
+        offer = getattr(self.e, "_router_offer", None)
+        took = offer(a, now) if offer else {}
+        if took:
+            a["data"]["router"]["accounts"] = took
+            a["detail"] += " " + "; ".join(f"{k}: {v}" for k, v in took.items())
+        acted = any(str(v).startswith(("bought", "sold")) for v in (took or {}).values())
+        if a["data"]["router"].get("base_play") or acted:
+            emit(a)
 
     def _range_sell(self, sym, m, r, h, now, emit):
         """2.55 (Mandeep, 11 Nov: sell only sideways and risk-controlled; "not hedging"): the promoted straddle rules are

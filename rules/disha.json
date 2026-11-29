@@ -1,0 +1,38 @@
+{
+  "about": "3.16 Disha (direction) forecaster, lab/disha.py: at each checkpoint (minutes after the open) the chance that the index ends the session (the Lab's last bar, 14:45) above where it is now. Mandeep, 29 Nov 2026: 'day type kaisa bhi ho put ya call buy ya sell ... smart banana hai'. The research behind it (tools/router_study.py, 2 years, 1,036 index days): even knowing the day type perfectly, the Day Router only pays when the direction from 10:15 to the close is called right well over 60% of the time; the morning's own move is right 49.6% (Nifty) / 51.4% (Bank Nifty), a coin flip. Every candidate below (model x set of fact sources) is tested walk-forward by month (a month is predicted only by a model trained on the months before) each night; the best log-loss skill is the live one. On trial until 'trust' clears and the live record agrees. Market data only.",
+  "valid_from": "2026-11-30",
+  "syms": ["NIFTY", "BANKNIFTY"],
+  "checkpoints": [60, 90, 120],
+  "end_tod": 330,
+  "dead_zone_pct": 0.0,
+  "min_days": 150,
+  "min_fact_share": 0.4,
+  "first_test_share": 0.5,
+  "facts": ["ret_b1", "ret_b3", "ret_b6", "day_ret", "gap", "vs_twap", "ema_gap", "rsi", "or_pos", "pdh_dist", "pdl_dist",
+            "range_x", "day_range", "pos_in_range", "streak", "vix", "iv", "iv_chg3", "prem_pct", "dte", "dow", "bb_pctb",
+            "vwap_z", "macd_h", "adx", "di_diff", "rsi2", "vs_sma20", "cpr_pos", "d_trend", "d_vs_ema20", "d_pos20",
+            "smc_trend", "fc_color", "pd_pos", "st_10_3"],
+  "derived": ["mv_open", "rel_range", "eff_now", "is_bank"],
+  "models": {
+    "logit": {"C": 0.05},
+    "hgb_small": {"leaves": 4, "iters": 60, "leaf": 60}
+  },
+  "source_sets": {
+    "bars": [],
+    "bars+bhav": ["bhav"],
+    "bars+participants": ["participants"],
+    "bars+global": ["global"],
+    "bars+members": ["members"],
+    "all": ["bhav", "participants", "global", "members"]
+  },
+  "money": {"exit": "trail", "confident_share": 0.3},
+  "trust": {"min_tested_days": 200, "min_acc": 54, "min_acc_conf": 56, "both_halves": true, "min_live_days": 20},
+  "sources": {
+    "bhav": {"on": true, "max_age_days": 6, "band_pct": 3.0},
+    "participants": {"on": true, "max_age_days": 6, "since": "2021-01-01"},
+    "global": {"on": true, "max_age_days": 6, "since": "2020-06-01",
+               "tickers": {"spx": "^GSPC", "ndx": "^IXIC", "nikkei": "^N225", "hsi": "^HSI", "usdinr": "INR=X",
+                           "brent": "BZ=F", "dxy": "DX-Y.NYB", "usvix": "^VIX", "us10y": "^TNX"}},
+    "members": {"on": true, "keys": ["ix_breadth", "ix_breadth_open", "ix_updown_cum", "ix_rvol_cum"]}
+  }
+}

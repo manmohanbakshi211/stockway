@@ -38,7 +38,7 @@ const asOf = (ts, what = "Data fetched at") => ts ? `<small class="asof" title="
 const mkPill = (m) => !m ? "" : `<span class="mk ${m.open && !m.stale ? "mk-open" : (m.label === "Break" || m.stale) ? "mk-pause" : "mk-closed"}" title="${esc((m.session || "") + " market: " + m.label)}">${esc(m.label)}</span>`;
 const arrow = (d) => (d === "up" ? `<span class="up" aria-label="up">▲</span>` : d === "down" ? `<span class="down" aria-label="down">▼</span>` : `<span class="amber" aria-label="watch">●</span>`);
 const SEV = { 1: "Watch", 2: "Important", 3: "Act now" };
-const KIND = { manual: "By hand", range_sell: "Range-day sell (Lab)", expiry_sell: "Expiry-day sell (paper)",
+const KIND = { manual: "By hand", range_sell: "Range-day sell (Lab)", expiry_sell: "Expiry-day sell (paper)", router: "Day Router (paper)",
   sharp_move: "Sharp move", orb: "Opening-range breakout", day_high: "New day high", day_low: "New day low",
   vwap_cross: "VWAP cross", volume_surge: "Volume surge", oi_buildup: "Futures OI buildup", unusual_options: "Unusual options",
   oi_wall: "OI wall shift", pcr_shift: "PCR shift", iv_spike: "IV spike", beyond_priced: "Bigger than priced",
@@ -5048,6 +5048,47 @@ async function drawDayType() {
   const b = $("#dt-run"); if (b) b.onclick = async () => { b.disabled = true; try { await post("/api/daytype/run", {}); toast("Learning: this panel updates in a few seconds"); setTimeout(drawDayType, 15000); } catch (e) { toast(e.message); b.disabled = false; } };
 }
 
+/* 3.16: the Day Router (live/router.py): one play per index per day from the day-type and direction reads, on paper;
+   the Router Lab (lab/router_lab.py) replays its rules on every Lab day no read had seen; the 3% line is the target */
+const RT_VAR = { router: "Day Router (as it trades)", router_full_size: "Same plays, buys at 30% of capital", sells_only: "Sells only (expiry day)",
+  buys_only: "Buys only", router_quiet: "+ quiet-day sell", router_strict_conf: "Buys only on very confident reads" };
+const RT_PLAY = { expiry_sell: "Expiry-day sell", quiet_sell: "Quiet-day sell", dir_buy: "Direction buy", weak_buy: "Small buy (weak read)" };
+async function drawRouter() {
+  const el = $("#bd-router"); if (!el) return;
+  let d; try { d = await api("/api/router"); } catch (e) { el.innerHTML = `<span class="muted small">${esc(e.message)}</span>`; return; }
+  if (state.page !== "board") return;
+  const tgt = (d.rules || {}).target_pct || 3;
+  const pc = (v, n = 2) => v == null ? "–" : `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${Number(v).toFixed(n)}%</span>`;
+  const rs = (v) => v == null ? "–" : `<span class="${v >= 0 ? "up" : "down"}">${rupees(v)}</span>`;
+  const today = Object.entries(d.today || {}).map(([s, r]) => `<b>${esc(DT_NAME[s] || s)}</b>: ${r.p_trend != null ? `trend ${Math.round(r.p_trend)}% · quiet ${Math.round(r.p_quiet || 0)}%` : `<span class="muted">no day-type read yet</span>`}
+      · ${r.p_up != null ? `direction <b class="${r.p_up >= 50 ? "up" : "down"}">${r.p_up >= 50 ? "up" : "down"} ${Math.round(Math.max(r.p_up, 100 - r.p_up))}%</b> <span class="muted">(${esc(r.ds_at || "")}, ${r.ds_trusted ? "trusted" : "on trial"})</span>` : `<span class="muted">no direction read yet</span>`}`).join("<br>");
+  const acc = (d.accounts || []).map((a) => { const m = a.meter;
+    const w = m ? Math.max(0, Math.min(100, 100 * (m.pct || 0) / tgt)) : 0;
+    return `<li><b>${esc(a.name)}</b> ${m ? `today ${rs(m.now)} (${pc(m.pct)}) of the ${tgt}% line (${rupees(m.target_rs)})
+      <span class="rt-bar" role="img" aria-label="${Math.round(w)}% of the target"><span style="width:${w}%"></span></span>` : `<span class="muted">starts trading on paper after a restart</span>`}</li>`; }).join("");
+  const lab = (k, r) => { if (!r || !r.variants) return "";
+    const rows = Object.entries(r.variants).filter(([, v]) => v && v.days).map(([n, v]) => `<tr><td>${esc(RT_VAR[n] || n)}</td><td class="r">${rs(v.avg_day)}</td><td class="r">${pc(v.avg_pct, 3)}</td>
+      <td class="r">${v.green_pct}%</td><td class="r">${v.target_days_pct}%</td><td class="r">${rs(v.max_dd)}</td>
+      <td class="r small">${(v.halves || []).map((h) => rs(h.avg_day)).join(" / ")}</td></tr>`).join("");
+    const pl = Object.entries((r.variants.router || {}).plays || {}).map(([p, x]) => `${esc(RT_PLAY[p] || p)}: ${x.n} × ${rs(x.avg_lot)} a lot (${x.win_pct}% won)`).join(" · ");
+    return `<p class="small" style="margin:6px 0 2px"><b>${k === "5y" ? "5-year Lab" : "1-year Lab"}</b> <span class="muted">${r.days} days no read had seen (${esc(r.first || "")} to ${esc(r.last || "")}), on ${rupees(r.capital)}</span></p>
+      <div class="table-wrap"><table class="tbl small"><thead><tr><th>Rules</th><th class="r">₹ a day</th><th class="r">% a day</th><th class="r">Green days</th><th class="r">Days at ${tgt}%+</th><th class="r">Max drawdown</th><th class="r">1st / 2nd half</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${pl ? `<p class="small muted" style="margin:2px 0">Plays (as it trades): ${pl}</p>` : ""}`; };
+  const labs = ["5y", "1y"].map((k) => lab(k, (d.labs || {})[k])).join("") || `<p class="small muted">The Router Lab runs after the nightly Lab (or Run now).</p>`;
+  const ds = d.disha || {}, dl = (ds.labs || {})["5y"] || (ds.labs || {})["1y"];
+  const ck = dl ? Object.values(dl.checkpoints || {}).filter((x) => x && x.champion).map((x) => { const c = x.champion;
+    return `${esc(x.hhmm)}: right <b>${c.acc}%</b> vs ${c.acc_base}% usual, most confident 30% ${c.acc_conf}% <span class="muted">(${esc(c.model)} on ${esc(c.set)}, ${c.n} unseen days, ${x.trusted ? "trusted" : "on trial"})</span>`; }).join("<br>") : "";
+  const src = ds.sources || {}, sp = src.participants || {}, sg = src.global || {}, sb = src.bhav || {};
+  el.innerHTML = `<div class="toolbar" style="margin:0"><h3 style="margin:0">Day Router <span class="muted small">one play per index a day from the day type and the direction · paper only · on trial</span></h3>
+      <button class="btn" id="rt-run" title="Fetch the sources, learn the direction read and replay the router's rules on the Lab (a few minutes)">Run now</button></div>
+    <p class="small" style="margin:4px 0">${today || `<span class="muted">Reads come at 10:15, 10:45 and 11:15 on market days.</span>`}</p>
+    ${acc ? `<ul class="small mv-list">${acc}</ul>` : ""}
+    ${labs}
+    <p class="small" style="margin:6px 0 2px"><b>Direction read</b> <span class="muted">will the index close above where it is now?</span><br>${ck || `<span class="muted">${esc((dl || {}).note || "learns with the nightly Lab")}</span>`}</p>
+    <p class="small muted" style="margin:2px 0">Sources: NSE participant positions ${sp.days || 0} days (to ${esc(sp.last || "–")}) · global markets ${sg.series || 0} series (to ${esc(sg.last || "–")}) · bhavcopy ${sb.days || 0} days (to ${esc(sb.last || "–")}) · the index's own stocks (5-minute, 5 years).</p>`;
+  const b = $("#rt-run"); if (b) b.onclick = async () => { b.disabled = true; try { await post("/api/router/run", {}); toast("Running: this panel updates when it is done"); setTimeout(drawRouter, 60000); } catch (e) { toast(e.message); b.disabled = false; } };
+}
+
 /* 2.58: the multiverse (lab/multiverse.py): every bench signal down every timeline at once, judged walk-forward */
 async function drawMultiverse() {
   const el = $("#bd-mv"); if (!el) return;
@@ -5165,6 +5206,7 @@ async function pageBoard() {
     <div class="panel tight" id="bd-analyst"></div>
     <div class="panel tight" id="bd-mv"></div>
     <div class="panel tight" id="bd-daytype"></div>
+    <div class="panel tight" id="bd-router"></div>
     <div class="panel tight" id="bd-paths"></div>
     <div class="toolbar"><div class="chips" role="group" aria-label="Way of trading">${famChips}</div></div>
     <div class="toolbar"><div class="btn-row">
@@ -5181,6 +5223,7 @@ async function pageBoard() {
   drawAnalyst();
   drawMultiverse();
   drawDayType();
+  drawRouter();
   drawJourneys();
   main.querySelectorAll("tr[data-bk]").forEach((row) => row.onclick = async () => {      // 2.38: every trade with its date and time
     const nx = row.nextElementSibling;

@@ -534,6 +534,25 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{', '.join(sc15.get('record_syms') or []) or 'no other index'}; below Focus, no Telegram, no real order"))
     except Exception as e:
         out.append(_c("seller_engine", "Seller engine", False, f"could not load: {e}"))
+    try:                                             # 3.16: Day Router + direction read (paper only)
+        from live import router as _rt16, books as _bk16, chartdata as _cd16, engine as _en16
+        from lab import disha as _ds16, proc as _pr16
+        rc16, dc16 = _rt16.cfg(), _ds16.cfg()
+        acc16 = [k for k, v in (_bk16.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("router") and v.get("on", True)]
+        fsrc = inspect.getsource(_cd16.ChartData._factory)
+        bad16 = [v for v in ((_bk16.cfg().get("books") or {})[k]["pick"].get("variant") for k in acc16)
+                 if v and v not in (rc16.get("variants") or {})]
+        ok16 = (bool(rc16.get("checkpoints")) and bool(acc16) and not bad16
+                and "self._router(sym, m, now, slot, emit)" in fsrc and "self._disha(sym, now, slot, f)" in fsrc
+                and all(j in _pr16.JOBS for j in ("disha_data", "disha", "router_lab"))
+                and 'proc.run(job16, self.data_dir' in inspect.getsource(_en16.LiveEngine._nightly_lab))
+        out.append(_c("day_router", "Day Router: one play per index a day from the day type and the direction read (3.16, paper only)", ok16,
+                      f"checkpoints {', '.join(_ds16.hhmm(int(x)) for x in rc16['checkpoints'])}; accounts {', '.join(acc16)}"
+                      + (f"; unknown variants {', '.join(bad16)}" if bad16 else "")
+                      + f"; buys 1 lot while the direction read is on trial, else {rc16.get('buy_budget_pct')}% of the capital set in the app; "
+                        f"target line {rc16.get('target_pct')}% a day (not a cap); below Focus, no Telegram, no real order"))
+    except Exception as e:
+        out.append(_c("day_router", "Day Router", False, f"could not load: {e}"))
     try:                                             # 3.14: the 11:00 check (has today's low / high been made?)
         from lab import extremes as _xt
         xc = _xt.cfg()
@@ -632,6 +651,25 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       if xs["syms"] else "built at start-up or with tonight's Lab (needs data/history/<index>/minutes.parquet)"))
     except Exception as e:
         out.append(_c("day_extremes_data", "11:00 check's odds", None, f"could not read: {e}"))
+    try:                                             # 3.16: the direction read's data sources (new connections)
+        from lab import disha_facts as _df16
+        st16 = _df16.status(Path(data_dir))
+        import datetime as _dt16
+        def _fresh(last, days=6):
+            try:
+                return (_dt16.date.today() - _dt16.date.fromisoformat(str(last)[:10])).days <= days
+            except Exception:
+                return False
+        p16, g16, b16 = st16.get("participants") or {}, st16.get("global") or {}, st16.get("bhav") or {}
+        ok_s = (_fresh(p16.get("last")) and _fresh(g16.get("last"))) if p16.get("days") else None
+        out.append(_c("disha_sources", "Direction read's sources: NSE participant positions, global markets, bhavcopy (3.16)", ok_s,
+                      f"NSE participant-wise OI (nsearchives.nseindia.com, free, no login; one CSV a day, 3 at a time, "
+                      f"for the FII / client / pro positions): {p16.get('days', 0)} days to {p16.get('last') or '–'}; "
+                      f"Yahoo Finance daily closes (query1.finance.yahoo.com, free, no login; 9 series once a night and once a morning): "
+                      f"{g16.get('series', 0)} series to {g16.get('last') or '–'}; NSE F&O bhavcopy top-up (as the Lab's end-of-day "
+                      f"download): {b16.get('days', 0)} days to {b16.get('last') or '–'}; market data only, nothing is sent"))
+    except Exception as e:
+        out.append(_c("disha_sources", "Direction read's sources", None, f"could not read: {e}"))
     if engine is not None and getattr(engine, "speed", None) is not None:   # 3.13: speed budgets right now
         sv = engine.speed.view()
         slow = sv.get("slow_now") or []

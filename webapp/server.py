@@ -1125,6 +1125,73 @@ def daytype_run():
     return {"id": JOBS.start("daytype", "Day-type forecaster: learning from the Lab's bar tables", job)["id"]}
 
 
+# ---- 3.16 Day Router (live/router.py) + direction read (lab/disha.py) + its sources (lab/disha_facts.py) + Router Lab
+@app.get("/api/router")
+def router_view():
+    from lab import dhan_hist, disha, router_lab
+    from live import books as _bk, router as RT
+    d0, d5 = ROOT / "data", dhan_hist.root(ROOT / "data")
+    labs = {}
+    for d in (d0, d5):
+        r = router_lab.load(d)
+        if r:
+            labs["5y" if Path(d).name == "lab5y" else "1y"] = r
+    c = RT.cfg()
+    out = {"labs": labs, "disha": disha.view(d0, [d0, d5]),
+           "rules": {"target_pct": c.get("target_pct"), "checkpoints": c.get("checkpoints"), "plays": c.get("plays"),
+                     "buy_budget_pct": c.get("buy_budget_pct")}, "today": {}, "accounts": []}
+    try:
+        from lab import daytype as DT
+        day = dt.date.today().isoformat()
+        for sym in c.get("syms") or []:
+            out["today"][sym] = RT.reads(sym, day)
+            dtn = DT.NOW.get(sym) or {}
+            out["today"][sym]["dt_trend_call"] = bool(dtn.get("trend")) if dtn.get("day") == day else None
+    except Exception:
+        pass
+    try:
+        from webapp.live_api import engine as _eng
+        e = _eng()
+        bs = getattr(e, "books", None)
+        now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+        for bid, sp in (_bk.cfg().get("books") or {}).items():
+            if not (sp.get("pick") or {}).get("router") or not sp.get("on", True):
+                continue
+            row = {"id": bid, "name": sp.get("name"), "variant": (sp.get("pick") or {}).get("variant") or "router"}
+            if bs is not None and bid in getattr(bs, "books", {}):
+                row["meter"] = RT.meter(bs.day_state(bid, e.state, now), c)
+                row["capital"] = float(bs.books[bid].cfg.get("capital") or 0)
+            out["accounts"].append(row)
+    except Exception as ex:
+        out["accounts_error"] = str(ex)[:120]
+    return clean(out)
+
+
+@app.post("/api/router/run")
+def router_run():
+    from lab import dhan_hist, proc
+
+    def job(log, stop):
+        d0 = ROOT / "data"
+        try:
+            proc.run("disha_data", d0, log=log, should_stop=stop)
+        except Exception as e:
+            log(f"sources: {e}")
+        try:
+            from webapp.live_api import engine as _eng
+            e = _eng()
+            cap = float((e.paper.cfg if e.paper else {}).get("capital") or 500000)
+        except Exception:
+            cap = 500000.0
+        for d in (d0, dhan_hist.root(d0)):
+            for jb in ("disha", "router_lab"):
+                try:
+                    proc.run(jb, d, log=log, should_stop=stop, **({"capital": cap} if jb == "router_lab" else {}))
+                except Exception as e:
+                    log(f"{d.name} {jb}: {e}")
+    return {"id": JOBS.start("router_lab", "Day Router: sources, direction read and the Router Lab", job)["id"]}
+
+
 # ---- 3.11 index volume from its member stocks (lab/idxflow.py, lab/idxflow_study.py): data and the study (shadow)
 @app.get("/api/lab/idxflow")
 def idxflow_view():
