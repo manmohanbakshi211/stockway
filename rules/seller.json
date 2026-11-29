@@ -1,0 +1,13 @@
+{
+ "about": "3.15 seller engine (bullets for live/seller.py). Mandeep, 29 Nov 2026: 'tum apni taraf se system ki profitability par kyu kaam nahi kar rhe ... think like a best of world trader' -> 'okay go' (paper only, never a real order). What the research found (the Lab's own simulation on 5 years of 1-minute option prices, every cost, per lot): the only edge that held on unseen days is selling the Nifty ATM straddle on its expiry day. At 10:15 with a 50% stop on each leg, out by 15:15: train (2021-24) +647 a trade (181 days), validation +924 (55), holdout +617 (56); every year positive; 53 of 54 entry-time x stop settings between 10:00 and 11:15 positive in all three periods; still positive with 2% extra slippage in and out; worst day -7,244, max drawdown -18,311 per lot over 292 expiry days. Selling on other days lost in every period, and buying the morning's direction with a trailing exit lost on unseen days even on predicted trend days. With the 10:15 day-type read (unseen days Dec 2023 - Nov 2026), skipping the expiry days it called likely trend (p >= 45%) made +107,535 vs +93,685 with max drawdown -9,666 vs -15,004, better in both halves: that is the challenger account. Bank Nifty has one expiry a month since Nov 2024 (13 in the holdout) and was mixed: signals are recorded, no paper. syms: the indexes whose expiry day is traded on paper; record_syms: signal only. entry_tod: minutes after 09:15 of the 5-minute bar whose close is the entry (60 = 10:15); late_bars: how many bars late a signal may still come (an app started late). stop_pct: each leg is bought back when its price is this % above the sale. skip_trend_p: the challenger's day-type threshold (p(trend) in %).",
+ "valid_from": "2026-11-30",
+ "on": true,
+ "syms": ["NIFTY"],
+ "record_syms": ["BANKNIFTY"],
+ "entry_tod": 60,
+ "late_bars": 1,
+ "stop_pct": 50,
+ "lots": 1,
+ "skip_trend_p": 45,
+ "severity": 2
+}

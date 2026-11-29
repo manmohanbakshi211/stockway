@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.15: seller engine: the Nifty expiry-day straddle sell, on paper (30 Nov 2026)
+- **Mandeep (29 Nov):** "tum apni taraf se system ki profitability par kyu kaam nahi kar rhe ... think like a best of world
+  trader" -> "okay go" (research first; the seller on paper only, never a real order).
+- **Where the money is (our own data):** the live Trailing account made +1,18,051 in 10 days, but +1.33 lakh of it on two
+  days (12 and 19 Nov); the main account lost -1.52 lakh in 17 days; every candle buy trial lost. All 100 live rules of the
+  1-year Strategy Lab and all 52 of the 5-year Lab sell the ATM straddle (near-copies of a few ideas; 34 of the 52 are
+  "expiry day"). SEBI's FY25-26 study: 87.7% of individual F&O traders lost, about 97% of them mainly option buyers.
+- **The research (`tools/seller_study.py`, the Lab's own 1-minute option simulation with every cost, per lot):**
+  - Selling the straddle on Nifty's expiry day is positive in every period at every entry 10:00-11:15 and every stop
+    (53 of 54 settings); 10:15 with a 50% stop on each leg: train +647 a trade (181 days), validation +924 (55), holdout
+    +617 (56); 292 days +2,02,463, 76% won, worst day -7,244, max drawdown -18,311, every year positive; +1,29,334 even
+    with 2% extra slippage in and out. Selling on any other day lost in every period.
+  - Buying the morning's way with the trailing exit lost on unseen days at 10:15-12:15, even when the day-type read called
+    a trend day. The first-half-hour -> last-half-hour momentum of the research papers does not hold on Nifty / Bank Nifty.
+  - With the 10:15 day-type read, skipping the expiry days it called likely trend: +1,07,535 vs +93,685, max drawdown
+    -9,666 vs -15,004, better in both halves (unseen days Dec 2023 - Nov 2026).
+  - An Indian study says the option sellers' premium is mainly a reward for overnight risk; the intraday edge here comes
+    from expiry-day decay, so it has to prove itself on live paper days before anything else.
+- **Built (paper only):** `live/seller.py` (gun): on the closed 10:15 bar of an expiry day the ATM straddle of today's
+  expiry, the 10:15 day-type read, an alert below Focus (not on Telegram); `Books.offer_seller` sells both legs, 1 lot, 50%
+  stop each, out 15:15. Two accounts: **Seller · expiry day** and **Seller · expiry day · day type** (skips p(trend)
+  45%+). Bank Nifty: signal recorded only. Bullets in `rules/seller.json`; margin in paper: 9% of the index a leg (about
+  3 lakh for the straddle, close to the real expiry-day margin with SEBI's extra 2% on expiry-day shorts).
+- Nothing else changes: the main account never sells, the range-day sell stays as it was (no paper).
+
 ## 3.14: the 11:00 check: has today's low (or high) already been made? (30 Nov 2026, information only)
 - **Mandeep (29 Nov):** a reel ("11:00 baje hi Sharma ji ko pata chal jata hai aaj Nifty ka low ban chuka hai ya nahi")
   and an ML candle-pattern video, then "jo unique value add karrha hai vo banao".

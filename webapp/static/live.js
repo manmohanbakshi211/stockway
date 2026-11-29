@@ -38,7 +38,7 @@ const asOf = (ts, what = "Data fetched at") => ts ? `<small class="asof" title="
 const mkPill = (m) => !m ? "" : `<span class="mk ${m.open && !m.stale ? "mk-open" : (m.label === "Break" || m.stale) ? "mk-pause" : "mk-closed"}" title="${esc((m.session || "") + " market: " + m.label)}">${esc(m.label)}</span>`;
 const arrow = (d) => (d === "up" ? `<span class="up" aria-label="up">▲</span>` : d === "down" ? `<span class="down" aria-label="down">▼</span>` : `<span class="amber" aria-label="watch">●</span>`);
 const SEV = { 1: "Watch", 2: "Important", 3: "Act now" };
-const KIND = { manual: "By hand", range_sell: "Range-day sell (Lab)",
+const KIND = { manual: "By hand", range_sell: "Range-day sell (Lab)", expiry_sell: "Expiry-day sell (paper)",
   sharp_move: "Sharp move", orb: "Opening-range breakout", day_high: "New day high", day_low: "New day low",
   vwap_cross: "VWAP cross", volume_surge: "Volume surge", oi_buildup: "Futures OI buildup", unusual_options: "Unusual options",
   oi_wall: "OI wall shift", pcr_shift: "PCR shift", iv_spike: "IV spike", beyond_priced: "Bigger than priced",

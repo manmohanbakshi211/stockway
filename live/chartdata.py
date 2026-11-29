@@ -209,6 +209,11 @@ class ChartData:
                 except Exception as ex:
                     if self._rate(f"daytype:{sym}", 1800):
                         self.e.log(f"Day-type forecast for {sym} skipped: {ex}")
+                try:                               # 3.15: the expiry-day straddle sell (live/seller.py; paper only)
+                    self._seller(sym, m, now, slot, emit)
+                except Exception as ex:
+                    if self._rate(f"seller:{sym}", 1800):
+                        self.e.log(f"Seller engine for {sym} skipped: {ex}")
             for r in rules:
                 try:                               # one broken rule or model file is skipped, the rest still run
                     if r.get("ml"):
@@ -602,6 +607,22 @@ class ChartData:
             hd = Path(self.e.data_dir) / "history"
             self._tested = t = (time.time(), {p.parent.name for p in hd.glob("*/meta.json")})
         return t[1]
+
+    def _seller(self, sym, m, now, slot, emit):
+        """3.15: on the closed 10:15 bar of an index's expiry day, the seller engine's signal (live/seller.py): an alert
+        below Focus (not on Telegram) and, for the paper-traded indexes, both legs sold on the Seller accounts."""
+        from . import seller as SL
+        u = self.e.uni.underlyings.get(sym) if self.e.uni else None
+        done = self.__dict__.setdefault("_seller_done", set())
+        a = SL.signal(u, self.e.state, (m or {}).get("spot"), now, slot, done)
+        if not a:
+            return
+        offer = getattr(self.e, "_seller_offer", None)
+        took = offer(a, now) if offer else {}
+        if took:
+            a["data"]["seller"]["accounts"] = took
+            a["detail"] += " " + "; ".join(f"{k}: {v}" for k, v in took.items())
+        emit(a)
 
     def _range_sell(self, sym, m, r, h, now, emit):
         """2.55 (Mandeep, 11 Nov: sell only sideways and risk-controlled; "not hedging"): the promoted straddle rules are

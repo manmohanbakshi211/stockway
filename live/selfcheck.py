@@ -522,6 +522,18 @@ def static_checks(cfg: dict | None = None) -> list:
                         "shown on Live and the chart, kept with index alerts, tested in the Lab; nothing trades on it"))
     except Exception as e:
         out.append(_c("index_volume", "Index volume from its member stocks", False, f"could not load: {e}"))
+    try:                                             # 3.15: seller engine (expiry-day straddle sell, paper only)
+        from live import seller as _sl, books as _bk15, chartdata as _cd15
+        sc15 = _sl.cfg()
+        acc15 = [k for k, v in (_bk15.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("seller") and v.get("on", True)]
+        ok15 = (bool(sc15.get("syms")) and 0 < float(sc15["stop_pct"]) <= 100 and bool(acc15)
+                and "self._seller(sym, m, now, slot, emit)" in inspect.getsource(_cd15.ChartData._factory))
+        out.append(_c("seller_engine", "Seller engine: Nifty expiry-day straddle sell (3.15, paper only)", ok15,
+                      f"{', '.join(sc15['syms'])} on expiry day at the {sc15['entry_tod']}-minute bar (10:15), {sc15['stop_pct']}% stop a "
+                      f"leg, {sc15['lots']} lot, out 15:15; accounts {', '.join(acc15)}; signal recorded for "
+                      f"{', '.join(sc15.get('record_syms') or []) or 'no other index'}; below Focus, no Telegram, no real order"))
+    except Exception as e:
+        out.append(_c("seller_engine", "Seller engine", False, f"could not load: {e}"))
     try:                                             # 3.14: the 11:00 check (has today's low / high been made?)
         from lab import extremes as _xt
         xc = _xt.cfg()

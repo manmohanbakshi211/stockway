@@ -2263,6 +2263,26 @@ class LiveEngine:
             a2["chart_named"] = self._chart_named(a["sym"], now)
         return bs.offer_rider(a2, self.state, now)
 
+    def _seller_offer(self, a, now):
+        """3.15: the expiry-day straddle sell for the accounts with pick.seller (live/books.py offer_seller). Paper only."""
+        bs = getattr(self, "books", None)
+        if bs is None or not self.paper or not getattr(bs, "has_seller", lambda: False)():
+            return {}
+        if self.dguard is not None and self.dguard.symbol_problem(a["sym"]):
+            return {}
+        u = self.uni.underlyings.get(a["sym"]) if self.uni else None
+        i = self.state.get(u.key) if u and self.state is not None else None
+        a2 = {**a, "is_index": bool(u and u.is_index), "und_key": (u.key if i is not None and i.ltp else u.fut_key) if u else None}
+        try:
+            r = bs.offer_seller(a2, self.state, now)
+        except Exception as e:
+            if self._every("seller_paper_err", 600, clock_time=False):
+                self.log(f"Seller accounts skipped a signal: {e}")
+            return {}
+        if r:
+            self.log(f"Seller engine {a['sym']}: " + "; ".join(f"{k}: {v}" for k, v in r.items()))
+        return r
+
     def _chart_named(self, sym, now) -> list:
         """3.08: the support / resistance known now for Pro v2's chart exit (lab/chart_exit.named_levels)."""
         try:

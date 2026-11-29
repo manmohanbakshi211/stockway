@@ -468,6 +468,37 @@
    },
    "section": "pro",
    "review": "show"
+  },
+  "seller_exp": {
+   "name": "Seller · expiry day",
+   "short": "Nifty expiry day: sell the ATM straddle at 10:15, 50% stop a leg, out 15:15 (paper)",
+   "explain": "3.15 seller engine (Mandeep, 29 Nov 2026: 'think like a best of world trader' -> 'okay go', paper only). On the Nifty's expiry day, at the close of the 10:15 bar: sell the ATM call and the ATM put of today's expiry, 1 lot each, each leg bought back if its price rises 50% above the sale, otherwise out at 15:15. Why (rules/seller.json): on 5 years of 1-minute option prices with every cost, the one edge that held on unseen days: train +647 a trade (181 days), validation +924 (55), holdout +617 (56), every year positive, worst day -7,244, max drawdown -18,311 per lot; selling on other days and buying the morning's direction both lost. Margin: a short straddle needs roughly 2.5-3 lakh a lot on expiry day (SEBI's extra 2% on expiry-day shorts); the paper account blocks 9% of the index value a leg. Paper only: nothing here can place an order.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "seller": true
+   },
+   "paper": {
+    "max_open": 2,
+    "max_trades_day": 2,
+    "short_margin_pct": 9
+   }
+  },
+  "seller_exp_dt": {
+   "name": "Seller · expiry day · day type",
+   "short": "The same, but skips the expiry days the 10:15 day-type read calls likely trend (p 45%+)",
+   "explain": "3.15 seller engine (Mandeep, 29 Nov 2026: 'think like a best of world trader' -> 'okay go', paper only). On the Nifty's expiry day, at the close of the 10:15 bar: sell the ATM call and the ATM put of today's expiry, 1 lot each, each leg bought back if its price rises 50% above the sale, otherwise out at 15:15. Why (rules/seller.json): on 5 years of 1-minute option prices with every cost, the one edge that held on unseen days: train +647 a trade (181 days), validation +924 (55), holdout +617 (56), every year positive, worst day -7,244, max drawdown -18,311 per lot; selling on other days and buying the morning's direction both lost. Margin: a short straddle needs roughly 2.5-3 lakh a lot on expiry day (SEBI's extra 2% on expiry-day shorts); the paper account blocks 9% of the index value a leg. Paper only: nothing here can place an order. Challenger: on unseen days (Dec 2023 - Nov 2026) skipping the expiry days the 10:15 read called likely trend made +107,535 vs +93,685 with max drawdown -9,666 vs -15,004, better in both halves; it replaces the plain account only on your say-so after it beats it on the same live days.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "seller": true,
+    "skip_trend": true
+   },
+   "paper": {
+    "max_open": 2,
+    "max_trades_day": 2,
+    "short_margin_pct": 9
+   }
   }
  }
 }

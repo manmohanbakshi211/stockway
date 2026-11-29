@@ -101,7 +101,8 @@ class Books:
                 if (sp.get("pick") or {}).get("same_as_main"):    # 2.56: the main account's alerts, only the exit differs
                     pc.update(kinds=main_cfg.get("kinds") or "all", min_severity=int(main_cfg.get("min_severity") or 2))
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
-                        or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early"):
+                        or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early") \
+                        or (sp.get("pick") or {}).get("seller"):
                     pc.update(kinds="all", min_severity=1)        # 2.58 / 2.69 / 2.85 / 3.08: the picks / file / setup decide
                 if (sp.get("pick") or {}).get("mirror_main"):     # 2.56.2: the main account's own trades decide; its
                     pc.update(kinds="all", min_severity=1, max_open=99, max_trades_day=99,    # limits already applied
@@ -210,8 +211,9 @@ class Books:
             try:
                 sp = self.specs[bid]
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
-                        or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early"):
-                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08: their own signals, not alerts
+                        or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early") \
+                        or (sp.get("pick") or {}).get("seller"):
+                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08 / 3.15: their own signals, not alerts
                 mirror = bool((sp.get("pick") or {}).get("mirror_main"))
                 ds = self.day_state(bid, state, now) if (sp.get("day_target_pct") or sp.get("day_stop_pct")
                                                           or sp.get("compound")) else None
@@ -525,6 +527,52 @@ class Books:
             except Exception as e:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an early-breakout signal: {e}")
+        return out
+
+    def has_seller(self) -> bool:
+        return any((sp.get("pick") or {}).get("seller") for sp in self.specs.values())
+
+    def offer_seller(self, a: dict, state, now: dt.datetime) -> dict:
+        """3.15: the expiry-day straddle sell (live/seller.py): accounts with pick.seller sell the ATM call and put, the
+        rules' lots, each leg with its own stop (stop_pct above the sale), out at the day's exit time. pick.skip_trend:
+        skip the days the day-type read calls likely trend. Paper only."""
+        from . import seller as SL
+        out = {}
+        sd = (a.get("data") or {}).get("seller") or {}
+        if not sd.get("paper") or len(sd.get("legs") or {}) != 2:
+            return out
+        for bid, bk in list(self.books.items()):
+            p = self.specs[bid].get("pick") or {}
+            if not p.get("seller"):
+                continue
+            try:
+                ok, why = SL.takes(sd.get("read"), bool(p.get("skip_trend")))
+                g = bk.guard(now) if ok else {}
+                if ok and g.get("blocked"):
+                    ok, why = False, g.get("why") or "account rules"
+                if ok and any(t["sym"] == a["sym"] and t["kind"] == "expiry_sell" for t in bk.open_trades()):
+                    ok, why = False, "already holding today's straddle"
+                opened = []
+                if ok:
+                    lots = int(sd.get("lots") or 1)
+                    for side in ("CE", "PE"):
+                        lg = sd["legs"][side]
+                        i = state.get(lg["key"]) if state is not None else None
+                        px = (i.bid or i.ltp) if i is not None and i.ltp else lg["bid"]
+                        opt = {"key": lg["key"], "label": lg["label"], "side": side, "lot": int(lg["lot"])}
+                        tid = bk._open(state, now, sym=a["sym"], kind="expiry_sell", opt=opt, entry=float(px),
+                                       ltp=float(i.ltp if i is not None and i.ltp else px), lots=lots, direction=-1, manual=0,
+                                       und_key=a.get("und_key"), why=f"Seller engine: {why}",
+                                       exit=[None, float(sd.get("stop_pct") or 50), 400])
+                        if tid:
+                            opened.append(opt["label"])
+                    if not opened:
+                        ok, why = False, "not enough free money for the legs"
+                self._count(bid, now, None if ok else why)
+                out[bid] = f"sold {' + '.join(opened)}" if ok else why
+            except Exception as e:
+                self.errors[bid] = str(e)
+                self.log(f"Paper account {bid} skipped the expiry-day sell: {e}")
         return out
 
     @staticmethod
