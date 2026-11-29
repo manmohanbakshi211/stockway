@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.13.1: two reels tested on our own data first; nothing beat the current system, nothing changed (29 Nov 2026)
+- **Mandeep (29 Nov):** "check karo is se humara system aur better ban sakta hai ?" … "jo beneficial hai vo banao".
+  Input 1: an order-flow process (volume profile VAH / VAL / POC and nodes, footprint, stacked imbalance, absorption,
+  exhaustion, delta). Input 2: "Sharma ji": ATM call + put 4 days before expiry x 1.5 = the week's range, closed inside
+  253 of 316 expiries, a target outside it is reached 1 in 10.
+- **Gun / bullet split:** the gun pieces were already there (footprint 3.12, alert evidence, ATM straddle and IV, the
+  Expiry desk). The claims are bullets, so each was tested before anything was built. Read-only study:
+  `python3 tools/claims_1129.py <data_dir> [straddle daily band cap vp flow evidence score condor]` (numbers in its
+  header, reproduced on the Mac's data).
+- **Right but no edge:** the straddle x 1.5 range held at expiry 78-81% (claim 80%), yet the price left it during the
+  week 33-42% of the time; the market prices it (1.5 x straddle is about 1.2 sigma).
+- **Tested and failed (kept on record, not built):**
+  - The reel's static band as a filter on our alerts: far targets did no worse (index: better). A cap on the target at
+    the priced move for the trade's time: lower average R at every cap (1x +0.100 vs +0.108 now, 67,176 trades).
+  - Iron condor at k x the straddle in the Expiry desk's walk-forward: Bank Nifty +47K (t 0.63), Nifty -16K, both
+    below the existing condor; the reel's 4-day trade lost on both indices over 12 years despite an 80% win rate.
+  - Volume profile (59 stocks, 5 years): 80% rule 55.5%; VAH / VAL / POC held no more often than a random level;
+    low-volume nodes did not move faster.
+  - Footprint signals on our recorded minutes (13 days): absorption, exhaustion, divergence and delta all within a
+    few points of the same moments without the signal.
+  - The score without its order-flow fact: the same money in the top 30% (+0.097 vs +0.099 R): no challenger.
+- **Still open:** stacked imbalance needs per-price buyer / seller volume, which the footprint (3.12) saves from the next
+  restart: it can only be graded forward.
+- App code, settings, alerts, paper trading and Lab results are unchanged (full tests, Lab regression identical).
+
 ## 3.13: speed guard, and the slow parts found on 27 Nov made faster (30 Nov 2026)
 - **Mandeep (29 Nov):** "kahi bhi kuch slow na chale live mein. na live elements na hi scaner, chart or na hi paper
   trade stock ya index sab fast as a strong setup needs".
