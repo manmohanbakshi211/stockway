@@ -95,6 +95,7 @@ class MarketState:
         self.prints = collections.deque(maxlen=300)   # big single trades: (ts, key, qty, price, side)
         self.print_min_value = 5e7            # rupees for a "big print" (5 crore)
         self.fp = None                        # 3.12: footprint book (live/footprint.py): each classified trade by price
+        self.fpx = {}                         # 3.17: member stock key -> [(index "current market" key, index key, weight)]
 
     def inst(self, key) -> Inst:
         i = self.insts.get(key)
@@ -165,6 +166,10 @@ class MarketState:
             i.flow[-1][3] += 1
             if self.fp is not None:
                 self.fp.add(t["key"], minute, px, dv, side)
+                for ixk, ik, wf in self.fpx.get(t["key"], ()):   # 3.17: the index's "current market" footprint
+                    ii = self.insts.get(ik)
+                    if ii is not None and ii.ltp:
+                        self.fp.add(ixk, minute, ii.ltp, dv * px * wf, side)
         ltq = t.get("ltq")
         if ltq and px * ltq >= self.print_min_value:
             self.prints.append((now_ts, t["key"], ltq, px, side))

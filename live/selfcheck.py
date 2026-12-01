@@ -756,14 +756,17 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         v = _S.view(now)
         yr, nxt_yr = _S.holidays(now.year), _S.holidays(now.year + 1)
         late = now.month == 12 and not nxt_yr                 # next year's NSE holidays should be in by December
+        # 3.17: NSE publishes next year's list in mid-December (12-23 Dec 2025 for 2026): a reminder until 24 Dec, then a fault
+        ok_cal = (not v.get("error") and bool(yr)) and (None if late and now.day < 24 else not late)
         nx = v.get("next") or {}
         out.append(_c("market_calendar", "NSE calendar: the scanner starts and stops by it; no alert or paper trade outside a session",
-                      not v.get("error") and bool(yr) and not late,
+                      ok_cal if ok_cal is not None else None,
                       (f"today: {v['today']['name']} {v['today']['open']}-{v['today']['close'][-5:]}" if v.get("today")
                        else "no session today" + (" (NSE holiday)" if v.get("holiday") else ""))
                       + (f"; next: {nx.get('open')}" if nx and not v.get("open_now") else "")
                       + f"; {len(yr)} holidays in {now.year}"
-                      + (f"; add the {now.year + 1} NSE holidays to rules/health.json" if late else "")
+                      + (f"; add the {now.year + 1} NSE holidays to rules/health.json"
+                         + (" (NSE usually publishes them in mid-December)" if now.day < 24 else "") if late else "")
                       + (f"; calendar file error: {v['error']}" if v.get("error") else "")))
     except Exception as e:
         out.append(_c("market_calendar", "NSE calendar", False, str(e)[:160]))

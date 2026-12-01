@@ -484,9 +484,14 @@ class LiveEngine:
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
         if getattr(self, "fp", None) is not None:   # 3.12: a stock's own trades; an index's near-month futures
             try:
+                from .footprint import market_map as _fp_market
+                mk_names, self.state.fpx, mk_cover = _fp_market(self.uni, day)   # 3.17: each index's "current market"
                 self.fp.set_keys({**{u.key: (s, s) for s, u in self.uni.underlyings.items() if not u.is_index},
                                   **{u.fut_key: (s, f"{s} futures (near month)") for s, u in self.uni.underlyings.items()
-                                     if u.is_index and u.fut_key}})
+                                     if u.is_index and u.fut_key}, **mk_names})
+                if mk_cover:
+                    self.log("Footprint current market (weight of the index's stocks live): "
+                             + ", ".join(f"{k} {v:g}%" for k, v in mk_cover.items()))
                 if not is_practice(self.source):     # a restart in the day: today's trades so far come back
                     got = self.fp.restore(self.data_dir, day)
                     if got:

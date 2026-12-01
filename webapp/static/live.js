@@ -2248,7 +2248,7 @@ async function pageChart() {
         <div class="panel tight"><h3>Key levels</h3><div id="ch-levels"></div></div></aside></div>
     <section class="fp panel tight" id="fp"><div class="toolbar" style="margin:0 0 6px"><div><h2 style="margin:0">Footprint <span class="pill p-amber">testing</span></h2>
       <div class="small muted" id="fp-sub">Buyers and sellers at each price inside every candle</div></div>
-      <div class="btn-row small" style="margin:0;align-items:center"><div class="seg small-seg" id="fp-tfs"></div>
+      <div class="btn-row small" style="margin:0;align-items:center"><div class="seg small-seg" id="fp-modes" hidden></div><div class="seg small-seg" id="fp-tfs"></div>
         <label class="small">Row <select id="fp-row" aria-label="Price row size"><option value="">Auto</option></select></label>
         <select id="fp-day" aria-label="Day"><option value="">Latest</option></select>
         <button class="btn" id="fp-older" aria-label="Older candles">◀</button><button class="btn" id="fp-newer" aria-label="Newer candles">▶</button></div></div>
@@ -2340,11 +2340,12 @@ async function pageChart() {
 
 /* 3.12 Footprint (live/footprint.py): inside every candle, "sell × buy" at each price row; box = POC (most volume),
    bold = diagonal imbalance, band on the right = value area (70%), under each candle its delta. Display only. */
-const FP = { tf: null, row: "", day: "", off: 0, timer: null, last: null, key: null };
+const FP = { tf: null, row: "", day: "", off: 0, timer: null, last: null, key: null, mode: "market" };
+const FP_MODES = { market: "Current market", futures: "Futures" };   // 3.17: an index's stocks by weight, or its futures
 const fpNum = (x) => { const a = Math.abs(x); return a < 1000 ? String(Math.round(x)) : a < 1e5 ? (x / 1e3).toFixed(a < 1e4 ? 1 : 0) + "K" : a < 1e7 ? (x / 1e5).toFixed(1) + "L" : (x / 1e7).toFixed(1) + "Cr"; };
 function fpInit() {
   clearTimeout(FP.timer);
-  FP.tf = +(LS.get("fp_tf", 5)) || 5; FP.off = 0; FP.key = CH.sym; FP.last = null;
+  FP.tf = +(LS.get("fp_tf", 5)) || 5; FP.off = 0; FP.key = CH.sym; FP.last = null; FP.mode = LS.get("fp_mode", "market") === "futures" ? "futures" : "market";
   const older = $("#fp-older"), newer = $("#fp-newer"), rowSel = $("#fp-row"), daySel = $("#fp-day");
   if (!older) return;
   older.onclick = () => { FP.off += Math.max(1, (FP.vis || 4) - 1); if (FP.last) fpDraw(FP.last); };
@@ -2355,10 +2356,14 @@ function fpInit() {
     clearTimeout(FP.timer);
     if (state.page !== "chart" || !$("#fp-canvas") || FP.key !== CH.sym) return;
     let d;
-    try { d = await api(`/api/live/footprint/${encodeURIComponent(CH.sym)}?tf=${FP.tf}${FP.row ? `&row=${FP.row}` : ""}${FP.day ? `&day=${FP.day}` : ""}`); }
+    try { d = await api(`/api/live/footprint/${encodeURIComponent(CH.sym)}?tf=${FP.tf}&mode=${FP.mode}${FP.row ? `&row=${FP.row}` : ""}${FP.day ? `&day=${FP.day}` : ""}`); }
     catch (e) { const n = $("#fp-note"); if (n) n.textContent = e.message; FP.timer = setTimeout(load, 30000); return; }
     if (FP.key !== CH.sym) return;
     FP.last = d;
+    const md = $("#fp-modes");
+    if (md) { md.hidden = !(d.modes && d.modes.length);
+      md.innerHTML = (d.modes || []).map((m) => `<button data-fpmode="${m}" aria-pressed="${m === d.mode}">${FP_MODES[m] || m}</button>`).join("");
+      md.querySelectorAll("[data-fpmode]").forEach((b) => b.onclick = () => { FP.mode = b.dataset.fpmode; LS.set("fp_mode", FP.mode); FP.off = 0; FP.row = ""; load(); }); }
     const tfs = $("#fp-tfs");
     if (tfs) { tfs.innerHTML = (d.tfs || [1, 3, 5, 15]).map((t) => `<button data-fptf="${t}" aria-pressed="${t === d.tf}">${t}m</button>`).join("");
       tfs.querySelectorAll("[data-fptf]").forEach((b) => b.onclick = () => { FP.tf = +b.dataset.fptf; LS.set("fp_tf", FP.tf); FP.off = 0; load(); }); }
@@ -2381,7 +2386,7 @@ function fpDraw(d) {
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const cs = d.candles || [];
   if (sub) sub.textContent = d.inst ? `${d.inst}${d.day ? " · " + d.day : ""}${d.source === "saved" ? " (saved)" : ""}` : "Buyers and sellers at each price inside every candle";
-  if (note) note.textContent = `${d.about || ""} Left of each candle: sold at that price (red); right: bought (green); darker = more (shares or units). Box = most traded price (POC); ▲ / ▼ bold = 3× more than the other side one row away (imbalance); thin band on the right edge = where 70% traded; under each candle: bought − sold.`;
+  if (note) note.textContent = `${d.about || ""} Left of each candle: sold at that price (red); right: bought (green); darker = more (${d.units === "rupees" ? "rupees traded × weight in the index" : "shares or units"}). Box = most traded price (POC); ▲ / ▼ bold = 3× more than the other side one row away (imbalance); thin band on the right edge = where 70% traded; under each candle: bought − sold.`;
   if (!cs.length) {
     g.fillStyle = C.muted; g.font = "13px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center";
     const msg = d.message || "No trades yet.", words = msg.split(" "), lines = []; let ln = "";

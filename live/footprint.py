@@ -13,6 +13,13 @@ Bullets: rules/footprint.json (rows per candle, imbalance ratio, value area, tim
 
 An index has no trades of its own: its near-month futures are recorded (the chart says so). The numbers are the app's
 own classification of Upstox's updates, close to but not the exchange's tick-by-tick data. Display only.
+
+3.17 (Mandeep, 1 Dec 2026: "current market ka volume foot print banana hai jo stocks us index mein hain unki volume or
+weightage calculate ... futures ka jo bana hua hai usko bhi rakhna hai ... button dedo current market aur futures ke
+liye"): an index also gets a "current market" footprint from ALL its stocks (lab/idxflow.py members and weights,
+rules/index_members.json, dated): every classified trade of a member adds its traded value in rupees x its weight in
+the index, as bought or sold, at the index's own price at that moment (live/state.py). Kept under the key IXM|<index>
+in the same book, saved and restored with it. The futures footprint stays as it was; the chart picks either.
 """
 from __future__ import annotations
 
@@ -347,23 +354,72 @@ def _file_book(data_dir, day: str):
     return bk
 
 
-def resolve(e, sym: str):
-    """(feed key, label) of the instrument a symbol's footprint uses, from the running universe."""
+MARKET = "IXM|"                    # 3.17: an index's "current market" footprint (its stocks, weighted)
+
+
+def market_key(sym: str) -> str:
+    return MARKET + sym
+
+
+def market_label(sym: str, n: int) -> str:
+    return f"{sym} current market (its {n} stocks, by weight)"
+
+
+def market_map(uni, day=None) -> tuple:
+    """3.17: (names, fpx, cover) for every index that has members (lab/idxflow.py): names {IXM|index: (index, label)},
+    fpx {member stock key: [(IXM|index, index key, weight)]} for live/state.py, cover {index: % of weight live}."""
+    from lab import idxflow
+    names, fpx, cover = {}, {}, {}
+    for ix in idxflow.indexes():
+        u = uni.underlyings.get(ix) if uni else None
+        if u is None or not u.is_index:
+            continue
+        w = idxflow.members(ix, day)
+        if not w:
+            continue
+        got = 0.0
+        for s_, wf in w.items():
+            m = uni.underlyings.get(s_)
+            if m is None or m.is_index:
+                continue
+            fpx.setdefault(m.key, []).append((market_key(ix), u.key, float(wf)))
+            got += wf
+        names[market_key(ix)] = (ix, market_label(ix, len(w)))
+        cover[ix] = round(100 * got, 1)
+    return names, fpx, cover
+
+
+def resolve(e, sym: str, mode: str = "futures"):
+    """(feed key, label) of the instrument a symbol's footprint uses, from the running universe. An index: its near
+    futures, or (mode "market") its stocks by weight."""
     uni = getattr(e, "uni", None)
     u = uni.underlyings.get(sym) if uni else None
     if not u:
         return None, None
     if u.is_index:
+        if mode == "market":
+            bk = getattr(e, "fp", None)
+            nm = (getattr(bk, "names", {}) or {}).get(market_key(sym)) if bk is not None else None
+            return market_key(sym), (nm[1] if nm else f"{sym} current market (its stocks, by weight)")
         return (u.fut_key, f"{sym} futures (near month)") if u.fut_key else (None, None)
     return u.key, sym
 
 
-def view(e, sym: str, tf: int = 5, n: int | None = None, row: float | None = None, day: str | None = None) -> dict:
+def view(e, sym: str, tf: int = 5, n: int | None = None, row: float | None = None, day: str | None = None,
+         mode: str = "futures") -> dict:
     c = cfg()
     tf = int(tf) if int(tf) in [int(x) for x in c["tfs"]] else int(c["default_tf"])
     sym = sym.upper()
+    mode = "market" if mode == "market" else "futures"
     bk = getattr(e, "fp", None)
-    key, label = resolve(e, sym)
+    uni = getattr(e, "uni", None)
+    u_ = uni.underlyings.get(sym) if uni else None
+    if u_ is None:                                   # the app is not running: the saved days still answer
+        from lab import idxflow
+        is_ix = sym in idxflow.indexes()
+    else:
+        is_ix = bool(u_.is_index)
+    key, label = resolve(e, sym, mode if is_ix else "futures")
     src = "live"
     if day or not (bk is not None and key and bk.has(key)):
         src = "saved"
@@ -374,20 +430,29 @@ def view(e, sym: str, tf: int = 5, n: int | None = None, row: float | None = Non
             b_ = _file_book(e.data_dir, d_)
             if not b_:
                 continue
-            k_ = key if key and key in b_.names else next((k for k, v in b_.names.items() if v and v[0] == sym), None)
+            if is_ix and mode == "market":
+                k_ = market_key(sym) if market_key(sym) in b_.names else None
+            else:
+                k_ = key if key and key in b_.names else next(
+                    (k for k, v in b_.names.items() if v and v[0] == sym and not str(k).startswith(MARKET)), None)
             if k_ and b_.has(k_):
                 bk, key2 = b_, k_
                 break
         key = key2
         if key and bk:
             label = (bk.names.get(key) or (sym, sym))[1]
+    mkt = is_ix and mode == "market"
     base = {"sym": sym, "tf": tf, "tfs": c["tfs"], "inst": label, "source": src, "days": saved_days(e.data_dir)[-int(c["keep_days"]):],
+            "modes": ["market", "futures"] if is_ix else [], "mode": mode if is_ix else None, "units": "rupees" if mkt else "units",
             "about": "Buyers and sellers at each price inside every candle, from the app's own buyer / seller "
                      "classification of the feed (close to, not equal to, the exchange's tick data)."
-                     + (" An index has no trades of its own: these are its near-month futures." if label and "futures" in label else "")}
+                     + (" Current market: every one of the index's stocks, its traded value in rupees x its weight in the index, "
+                        "bought or sold, placed at the index's own price at that moment (numbers in rupees, weighted)." if mkt else
+                        " An index has no trades of its own: these are its near-month futures." if label and "futures" in label else "")}
     if not bk or not key:
-        return {**base, "candles": [], "message": "No trades recorded for this symbol yet: the footprint collects each trade "
-                "while the live scanner runs (from 3.12 on) and keeps " + str(c["keep_days"]) + " days."}
+        return {**base, "candles": [], "message": ("No current-market trades recorded yet: this footprint is built from the index's "
+                "stocks while the live scanner runs (from 3.17 on)." if mkt else "No trades recorded for this symbol yet: the "
+                "footprint collects each trade while the live scanner runs (from 3.12 on)") + " It keeps " + str(c["keep_days"]) + " days."}
     arrs = bk.export(key)
     t0 = session_start(bk.d0)
     res = candles(*arrs, t0=t0, tf=tf, n=n, row=row, c=c)

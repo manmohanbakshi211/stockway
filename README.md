@@ -120,6 +120,20 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.17: footprint "Current market": an index from all its stocks, by weight (1 Dec 2026, testing)
+- **Mandeep (1 Dec):** "current market ka volume foot print banana hai jo stocks us index mein hain unki volume or
+  weightage calculate ... futures ka jo bana hua hai usko bhi rakhna hai ... button dedo current market aur futures ke
+  liye, jo selected hoga vo footprint dikhega".
+- **Built:** the footprint panel of an index has two buttons, **Current market** and **Futures** (the 3.12 futures
+  footprint, unchanged). Current market: every trade of every one of the index's stocks (lab/idxflow.py members and
+  weights, `rules/index_members.json`, dated) adds its traded value in rupees x the stock's weight in the index, as
+  bought or sold (the same classification as the footprint), at the index's own price at that moment. Numbers are in
+  rupees (weighted); delta, POC, value area and imbalances as before. Saved and restored with the day's footprint.
+- **Indexes:** Nifty 50 (all 50 stocks) and Bank Nifty (all 14) now. Fin Nifty, Midcap Select, Nifty Next 50 and
+  Sensex get it the moment their stocks and weights are added to `rules/index_members.json` (a data change, no code):
+  NSE's official constituent lists are free, their weights still need a source.
+- Display only: nothing scores, sizes or trades on it yet; the start-up log shows how much of each index's weight is live.
+
 ## 3.16: Day Router, direction read and its data sources (30 Nov 2026, paper only, on trial)
 - **Mandeep (29 Nov):** "day type kaisa bhi ho put ya call buy ya sell ... minimum 3% ... 3% ke liye system strict nahi
   karna hai ki trade hi na le darr ki wajah se balki smart banana hai or 3% is not the max cap" and "apne hisab se best to
