@@ -216,6 +216,13 @@ def strict_view(top: int = 80):
                   "strict_today": len(strict_today), "rules": ST.cfg(), "running": bool(getattr(e, "_strict_running", False))})
 
 
+@router.get("/api/scoreboard")
+def scoreboard_view():
+    """3.21 Trials scoreboard (live/scoreboard.py): every piece on trial, its yardstick and status, and the base."""
+    from live import scoreboard as SB
+    return clean(SB.build(engine()))
+
+
 @router.get("/api/quality")
 def quality_view():
     """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the

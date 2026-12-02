@@ -4098,6 +4098,42 @@ async function pageStrict() {
     catch (e) { toast(e.message); rb.disabled = false; rb.textContent = "Run the strict test now"; } };
 }
 
+/* 3.21 Trials scoreboard: everything on trial in one place, its yardstick and where it stands; plus the base */
+async function pageScoreboard() {
+  main.innerHTML = `<h1 class="page-title">Trials scoreboard</h1><p class="muted">Loading…</p>`;
+  let d;
+  try { d = await api("/api/scoreboard"); } catch (e) { main.innerHTML = `<h1 class="page-title">Trials scoreboard</h1><p class="down">${esc(e.message)}</p>`; return; }
+  const ST = { win: ["Winning", "p-up"], lose: ["Losing", "p-down"], mixed: ["Mixed", "p-amber"], learning: ["Learning", "p-sig"],
+    waiting: ["Waiting", ""], idle: ["Idle", "p-amber"], off: ["Off", ""] };
+  const pill = (s) => `<span class="pill ${(ST[s] || ["", ""])[1]}">${(ST[s] || [s])[0]}</span>`;
+  const order = ["win", "mixed", "learning", "lose", "idle", "waiting", "off"];
+  const cnt = d.counts || {};
+  const chips = order.filter((k) => cnt[k]).map((k) => `${pill(k)} <b>${cnt[k]}</b>`).join(" &nbsp; ");
+  const groups = ["Paper accounts", "Judges and models", "Shadow signals"];
+  const rank = (s) => order.indexOf(s);
+  const sect = (g) => {
+    const it = (d.items || []).filter((x) => x.group === g).sort((a, b) => rank(a.status) - rank(b.status));
+    if (!it.length) return "";
+    return `<h2>${esc(g)} <small class="muted">${it.length}</small></h2><div class="table-wrap"><table><thead><tr><th>What</th><th>Status</th><th>Result</th><th>Decided</th></tr></thead><tbody>
+      ${it.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.since ? `<br><small class="muted">since ${esc(x.since)}</small>` : ""}</td><td class="nw">${pill(x.status)}</td>
+        <td>${esc(x.result || "")}${x.skipped_money_today ? `<br><small class="muted">${x.skipped_money_today} trades skipped today: not enough free money</small>` : ""}</td>
+        <td class="small">${x.due ? `<b>~${esc(x.due)}</b><br>` : ""}<span class="muted">${esc(x.decided || "")}</span></td></tr>`).join("")}</tbody></table></div>
+      ${g === "Paper accounts" ? `<p class="note">Every account against the main account on the same days. After 20 market days: behind it AND losing money = switched off automatically (3.05), its record kept; you can turn it back on from the Paper page.</p>` : ""}`;
+  };
+  const b = d.base || {}, ai = b.ai || {};
+  const brow = (b.days || []).map((r) => `<tr><td class="nw">${esc(r.day)}</td><td class="r ${r.no_price_mins >= 15 ? "down" : ""}">${r.no_price_mins} min${r.no_price_times ? ` <small class="muted">(${r.no_price_times}×)</small>` : ""}</td><td class="r ${r.app_down_mins >= 15 ? "down" : ""}">${r.app_down_mins} min</td></tr>`).join("");
+  main.innerHTML = `<h1 class="page-title">Trials scoreboard</h1>
+    <p class="lede">Everything on trial, what it is measured against, and where it stands. ${esc(d.note || "")}</p>
+    <p>${chips}</p>
+    <h2>The base the results stand on</h2>
+    <div><div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Market time without prices</th><th class="r">App not running</th></tr></thead><tbody>${brow}</tbody></table></div>
+      <div class="panel" style="margin-top:12px"><p><b>Live prices now:</b> ${esc(b.feed_now || "–")}${b.power ? ` · <b>Power:</b> ${esc(b.power)}` : ""}</p>
+        <p><b>Stockway's AI today:</b> ${ai.on ? `${ai.used || 0} of ${ai.limit} calls${ai.auto_limit ? `, automatic notes ${ai.auto_used || 0} of ${ai.auto_limit}` : ""}` : "off"}${ai.paused_until ? ` · <span class="down">paused until ${esc(ai.paused_until)} (plan limit)</span>` : ""}</p>
+        ${ai.last_error ? `<p class="small muted">Last AI problem: ${esc(ai.last_error)}</p>` : ""}
+        <p class="note">Days with 15+ minutes without prices make every trial's result for that day less reliable (stops and targets were not checked on real prices).</p></div></div>
+    ${groups.map(sect).join("")}`;
+}
+
 /* 3.19 Alert quality: a score from each alert type's own record; Telegram's list vs the quality list, in shadow */
 async function pageQuality() {
   main.innerHTML = `<h1 class="page-title">Alert quality</h1><p class="muted">Loading…</p>`;
@@ -4217,7 +4253,7 @@ function drawGhanshyam(d, first) {
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
   context: pageContext, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
-  timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality });
+  timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality, scoreboard: pageScoreboard });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();
 aiStatus(true); setInterval(() => aiStatus(true), 5 * 60000);

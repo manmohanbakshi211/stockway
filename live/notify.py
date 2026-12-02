@@ -217,6 +217,10 @@ class AI:
             self.day, self.used, self.used_auto, self.budgets, self.tasks = today, 0, 0, {}, {}
         pro = c.get("provider") == "claude_pro"
         rt = self.route(task)
+        if auto and time.time() < getattr(self, "paused_until", 0):       # 3.21: the plan's limit was hit: rest a while
+            self.last_error = ("Your Claude plan's usage limit was reached: automatic AI notes paused until "
+                               f"{dt.datetime.fromtimestamp(self.paused_until).strftime('%H:%M')} (questions you ask still try)")
+            return None
         if rt and rt.get("budget"):                      # a tier with its own allowance (the fast one): counted apart
             # 2.70: a job on that tier with its own allowance (MindGame) counts only against that, not the tier's
             budget = budget or (f"tier:{rt['tier']}", int(rt["budget"]))
@@ -274,6 +278,8 @@ class AI:
         except Exception as e:
             err = str(e)[:300]
             self._note(task, rt, used_model, time.time() - t0, err)
+            if "usage limit" in err.lower():                 # 3.21: stop spending tries (and the plan) for an hour
+                self.paused_until = time.time() + 3600
             now = time.time()
             if err != self.last_error or now - getattr(self, "_err_logged", 0) > 1800:   # same problem: once per 30 min
                 self.log(f"AI request failed: {err}")

@@ -120,6 +120,23 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.21: Trials scoreboard; market minutes without prices; AI rests after the plan's limit (2 Dec 2026)
+- **Mandeep (2 Dec):** "kya tangled hain or kaise system zada effective strong or clear kiya jaa sakta hai" → plan steps 1
+  (one scoreboard for every trial) and 6 (the base) first: "okay go with it".
+- **Results → Trials scoreboard (`live/scoreboard.py`, read-only, decides nothing):** every paper account against the main
+  account on the same days (the 3.05 scorecard: win = ahead and making money, lose = behind and losing, mixed = one of
+  the two, learning until 20 market days with the expected verdict day, idle = no trade for 7+ market days, off =
+  switched off by 3.05), the judges and models on days they never saw (day type, Disha at 10:15 / 10:45 / 11:15, Day
+  Router Lab, strict test, situation picker, alert quality vs Telegram) and the shadow signals by their graded record.
+  Paper trades skipped today for lack of free money show per account.
+- **The base:** market minutes with the scanner running but no price from the feed for over a minute (internet or feed
+  down) are saved per day (`live/health.py`, `health:silent:<day>`) and shown for the last 5 market days next to the
+  minutes the app wasn't running; days with 15+ minutes are marked (stops and targets were not checked on real prices).
+- **AI:** when Claude Code says the plan's usage limit is reached, the app's automatic AI notes rest for an hour
+  instead of trying again each time (questions you ask still try). Today's calls against the app's own daily allowance
+  show on the scoreboard.
+- Results don't move: no account, rule, exit, alert or Lab result changed.
+
 ## 3.20: the chart shows the session that just ended after an evening restart (2 Dec 2026)
 - **Mandeep (2 Dec, 20:40):** "why it is not showing the chart of 2nd dec" (after restarting for 3.19 at night). With the
   scanner off the chart reads the saved 1-minute history, which gets a day from Upstox only the next day; the day's bars

@@ -24,7 +24,7 @@ from .clock import CLOSE, IST, OPEN
 FILE = Path(__file__).resolve().parents[1] / "rules" / "health.json"
 DEFAULTS = {"gap_alert_s": 150, "scanner_down_min": 3, "recording_stall_min": 4, "errors_10min": 12, "disk_warn_gb": 10,
             "battery_warn": True, "keep_awake": True, "keep_awake_from": "08:50", "keep_awake_to": "15:45",
-            "daily_summary_at": "15:40", "repeat_min": 30, "holidays": {}}
+            "daily_summary_at": "15:40", "repeat_min": 30, "holidays": {}, "feed_silent_s": 60}
 ERR = re.compile(r"fail|error|rejected|refused|stopped|disconnected|skipped", re.I)
 _C: dict = {}
 
@@ -84,6 +84,7 @@ class Health:
         self.last_line = None
         self.summary_day = None
         self.battery_at = 0.0
+        self.silent_from = None                    # 3.21: market time with no price from the feed (internet / feed down)
         self.state: dict = {}
         self.saved_at = 0.0
         try:                                       # when the app was last seen alive: a restart after a closed app
@@ -129,7 +130,8 @@ class Health:
                 self.e.store.put("health:last_seen", t)
             except Exception:
                 pass
-        for fn in (self._scanner, self._recording, self._errors, self._disk, self._battery, self._keep_awake, self._summary):
+        for fn in (self._scanner, self._recording, self._errors, self._disk, self._battery, self._keep_awake, self._summary,
+                   self._feed_silence):
             try:
                 fn(now, t, c, trading, in_mkt)
             except Exception as ex:
@@ -228,6 +230,24 @@ class Health:
             pct = re.search(r"(\d+)%", out)
             self.notify("battery", f"🔌 Stockway: the Mac is on battery{f' ({pct.group(1)}%)' if pct else ''}. "
                         "Plug in the charger so it doesn't sleep during the market.", every_min=120)
+
+    def _feed_silence(self, now, t, c, trading, in_mkt):
+        """3.21: market minutes with the scanner running but no price from the feed for over feed_silent_s (the internet
+        or the feed down). Saved per day (health:silent:<day>) for the Trials scoreboard and the day's verdicts."""
+        e = self.e
+        last = getattr(getattr(e, "state", None), "last_tick", None) if getattr(e, "running", False) else None
+        silent = bool(in_mkt and last and t - float(last) > float(c.get("feed_silent_s") or 60))
+        if silent and self.silent_from is None:
+            self.silent_from = float(last)
+        elif not silent and self.silent_from is not None:
+            g = {"from": self.silent_from, "to": t, "mins": round((t - self.silent_from) / 60, 1)}
+            self.silent_from = None
+            try:
+                k = f"health:silent:{dt.datetime.fromtimestamp(t, IST).date().isoformat()}"
+                e.store.put(k, (e.store.get(k, []) or []) + [g])
+            except Exception:
+                pass
+        self.state["feed"] = f"silent since {_hm(self.silent_from)}" if self.silent_from else "ok"
 
     def _keep_awake(self, now, t, c, trading, in_mkt):
         want = (sys.platform == "darwin" and c.get("keep_awake") and trading

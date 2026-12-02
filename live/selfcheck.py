@@ -476,6 +476,14 @@ def static_checks(cfg: dict | None = None) -> list:
                   and "strict" in (_bk.cfg().get("books") or {}),
                   f"pass bar: {sc['min_trades']}+ learn trades, t at the multiple-testing bar, {sc['min_hold']}+ holdout trades, "
                   f"beats coin flips (one every {sc['coin_every_min']} min, bench only); runs after {sc['run_after']}"))
+    try:                                                  # 3.21: Trials scoreboard + the base (feed silence, AI back-off)
+        from live import scoreboard as _sb21, health as _h21, notify as _n21
+        ok21 = (hasattr(_sb21, "build") and "self._feed_silence" in inspect.getsource(_h21.Health.tick)
+                and "paused_until" in inspect.getsource(_n21.AI.ask))
+        out.append(_c("trials_scoreboard", "Trials scoreboard: every trial, its yardstick and status; market minutes without prices; AI rest after the plan limit (3.21)",
+                      ok21, "Results -> Trials scoreboard; reads only (decides nothing); feed silence saved per day as health:silent:<day>"))
+    except Exception as e:
+        out.append(_c("trials_scoreboard", "Trials scoreboard", False, f"could not load: {e}"))
     try:                                                  # 3.19: the alert quality score, Telegram in shadow
         from live import quality as _q19
         qc19 = _q19.cfg()
