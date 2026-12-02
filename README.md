@@ -120,6 +120,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.28: opening gap estimate: where Nifty opens, in points (3 Dec 2026, information only)
+- **Mandeep (3 Dec):** "gift nifty or jo bhi reason ho sakte hain. market same level, gap up ya gap down or kitne
+  expected points ho sakte hai research karke ye banao".
+- **What the checks said:**
+  - **GIFT Nifty's move since Nifty's previous close** (GIFT now ÷ GIFT at ~15:15-15:30 yesterday) gave the open gap
+    with correlation 0.96-0.97 and an average miss of 0.21-0.25% (~55-64 points) on 7 recorded mornings.
+  - **GIFT's own "change"** on NSE IX (against its own previous settlement), which the 2.40 indication tile used:
+    correlation 0.14 on the same mornings (e.g. 2 Dec: GIFT +0.05%, Nifty opened −0.36%). Replaced in the tile's rules
+    and given to its AI as `gap_est` (the old number is still shown as GIFT's change).
+  - **Nifty's pre-open value** (call auction 9:00-9:08): ~09:10 an average miss of 0.14% (~36 points).
+  - **Global markets alone** (US close, Nasdaq, US VIX, Brent, dollar, the previous Nifty day; fitted 2021-24, judged
+    on 475 days of 2025-26): direction right 61-62%, size no better than "flat" (R² 0.01). Shown, not used.
+  - **After the open** (Nifty 1-minute, 2022-26): under 0.2% filled by 10:00 on 77% (close 88%); 0.35-0.6% 25% / 53%;
+    0.6-1% 5% / 23%; 1%+ 0% / 9%; the day closed beyond its open the gap's way 45-54%: no direction from the gap.
+- **Gun (`live/opengap.py`, `rules/opengap.json`):** `estimate` (open, points, ± usual miss, word: Flat / Small gap /
+  Gap), `gift_ref_from_recording` (GIFT at yesterday's close from the recorded snapshots; the engine also keeps it as
+  `gift:close:<day>`), `build_stats` / `stats` (the after-the-open odds, `data/lab/gapstats.json`, weekly), `grade` /
+  `record` (each morning's last estimate vs the real open, `opengap:record`). Engine `opengap_now` and
+  `_opengap_tick`; `/api/opengap`; Live page card "Opening estimate" 08:30-10:30.
+- **Fix:** the indication tile's grading read yesterday's daily candle as a number and failed silently: it never
+  graded the open. It now uses the candle's close.
+- No alert, Telegram message, trade or Lab result changes; Lab regression identical.
+
 ## 3.27: profit keeper and "in play today" at 09:20 (3 Dec 2026, paper only, on trial)
 - **Mandeep (3 Dec):** "trade ne profit kamaya ... system dekhta rahe ... peak se kam se kam 60% book karle ... jo max ho
   sake vo lekar nikal jaaye. pehle profit book karlo ... trade bhot zada nahi kheechna ... baad mein fir same trade le

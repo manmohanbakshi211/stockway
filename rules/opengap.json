@@ -1,0 +1,12 @@
+{
+  "about": "3.28 opening gap estimate (live/opengap.py, gun). slope: multiplies GIFT Nifty's move since Nifty's previous close (1.0 = as is). miss_pct / preopen_miss_pct: the usual miss shown as the band (7 recorded mornings: GIFT 0.21-0.25%, pre-open Nifty at ~09:10 0.14%). gap_pct: a move this big is a gap (as the 2.40 indication). show_from / show_until: when the Live page card shows. ref_from: GIFT's value at or after this time on the previous day is the reference (Nifty's close). buckets: gap sizes for the after-the-open odds (Nifty 1-minute history). Information only.",
+  "valid_from": "2026-12-03",
+  "slope": 1.0,
+  "miss_pct": 0.25,
+  "preopen_miss_pct": 0.14,
+  "gap_pct": 0.35,
+  "show_from": "08:30",
+  "show_until": "10:30",
+  "ref_from": "15:15",
+  "buckets": [0.2, 0.35, 0.6, 1.0]
+}

@@ -81,7 +81,9 @@ def rules_word(b: dict, c: dict | None = None) -> dict:
     """The word from rules alone (also the fallback when AI is off or wrong)."""
     c = c or cfg()
     ph = b.get("phase")
-    gap = (b.get("gift") or {}).get("chg_pct")
+    gap = (b.get("gap_est") or {}).get("gap_pct")         # 3.28: GIFT's move since Nifty's close (live/opengap.py)
+    if gap is None:
+        gap = (b.get("gift") or {}).get("chg_pct")
     glob = (b.get("pressure") or {}).get("implied_pct")
     if ph == "pre-open":
         lean = 0.6 * (gap or 0) + 0.4 * (glob or 0)
@@ -92,7 +94,10 @@ def rules_word(b: dict, c: dict | None = None) -> dict:
         else:
             w = "Positive" if lean >= c["lean_pct"] else "Negative" if lean <= -c["lean_pct"] else "Neutral"
         parts = []
-        if gap is not None:
+        ge = b.get("gap_est") or {}
+        if ge.get("open"):
+            parts.append(f"expected open {ge['open']:,} ({ge['pts']:+,} points, {ge['gap_pct']:+.2f}%, from {ge.get('src')})")
+        elif gap is not None:
             parts.append(f"GIFT Nifty {gap:+.2f}%")
         if glob is not None:
             parts.append(f"global pressure {glob:+.2f}%")
@@ -278,7 +283,13 @@ class Indication:
             ins = {}
         mk = (getattr(e, "market", None) or {}) if getattr(e, "running", False) else {}
         br = mk.get("breadth") or {}
+        ge = None
+        try:                                         # 3.28: the opening gap estimate (GIFT since Nifty's close)
+            ge = e.opengap_now(now) if ph == "pre-open" and hasattr(e, "opengap_now") else None
+        except Exception:
+            ge = None
         return {"time": now.strftime("%H:%M"), "day": now.date().isoformat(), "phase": ph, "indices": idx,
+                "gap_est": {k: ge.get(k) for k in ("open", "pts", "gap_pct", "band_pts", "word", "src", "prev")} if ge else {},
                 "avg_chg": round(sum(session_idx) / len(session_idx), 2) if session_idx else None,
                 "gift": {"last": _num(g.get("spot")), "chg_pct": _num(g.get("chg_pct")), "vs_nifty_pts": _num(g.get("vs_nifty"), 1),
                          "when": g.get("vs_nifty_when")} if g.get("spot") else {},
@@ -306,7 +317,10 @@ class Indication:
                   + f". Reply ONLY with JSON {{\"word\": one of {allowed}, \"line\": one or two short sentences, at most 25 words, "
                   f"plain {lang}, the main reasons with numbers}}. Gap up / Gap down only if a clear gap is likely. Be balanced; "
                   "if signals conflict say Neutral. 'insiders' = promoter / director market trades disclosed in the last days: "
-                  "slow background for single stocks, never a reason on its own for the whole market's next move."
+                  "slow background for single stocks, never a reason on its own for the whole market's next move. "
+                  "'gap_est' (when present) = Nifty's expected open from GIFT Nifty's move since Nifty's previous close (or "
+                  "Nifty's own pre-open value): the best read of the gap (average miss ~60 points); 'gift.chg_pct' is GIFT's "
+                  "change against its own previous settlement and says little about the gap."
                   "\n\nData: " + json.dumps(b, default=str))
         try:
             text = ai.ask(prompt, 250, auto=True, budget=("indication", int(c["max_ai_per_day"])), task="indication")
@@ -363,6 +377,8 @@ class Indication:
             pass
         c = cfg()
         res = {"day": day, "said": p["word"], "by": p.get("by")}
+        if isinstance(prev, dict):                    # 3.28: daily "prev" is a candle ({"c": close, ...}), not a number
+            prev = prev.get("c") if str(prev.get("date") or "") < day else None
         if nifty_open and prev:
             g = (nifty_open / float(prev) - 1) * 100
             actual = "Gap up" if g >= c["gap_pct"] else "Gap down" if g <= -c["gap_pct"] else "flat"

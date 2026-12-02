@@ -223,6 +223,48 @@ def scoreboard_view():
     return clean(SB.build(engine()))
 
 
+@router.get("/api/opengap")
+def opengap_view():
+    """3.28 Opening gap estimate (live/opengap.py): where Nifty opens, in points, from GIFT Nifty's move since Nifty's
+    previous close (or the pre-open from 09:05); what a gap that size did after the open (Nifty, 5 years); its record."""
+    import json as _json
+    import threading as _th
+    from live import opengap as OG
+    e = engine()
+    c = OG.cfg()
+    est = None
+    try:
+        est = e.opengap_now()
+    except Exception as ex:
+        est = {"error": str(ex)[:160]}
+    p = e.data_dir / "lab" / OG.STATS
+    st = None
+    try:
+        st = _json.loads(p.read_text())
+    except Exception:
+        if not getattr(e, "_gapstats_busy", False):
+            e._gapstats_busy = True
+
+            def _mk():
+                try:
+                    OG.stats(e.data_dir)
+                finally:
+                    e._gapstats_busy = False
+            _th.Thread(target=_mk, daemon=True, name="gap-stats").start()
+    row = None
+    if st and est and est.get("gap_pct") is not None:
+        row = (st.get("buckets") or {}).get(OG.bucket(float(est["gap_pct"]), c))
+    pr = {}
+    try:
+        w = getattr(e, "world", None)
+        pr = (w.pressure() or {}) if w else {}
+    except Exception:
+        pr = {}
+    return clean({"est": est, "after_open": row, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
+                  "stats_span": [st.get("from"), st.get("to")] if st else None, "record": OG.record(e.store),
+                  "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
+
+
 @router.get("/api/inplay")
 def inplay_view():
     """3.27 In play today (live/inplay.py): the 09:20 list, each stock's move now and today's alerts up / down."""

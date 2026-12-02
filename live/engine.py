@@ -1096,6 +1096,7 @@ class LiveEngine:
             self._ixflow_tick(now)                   # 3.11: before the metrics, so the index cards carry it
             self._extremes_tick(now)                 # 3.14: the 11:00 check (has today's low / high been made?)
             self._inplay_tick(now, open_)            # 3.27: today's in-play stocks, picked at 09:20
+            self._opengap_tick(now)                  # 3.28: where Nifty opens (GIFT Nifty), graded at 9:15
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
@@ -1405,6 +1406,72 @@ class LiveEngine:
         st_ = getattr(self, "status", None)          # 3.13: for the speed guard
         if isinstance(st_, dict):
             st_["ixflow_ms"] = round((time.perf_counter() - t1) * 1000, 1)
+
+    def opengap_now(self, now=None) -> dict | None:
+        """3.28: the opening gap estimate right now (live/opengap.py): GIFT Nifty's move since Nifty's previous close,
+        or Nifty's own pre-open value from 09:05 to 09:14."""
+        from . import opengap as _og
+        now = now or self.clock.now()
+        day = now.date().isoformat()
+        c = _og.cfg()
+        g = dict(self.gift.get() or {}) if getattr(self, "gift", None) is not None else {}
+        prevd = ((self.daily or {}).get("NIFTY") or {}).get("prev") or {}
+        prev_close = prevd.get("c") if isinstance(prevd, dict) and str(prevd.get("date") or "") < day else None
+        ref_day = str(prevd.get("date") or "") if isinstance(prevd, dict) else ""
+        if not prev_close:
+            try:
+                import pandas as _pd
+                rec = sorted(p.name.split("_")[1] for p in (Path(self.data_dir) / "recordings").glob(
+                    f"{self._real_source()}_????-??-??_metrics.parquet") if p.name.split("_")[1] < day)
+                if rec:
+                    ref_day = rec[-1]
+                    x = _pd.read_parquet(Path(self.data_dir) / "recordings" / f"{self._real_source()}_{ref_day}_metrics.parquet",
+                                         columns=["ts", "sym", "data"], filters=[("sym", "==", "NIFTY")]).sort_values("ts")
+                    if len(x):
+                        prev_close = (json.loads(x.data.iloc[-1] or "{}") or {}).get("spot")
+            except Exception:
+                prev_close = None
+        gref = self.store.get(f"gift:close:{ref_day}") if ref_day else None
+        if not gref and ref_day:
+            gref = _og.gift_ref_from_recording(self.data_dir, self._real_source(), ref_day, str(c["ref_from"]))
+        pre = None
+        hm = now.strftime("%H:%M")
+        if "09:05" <= hm < "09:15" and getattr(self, "running", False):
+            pre = ((self.metrics or {}).get("NIFTY") or {}).get("spot")
+        est = _og.estimate(g.get("spot"), gref, prev_close, pre, c)
+        if est:
+            est.update(at=hm, day=day, ref_day=ref_day)
+        return est
+
+    def _opengap_tick(self, now):
+        """3.28: keep GIFT Nifty's value at Nifty's close (15:15-15:35), the last estimate before 9:15, and grade it
+        against the real open once the first Nifty bar is in. Every 30 seconds; information only."""
+        if not self._every("opengap", 30) or is_practice(self.source):
+            return
+        try:
+            from . import opengap as _og
+            hm, day = now.strftime("%H:%M"), now.date().isoformat()
+            if "15:15" <= hm <= "15:35":
+                g = (self.gift.get() or {}) if getattr(self, "gift", None) is not None else {}
+                if g.get("spot"):
+                    self.store.put(f"gift:close:{day}", float(g["spot"]))
+            if hm < "09:15":
+                est = self.opengap_now(now)
+                if est:
+                    self._opengap_last = est
+            elif hm <= "10:00" and getattr(self, "_opengap_graded", None) != day:
+                est = getattr(self, "_opengap_last", None)
+                bars = self.charts.today_bars("NIFTY") if getattr(self, "charts", None) is not None else []
+                if est and est.get("day") == day and bars and \
+                        dt.datetime.fromtimestamp(bars[0][0], IST).date().isoformat() == day:
+                    r = _og.grade(self.store, day, est, float(bars[0][1]))
+                    self._opengap_graded = day
+                    if r:
+                        self.log(f"Opening estimate {est.get('open'):,} ({est.get('src')}) vs open {r['open']:,}: "
+                                 f"missed by {r['miss_pts']:+} points")
+        except Exception as e:
+            if self._every("opengap_err", 600, clock_time=False):
+                self.log(f"Opening estimate skipped: {e}")
 
     def _inplay_tick(self, now, open_: bool):
         """3.27: at 09:20 (rules/inplay.json) the F&O stocks most likely to make today's big moves (live/inplay.py), once

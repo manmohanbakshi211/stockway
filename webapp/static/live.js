@@ -626,12 +626,12 @@ async function pageLive() {
   if (!L.snap) await pollSnapshot();
   main.innerHTML = `<div class="live-head"><div><h1 class="page-title">Live market</h1>
       <p class="lede" style="margin-bottom:14px">Nifty, Bank Nifty and every F&amp;O stock with its options, checked every second.</p></div></div>
-    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-inplay" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-body"></div>`;
+    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-gap" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-inplay" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-body"></div>`;
   renderLive(true);
-  loadMreadMini(); loadInplayMini();
+  loadMreadMini(); loadInplayMini(); loadGapMini();
   loadWorldBoard(); loadBoardMini(); loadEventsMini();
   let k = 0;
-  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); loadInplayMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
+  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); loadInplayMini(); loadGapMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
   L.pageTimer = setTimeout(tick, 30000);
 }
 
@@ -643,6 +643,23 @@ async function loadMreadMini() {
     catch (_) { /* keep the page quiet */ }
   }
   if ($("#lv-mread")) $("#lv-mread").innerHTML = out.length ? `<h3 style="margin:0 0 4px">Market read <span class="muted small">every direction read, counted (chart page: each one with its record)</span></h3>${out.join("")}` : "";
+}
+
+/* 3.28 Opening estimate: where Nifty opens (GIFT Nifty since Nifty's close, or the pre-open), shown 08:30-10:30 */
+async function loadGapMini() {
+  const el = $("#lv-gap"); if (!el) return;
+  let d; try { d = await api("/api/opengap"); } catch (_) { return; }
+  const now = new Date(); const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
+  const hm = `${String(ist.getHours()).padStart(2, "0")}:${String(ist.getMinutes()).padStart(2, "0")}`;
+  const r = d.rules || {}, e = d.est, a = d.after_open, rec = d.record || {};
+  if (!e || !e.open || hm < (r.show_from || "08:30") || hm > (r.show_until || "10:30")) { el.style.display = "none"; return; }
+  const cls = e.pts >= 0 ? "up" : "down";
+  el.style.display = "";
+  el.innerHTML = `<h3 style="margin:0 0 4px">Opening estimate <span class="muted small">Nifty, from ${esc(e.src || "")} at ${esc(e.at || "")}</span></h3>
+    <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
+    ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")} now vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
+    ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
+    ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} mornings, average miss ${rec.avg_miss_pts} points, direction right ${rec.sign_right} of ${rec.sign_n}.</p>` : ""}`;
 }
 
 /* 3.27 In play today: the 09:20 list of stocks most likely to make the day's big moves (live/inplay.py) */

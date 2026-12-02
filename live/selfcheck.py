@@ -486,6 +486,16 @@ def static_checks(cfg: dict | None = None) -> list:
                       "shadow / information only; Lab tests the gap-and-go file once it is uploaded"))
     except Exception as e:
         out.append(_c("nifty_gate_odrive", "Nifty gate and opening drive", False, f"could not load: {e}"))
+    try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
+        from live import opengap as _og28, indication as _in28
+        es28 = inspect.getsource(_eng.LiveEngine)
+        ok28 = ("self._opengap_tick(now)" in es28 and "def opengap_now" in es28 and hasattr(_og28, "estimate")
+                and 'b.get("gap_est")' in inspect.getsource(_in28.rules_word) and float(_og28.cfg()["miss_pct"]) > 0)
+        out.append(_c("opening_gap", "Opening gap estimate: Nifty's open in points from GIFT Nifty's move since Nifty's close, graded at 9:15 (3.28)",
+                      ok28, f"Live page 08:30-10:30; usual miss ±{_og28.cfg()['miss_pct']}% (pre-open ±{_og28.cfg()['preopen_miss_pct']}%); "
+                            "after-the-open odds from Nifty's 1-minute history (data/lab/gapstats.json); information only"))
+    except Exception as e:
+        out.append(_c("opening_gap", "Opening gap estimate", False, f"could not load: {e}"))
     try:                                                  # 3.27: profit keeper, in-play list, In play account
         from live import inplay as _ip27
         from live.paper import PaperBook as _pb27
