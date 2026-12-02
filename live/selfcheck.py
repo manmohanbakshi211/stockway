@@ -476,6 +476,13 @@ def static_checks(cfg: dict | None = None) -> list:
                   and "strict" in (_bk.cfg().get("books") or {}),
                   f"pass bar: {sc['min_trades']}+ learn trades, t at the multiple-testing bar, {sc['min_hold']}+ holdout trades, "
                   f"beats coin flips (one every {sc['coin_every_min']} min, bench only); runs after {sc['run_after']}"))
+    try:                                                  # 3.23: Market read, every direction read side by side
+        from live import marketread as _mr23
+        ok23 = all(hasattr(_mr23, f) for f in ("read", "disha", "daytype", "mind", "rider", "regime", "options"))
+        out.append(_c("market_read", "Market read: Disha, day type, MindGame, Trend Rider, regime, OI build-up side by side, counted (3.23)",
+                      ok23, "chart side panel and Live page; information only (no alert or trade uses it); no AI call"))
+    except Exception as e:
+        out.append(_c("market_read", "Market read", False, f"could not load: {e}"))
     try:                                                  # 3.22: the decision score, a challenger checked daily
         from live import decision as _dc22
         es22 = inspect.getsource(_eng.LiveEngine)

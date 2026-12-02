@@ -626,12 +626,23 @@ async function pageLive() {
   if (!L.snap) await pollSnapshot();
   main.innerHTML = `<div class="live-head"><div><h1 class="page-title">Live market</h1>
       <p class="lede" style="margin-bottom:14px">Nifty, Bank Nifty and every F&amp;O stock with its options, checked every second.</p></div></div>
-    <div id="lv-bar"></div><div id="lv-body"></div>`;
+    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-body"></div>`;
   renderLive(true);
+  loadMreadMini();
   loadWorldBoard(); loadBoardMini(); loadEventsMini();
   let k = 0;
-  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
+  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
   L.pageTimer = setTimeout(tick, 30000);
+}
+
+async function loadMreadMini() {
+  const el = $("#lv-mread"); if (!el) return;
+  const out = [];
+  for (const sym of ["NIFTY", "BANKNIFTY"]) {
+    try { const v = await api(`/api/live/market_read/${sym}`); out.push(`<div style="margin:2px 0"><a href="#/chart/${sym}"><b>${sym === "NIFTY" ? "Nifty" : "Bank Nifty"}</b></a>: ${mreadHtml(v, true).replace(/^<p[^>]*>|<\/p>$/g, "")}</div>`); }
+    catch (_) { /* keep the page quiet */ }
+  }
+  if ($("#lv-mread")) $("#lv-mread").innerHTML = out.length ? `<h3 style="margin:0 0 4px">Market read <span class="muted small">every direction read, counted (chart page: each one with its record)</span></h3>${out.join("")}` : "";
 }
 
 function setupCard() {
@@ -2233,7 +2244,8 @@ async function pageChart() {
       <span class="btn-row" style="margin:0"><button class="btn buy" id="ch-buy" title="Paper: buy the at-the-money call, 1 lot">Paper BUY</button><button class="btn sell" id="ch-sell" title="Paper: buy the at-the-money put, 1 lot">Paper SELL</button></span>
     </div>
     <div class="ch-wrap"><div id="ch-chart" class="ch-chart"></div>
-      <aside class="ch-side"><div class="panel tight"><h3>Trend Rider reading <span class="pill p-amber">on trial</span> <span class="muted small">from the sub-charts</span></h3><div id="ch-rider"><p class="muted small">Loading…</p></div></div>
+      <aside class="ch-side"><div class="panel tight"><h3>Market read <span class="muted small">every direction read, side by side</span></h3><div id="ch-mread"><p class="muted small">Loading…</p></div></div>
+        <div class="panel tight"><h3>Trend Rider reading <span class="pill p-amber">on trial</span> <span class="muted small">from the sub-charts</span></h3><div id="ch-rider"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight"><h3>Buyer / seller scene <span class="pill p-amber">on trial</span> <span class="muted small">MindGame · 1m, 3m, 5m</span></h3><div id="ch-mind"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight" id="ch-eval"></div><div class="panel tight" id="ch-smart-wrap"><h3>Smart lines <span class="pill p-amber">new</span> <span class="muted small">drawn by the app</span></h3><div id="ch-smart"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight"><h3>Trade signals <span class="muted small">BUY / SELL marks on the chart</span></h3><div id="ch-sigs"><p class="muted small">Focus alerts on this symbol show here.</p></div></div>
@@ -2676,12 +2688,27 @@ function mindTf(r, max) {
     ${its.length ? `<ul class="plain small mind-items">${its.map((it) => `<li>${mindSide(it.side)} <b>${esc(it.now)}</b><br><span class="muted">→ ${esc(it.next)}</span>${it.side ? mindRec(it) : ""}</li>`).join("")}</ul>`
       : `<p class="small muted" style="margin:4px 0 0">No buyer / seller behaviour stands out right now.</p>`}`;
 }
+/* 3.23 Market read: every direction read side by side (live/marketread.py); information only */
+function mreadHtml(v, compact) {
+  const S = { up: ["▲ up", "p-up"], down: ["▼ down", "p-down"], none: ["no view", ""] };
+  const pill = (x) => `<span class="pill ${(S[x] || S.none)[1]}">${(S[x] || S.none)[0]}</span>`;
+  const cls = v.conflict ? "" : (v.count || {}).up ? "up" : (v.count || {}).down ? "down" : "muted";
+  const head = `<p style="margin:0 0 6px"><b class="${cls}"${v.conflict ? ' style="color:var(--amber)"' : ""}>${esc(v.summary)}</b> <span class="small muted">${esc(v.at || "")}</span></p>`;
+  if (compact) return head;
+  return head + `<ul class="plain small" style="margin:0">${(v.reads || []).map((r) => `<li style="margin:0 0 6px">${pill(r.says)} <b>${esc(r.name)}</b>${r.of && r.of !== v.sym ? ` <span class="muted">(${esc(r.of)})</span>` : ""}
+      <span class="muted">· ${esc(r.horizon)}</span>${r.strength != null && r.says !== "none" ? ` <span class="muted">· strength ${r.strength}</span>` : ""}<br>
+      ${esc(r.detail || "")}<br><span class="muted">${r.trusted ? "✓ trusted · " : ""}${esc(r.record || "")}</span></li>`).join("")}</ul>
+    <p class="note" style="margin:4px 0 0">${esc(v.note || "")}</p>`;
+}
+
 async function mindLoop() {
   clearTimeout(CH.mindTimer);
   if (state.page !== "chart" || !$("#ch-mind")) return;
   const sym = CH.sym;
   try { const v = await api(`/api/live/mind/${encodeURIComponent(sym)}`); if ($("#ch-mind") && sym === CH.sym) drawMind(v); }
   catch (e) { const el = $("#ch-mind"); if (el) el.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+  try { const v = await api(`/api/live/market_read/${encodeURIComponent(sym)}`); const el = $("#ch-mread"); if (el && sym === CH.sym) el.innerHTML = mreadHtml(v, false); }
+  catch (e) { const el = $("#ch-mread"); if (el) el.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
   CH.mindTimer = setTimeout(mindLoop, 20000);
 }
 function drawMind(v) {

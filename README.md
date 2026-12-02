@@ -120,6 +120,18 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.23: Market read: every direction read side by side (2 Dec 2026)
+- **Mandeep (2 Dec, "go"):** plan step 5: the direction reads sit in separate panels and sometimes disagree.
+- **`live/marketread.py` (reads only, no AI call):** for a symbol, Disha (rest of the day, with its never-seen-days
+  record), the day type (a direction only on a called trend day, with its trend-day direction record), MindGame's
+  buyer / seller lean on 1-5 min and on the bigger picture (15 min to 1 week), Trend Rider's indicator families up vs
+  down, the market right now (regime) and the futures OI build-up: each says up / down / no view, how strongly, for what
+  horizon, and its record ("not graded" where there is none). Then a count ("Mixed: 3 say up, 2 say down") and whether
+  they fight. Stocks show the Nifty's Disha and day type, marked "(NIFTY)".
+- **Where:** a "Market read" card on top of the chart's side panel (each read with its record) and a two-line summary
+  for Nifty and Bank Nifty on the Live page (refreshed every 30 s).
+- Information only: no alert, Telegram message, paper trade or Lab result changes.
+
 ## 3.22: decision score: tried, lost to the quality score alone; kept as a daily challenger (2 Dec 2026)
 - **Mandeep (2 Dec, "go with flow"):** plan step 3: one number per alert from all the judges, with its reasons.
 - **Gun (`live/decision.py`):** score = the alert quality score (3.19) + what each other judge has been worth on top of

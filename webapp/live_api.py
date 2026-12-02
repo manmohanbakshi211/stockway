@@ -548,6 +548,13 @@ def _mind():
     return e.mind
 
 
+@router.get("/api/live/market_read/{sym}")
+async def live_market_read(sym: str):
+    """3.23 Market read (live/marketread.py): every direction read for this symbol side by side, with its record."""
+    from live import marketread as MR
+    return clean(await _run_blocking(MR.read, engine(), sym.upper(), _mind()))
+
+
 @router.get("/api/live/mind/{sym}")
 async def live_mind(sym: str):
     """2.70 MindGame (on trial): the buyer / seller scene on 1m / 3m / 5m, the bigger timeframes' scenes (from the
