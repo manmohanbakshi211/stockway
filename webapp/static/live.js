@@ -4170,7 +4170,7 @@ async function pageQuality() {
   const g = (x) => x && x.graded ? `${pc(x.avg)} <small class="muted">${x.up_pct}% up · ${x.graded}</small>` : `<small class="muted">${x && x.n ? x.n + " waiting" : "–"}</small>`;
   const r = d.rules || {}, t = d.today || {}, cm = d.compare || {}, tot = cm.total || {};
   const days = (cm.days || []).slice().reverse().map((x) => `<tr><td class="nw">${esc(x.day)}</td><td class="r">${(x.old || {}).n || 0}</td><td class="r nw">${g(x.old)}</td>
-      <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td></tr>`).join("");
+      <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td><td class="r">${(x.vwap || {}).n || 0}</td><td class="r nw">${g(x.vwap)}</td></tr>`).join("");
   const acc = (d.accounts || []).map((a) => `<tr><td><b>${esc(a.name)}</b>${a.open ? ` <small class="muted">${a.open} open</small>` : ""}</td><td class="r">${a.trades}</td><td class="r">${a.won_pct != null ? a.won_pct + "%" : "–"}</td>
       <td class="r ${(a.net || 0) >= 0 ? "up" : "down"}"><b>${rupees(a.net)}</b></td><td class="r">${a.days ? `${a.green_days} of ${a.days}` : "–"}</td></tr>`).join("");
   const bk = ["9:15–10", "10–12", "12–2", "2–3:30"];
@@ -4180,12 +4180,13 @@ async function pageQuality() {
   main.innerHTML = `<h1 class="page-title">Alert quality</h1>
     <p class="lede">Each alert gets a score from its own past: how alerts of the same type, on an index or a stock, at the same time of day, did before (their option 60 minutes later). Shadow: Telegram still sends strength 3+; this page shows whether the quality list would have been better. The Quality pick paper account trades the quality list.</p>
     <div class="kpis kpi3"><div class="kpi"><b>${t.old || 0}</b><span>alerts today that Telegram sent (strength 3+)</span></div>
-      <div class="kpi"><b>${t.new || 0}</b><span>alerts today the quality rule would send (score ≥ ${esc(String(r.min_q))}%)</span></div>
+      <div class="kpi"><b>${t.new || 0}</b><span>alerts today the quality rule would send (score ≥ ${esc(String(r.min_q))}%)${t.vwap != null ? `; ${t.vwap} of them on the right side of VWAP` : ""}</span></div>
       <div class="kpi"><b>${(d.model || {}).rows || 0}</b><span>graded alerts behind today's score${(d.model || {}).day ? ` (days before ${esc(d.model.day)})` : ""}</span></div></div>
     <h2>Telegram's list vs the quality list, since ${esc(d.since)}</h2>
-    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th></tr></thead>
-      <tbody>${days || `<tr><td colspan="5" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
-      <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th><th class="r">Quality + VWAP side</th><th class="r">Option 60 min later</th></tr></thead>
+      <tbody>${days || `<tr><td colspan="7" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
+      <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td><td class="r">${(tot.vwap || {}).n || 0}</td><td class="r nw">${g(tot.vwap)}</td></tr></tbody></table></div>
+    <p class="note">Quality + VWAP side (3.24): the quality list without alerts on the wrong side of VWAP (an up alert more than ${esc(String(((r.vwap_wrong_side || {}).st) ?? -0.15))}% below VWAP on a stock, ${esc(String(((r.vwap_wrong_side || {}).ix) ?? -0.1))}% on an index; a down alert as far above it). On 14 past days those alerts averaged −1.72% (39% up) against +1.55% for the rest of the list; the rule was found on those days, so these weeks are its test.</p>
     <p class="note">Average change of each alert's option 60 minutes later (clipped at ±${esc(String(r.clip))}%), before spread and charges. Checked before release on 12 past days, each scored only from the days before it: strength 3+ averaged −0.50% (43% up), score ≥ 2% averaged +1.46% (50% up, about 330 a day) and beat it on all 12 days. The bar was chosen after seeing those days, so this page is the real test.</p>
     <h2>Paper accounts, since ${esc(d.since)}</h2>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Green days</th></tr></thead><tbody>${acc}</tbody></table></div>

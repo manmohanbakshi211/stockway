@@ -120,6 +120,24 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.24: a third shadow list: Quality + the right side of VWAP; the AutoTrend OI software tested and not built (3 Dec 2026)
+- **Mandeep (3 Dec):** a video selling "AutoTrend" (intraday change in call vs put OI, PCR of that change: below 1 sell,
+  above 1 or 1.5 buy, "use after 10:30", "most accurate near 2 pm", enter near VWAP) → "how effective, can we make the
+  same?" → tested before building:
+  - **Its OI signal, on 2 years of 1-minute option data (ATM ±10, Nifty + Bank Nifty, ~1,066 index-days):** right to
+    the close 50-53% at 10:30, 11:00, 12:00, 13:00 and 14:00 (average −0.5 to +1.4 bp), the same as the day's move so
+    far 78-89% of the time, and 48-49% right when it disagrees with it: it repeats what the price already did. Not built.
+  - **"Enter near VWAP", on 19 days of graded alerts:** the opposite: alerts beyond VWAP in their direction did better
+    than those near it (stocks +2.21% far beyond vs +0.59% near; option 60 minutes later), and VWAP distance added to
+    the quality score lost walk-forward (+1.17% vs +1.36%, 4 of 14 days).
+  - **What held:** inside the quality list, alerts on the WRONG side of VWAP (an up alert below it, a down alert above
+    it) averaged −1.72% (39% up) against +1.55% for the rest, worse on 11 of 14 days.
+- **Built (shadow):** `live/quality.py` `vwap_wrong` (bar in `rules/alert_quality.json` `vwap_wrong_side`: stocks
+  −0.15%, indices −0.1% of price) and `data.quality.send_vwap`; Results → Alert quality shows a third list "Quality +
+  VWAP side" next to Telegram's and the quality list, and the Trials scoreboard counts it. Picked after seeing those 14
+  days, so the next weeks are its test; the Quality pick account takes the filter only if it wins (Mandeep's call).
+- Results don't move: no alert, Telegram message, account or Lab result changed.
+
 ## 3.23: Market read: every direction read side by side (2 Dec 2026)
 - **Mandeep (2 Dec, "go"):** plan step 5: the direction reads sit in separate panels and sometimes disagree.
 - **`live/marketread.py` (reads only, no AI call):** for a symbol, Disha (rest of the day, with its never-seen-days

@@ -91,3 +91,27 @@ def test_shadow_compare_old_telegram_list_vs_quality_list(tmp_path):
     assert d["old"]["n"] == 2 and d["old"]["avg"] == 7.0 and d["old"]["up_pct"] == 100.0
     assert d["new"]["n"] == 2 and d["new"]["avg"] == -8.0 and d["both"]["n"] == 1
     assert r["total"]["new"]["graded"] == 2
+
+
+def test_vwap_side_third_list_324(tmp_path, monkeypatch):
+    c = Q.cfg()
+    assert Q.vwap_wrong("up", -0.3, 0, c) is True and Q.vwap_wrong("up", -0.1, 0, c) is False      # stocks: below -0.15%
+    assert Q.vwap_wrong("down", 0.2, 1, c) is True and Q.vwap_wrong("down", 0.05, 1, c) is False   # index: -0.1%
+    assert Q.vwap_wrong("up", None, 0, c) is None
+    db = tmp_path / "live.db"
+    _db(db, [("2026-12-01", "orb", 0, "10:00", 10.0, 2)] * 150)
+    day = dt.datetime.now(IST).date().isoformat()
+    m = Q.learn(db, day)
+    monkeypatch.setattr(Q, "model", lambda *a, **k: m)
+    base = {"direction": "up", "ts": _ts(day, "10:05"), "is_index": 0, "option": {"key": "x"}, "kind": "orb"}
+    v = Q.verdict(base, tmp_path, vs_vwap_pct=-0.6)
+    assert v["send"] and v["vwap_wrong"] is True and not v["send_vwap"]
+    v = Q.verdict(base, tmp_path, vs_vwap_pct=0.4)
+    assert v["send"] and v["send_vwap"]
+    assert not Q.verdict(base, tmp_path)["send_vwap"]                     # VWAP unknown: not in the third list
+    db2 = tmp_path / "c.db"
+    _db(db2, [("2026-12-03", "k", 0, "10:00", 6.0, 2), ("2026-12-03", "k", 0, "10:00", -9.0, 2)],
+        alerts=[(1, "2026-12-03", 2, {"quality": {"send": True, "send_vwap": True}}),
+                (2, "2026-12-03", 2, {"quality": {"send": True, "send_vwap": False}})])
+    r = Q.compare(db2, "2026-12-03")
+    assert r["total"]["new"]["n"] == 2 and r["total"]["vwap"]["n"] == 1 and r["total"]["vwap"]["avg"] == 6.0

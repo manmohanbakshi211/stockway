@@ -505,6 +505,7 @@ def static_checks(cfg: dict | None = None) -> list:
         qc19 = _q19.cfg()
         esrc19 = inspect.getsource(_eng.LiveEngine)
         ok19 = ("quality_verdict(a, self.data_dir" in esrc19 and "not is_practice(self.source)" in esrc19
+                and "vs_vwap_pct=(self.metrics.get(a.get(\"sym\")) or {}).get(\"vs_vwap_pct\")" in esrc19
                 and (_bk.cfg().get("books") or {}).get("quality", {}).get("pick", {}).get("quality") is True
                 and 'p.get("quality")' in inspect.getsource(_bk.Books.pick) and float(qc19["min_q"]) > 0)
         out.append(_c("alert_quality", "Alert quality score: each alert's type, index / stock and time of day, from its own record (3.19)",

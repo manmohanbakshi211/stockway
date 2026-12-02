@@ -26,7 +26,7 @@ from .clock import IST
 
 RULES = Path(__file__).resolve().parents[1] / "rules" / "alert_quality.json"
 DEFAULTS = {"clip": 40.0, "shrink": 40.0, "buckets": [45, 165, 285], "min_age_s": 300, "min_type_n": 100,
-            "min_q": 1.0, "learn_days": 0}
+            "min_q": 1.0, "learn_days": 0, "vwap_wrong_side": {"st": -0.15, "ix": -0.1}}
 FILE = "alert_quality.json"
 _LOCK = threading.Lock()
 _CACHE: dict = {}
@@ -171,9 +171,20 @@ def model(data_dir, source: str = "upstox", log=None) -> dict | None:
         return cur
 
 
-def verdict(a: dict, data_dir, source: str = "upstox", log=None) -> dict | None:
-    """{"q", "n", "up", "take", "send", "day"} for a directional alert with an option idea; None when there is no model.
-    take: the Quality pick account may buy it. send: it would go to Telegram under the quality rule (shadow)."""
+def vwap_wrong(direction, vs_vwap_pct, is_index, c: dict | None = None):
+    """3.24: True when the price is on the wrong side of VWAP for the alert (an up alert below VWAP, a down alert above
+    it) by more than the bar (rules/alert_quality.json vwap_wrong_side, % of price); None when VWAP is unknown."""
+    if vs_vwap_pct is None or direction not in ("up", "down"):
+        return None
+    c = c or cfg()
+    al = float(vs_vwap_pct) * (1 if direction == "up" else -1)
+    return al < float((c.get("vwap_wrong_side") or {}).get(cls(is_index), -0.15))
+
+
+def verdict(a: dict, data_dir, source: str = "upstox", log=None, vs_vwap_pct=None) -> dict | None:
+    """{"q", "n", "up", "take", "send", "vwap_wrong", "send_vwap", "day"} for a directional alert with an option idea;
+    None when there is no model. take: the Quality pick account may buy it. send: it would go to Telegram under the
+    quality rule (shadow). send_vwap (3.24, shadow): the same, except when the price is on the wrong side of VWAP."""
     if a.get("direction") not in ("up", "down") or not a.get("kind"):
         return None
     m = model(data_dir, source, log)
@@ -182,7 +193,9 @@ def verdict(a: dict, data_dir, source: str = "upstox", log=None) -> dict | None:
     c = cfg()
     q, n, up = score(m, a["kind"], a.get("is_index"), float(a.get("ts") or 0), c)
     good = n >= int(c["min_type_n"]) and q >= float(c["min_q"])
-    return {"q": q, "n": n, "up": up, "take": bool(good and a.get("option")), "send": bool(good), "day": m.get("day")}
+    vw = vwap_wrong(a.get("direction"), vs_vwap_pct, a.get("is_index"), c)
+    return {"q": q, "n": n, "up": up, "take": bool(good and a.get("option")), "send": bool(good),
+            "vwap_wrong": vw, "send_vwap": bool(good and vw is False), "day": m.get("day")}
 
 
 def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) -> dict:
@@ -204,11 +217,11 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
             qv = (json.loads(data or "{}").get("quality") or {})
         except Exception:
             continue
-        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both")})
+        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap")})
         ok = o60 is not None and o60 != 0 and (age or 0) >= int(c["min_age_s"])
         v = max(-clip, min(clip, float(o60))) if ok else None
         for key, on in (("old", (sev or 0) >= 3), ("new", bool(qv.get("send"))),
-                        ("both", (sev or 0) >= 3 and bool(qv.get("send")))):
+                        ("both", (sev or 0) >= 3 and bool(qv.get("send"))), ("vwap", bool(qv.get("send_vwap")))):
             if not on:
                 continue
             g = d[key]
@@ -217,7 +230,7 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
                 g["graded"] += 1
                 g["sum"] += v
                 g["up"] += v > 0
-    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both")}
+    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap")}
     for day in sorted(days):
         row = {"day": day}
         for k, g in days[day].items():

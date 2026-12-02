@@ -261,7 +261,8 @@ def quality_view():
                                | {"days": len(dchk.get("by_day") or [])}) if dchk else None,
                   "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
                   "today": {"alerts": len(mem), "old": sum((a.get("severity") or 0) >= 3 for a in mem),
-                            "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem)}})
+                            "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem),
+                            "vwap": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send_vwap")) for a in mem)}})
 
 
 @router.post("/api/strict/run")
