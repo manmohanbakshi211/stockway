@@ -78,7 +78,7 @@ def test_accounts_trade_apart_from_the_main_account(tmp_path):
     now = _t(DAY, 10, 0)
     out = bs.consider(_alert(track=GOOD, kind="orb"), _state(O1=10.0), now)   # 'orb' is not a main-account kind: fine here
     assert out["best"] == "taken" and out["target3"] == "taken"
-    assert {t["source"] for t in st.trades()} == {"upstox#best", "upstox#target3"}
+    assert {t["source"] for t in st.trades() if t.get("mode") != "follow"} == {"upstox#best", "upstox#target3"}   # 3.26: followers copy
     assert st.trades(source="upstox") == []                                   # the main account is untouched
     s = bs.summary("best", _state(O1=11.0), now)
     assert s["name"] == "Best only" and s["today_seen"] == 1 and s["today_taken"] == 1 and len(s["open"]) == 1

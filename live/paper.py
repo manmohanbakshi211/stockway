@@ -98,7 +98,14 @@ def exit_view(t: dict) -> dict | None:
             if pr:                                        # 3.10: an account's profit protection
                 w += (f"; keeps +{pr.get('lock_keep_r', 0.5)}R once +{pr.get('lock_at_r')}R" if pr.get("lock_at_r") else "") \
                     + (f"; stop at most {pr['max_stop_pct']}% of the price" if pr.get("max_stop_pct") else "") \
-                    + ("; no lock while today's day-type read calls a trend day its way" if pr.get("unless_trend") else "")
+                    + ("; no lock while today's day-type read calls a trend day its way" if pr.get("unless_trend") else "") \
+                    + (f"; once the option is +{(pr.get('fast_lock') or {}).get('arm_pct')}%, out if it gives back "
+                       f"{100 - round(100 * float((pr.get('fast_lock') or {}).get('keep', 0.5)))}% of its best gain"
+                       + (" (not on a trend day its way)" if (pr.get("fast_lock") or {}).get("unless_trend") else "")
+                       if pr.get("fast_lock") else "") \
+                    + (f"; expiry-day option: once +{(pr.get('prem_trail') or {}).get('arm_pct')}%, keeps "
+                       f"{round(100 * float((pr.get('prem_trail') or {}).get('keep', 0.6)))}% of its best gain"
+                       if pr.get("prem_trail") and pr.get("exp_today") else "")
             return {"style": st, "stop": lv["stop"], "target": lv.get("target"), "d": d, "words": w}
     except Exception:
         return None
@@ -129,6 +136,7 @@ class PaperBook:
         self.skipped: dict = {}         # 2.48: why trades were not taken today (no money, closed market, old quote)
         self._ulock = threading.RLock()  # 2.71: the fast exit check (every 0.25 s) and the main loop never close a trade twice
         self._mem: dict = {}            # 2.85: trade id -> (saved plan, live Trend Rider plan with its bar in progress)
+        self.after_open = None          # 3.26: called with (trade, state, now) after a new trade is saved (follower accounts)
 
     def _skip(self, why: str):
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -356,6 +364,39 @@ class PaperBook:
             except Exception as e:
                 self.log(f"Live price for {opt['label']} not started: {e}")
         VER[0] += 1
+        if self.after_open:                               # 3.26: follower accounts look at every new trade
+            try:
+                self.after_open({**t, "id": tid}, state, now)
+            except Exception as e:
+                self.log(f"Follower accounts skipped {opt['label']}: {e}")
+        return tid
+
+    def clone_open(self, src: dict, state, now: dt.datetime, lots: int = 1, why: str = "") -> int | None:
+        """3.26: open the same option, at this moment's price, with the same exit as another account's new trade
+        (a follower account: one trade per option, its own gates decide). Paper only."""
+        inst = state.get(src["opt_key"]) if state is not None else None
+        if not inst or not inst.ltp:
+            return self._skip("no live price for the option")
+        d = int(src.get("dir") or 1)
+        entry = float((inst.ask or inst.ltp) if d > 0 else (inst.bid or inst.ltp))
+        lot, lots = int(src["lot"]), max(1, int(lots))
+        und = state.get(src["und_key"]) if src.get("und_key") else None
+        und_px = und.ltp if und and und.ltp else None
+        per_lot = self.need(entry, lot, d, und_px)
+        if per_lot > 0 and per_lot * lots > self.free_cash(state):
+            lots = int(self.free_cash(state) // per_lot)
+            if lots < 1:
+                return self._skip("not enough free money")
+        e0 = float(src.get("entry") or entry) or entry
+        t = {k: src.get(k) for k in ("alert_id", "sym", "kind", "opt_key", "label", "side", "lot", "dir", "und_key",
+                                     "hold_max", "trail", "plan")}
+        t.update(source=self.source, day=now.date().isoformat(), lots=lots, entry_ts=now.timestamp(), entry=entry,
+                 target=round(float(src["target"]) / e0 * entry, 2), stop=round(float(src["stop"]) / e0 * entry, 2),
+                 peak=entry, last=inst.ltp, status="open", manual=0, mode="follow", und_entry=und_px, und_last=und_px,
+                 qty=lot * lots, capital=round(per_lot * lots, 2), acct_capital=float(self.cfg.get("capital") or 0))
+        tid = self.store.add_trade(t)
+        self.log(f"Paper BUY {src['label']} @ {entry:.2f} (follows {why or 'another account'})")
+        VER[0] += 1
         return tid
 
     def need(self, entry: float, lot: int, direction: int, und_px: float | None) -> float:
@@ -460,7 +501,8 @@ class PaperBook:
                     lp = LivePlan.from_dict(pj)
                     why = lp.check(und.ltp if und and und.ltp else None, inst.ltp, now.timestamp())
                     reason = {"stop": "chart stop", "premium stop": "stop loss", "target": "chart target",
-                              "time": "time limit"}.get(why) if why else None
+                              "time": "time limit", "profit lock": "profit lock",
+                              "premium trail": "trailing stop (premium)"}.get(why) if why else None
             if reason:
                 pass
             elif (d > 0 and px >= t["target"]) or (d < 0 and px <= t["target"]):

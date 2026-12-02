@@ -238,6 +238,28 @@ def base(e, today: str) -> dict:
     return {"days": rows, "ai": aiv, "feed_now": hs.get("feed"), "power": hs.get("power")}
 
 
+def capture(e) -> dict | None:
+    """3.26: the excursion book (live/excursion.py): how much of each trade's best price each account kept, and the
+    system with one trade per option per day. Read from data/excursion.json (made once a day after the close)."""
+    try:
+        from . import excursion as X
+        x = X.summary(e.data_dir)
+    except Exception:
+        return None
+    if not x:
+        return None
+    specs = getattr(getattr(e, "books", None), "specs", {}) or {}
+    if not specs:
+        try:
+            from .books import cfg as _bcfg
+            specs = _bcfg().get("books") or {}
+        except Exception:
+            specs = {}
+    for a in x.get("accounts") or []:
+        a["name"] = "Main account" if a["acct"] == "main" else (specs.get(a["acct"]) or {}).get("name") or a["acct"]
+    return {k: x.get(k) for k in ("made", "give_min", "trades", "accounts", "system")}
+
+
 def build(e) -> dict:
     src = e._real_source()
     today = e.clock.now().date().isoformat()
@@ -246,7 +268,7 @@ def build(e) -> dict:
     cnt = {}
     for it in items:
         cnt[it["status"]] = cnt.get(it["status"], 0) + 1
-    return {"day": today, "counts": cnt, "items": items, "base": base(e, today),
+    return {"day": today, "counts": cnt, "items": items, "base": base(e, today), "capture": capture(e),
             "note": "Reads what the app already keeps; decides nothing by itself. Paper accounts are measured against the "
                     "main account on the same days (3.05: after 20 market days, behind AND losing money = switched off, "
                     "record kept); shadow signals by their own graded record; the models on days they never saw."}

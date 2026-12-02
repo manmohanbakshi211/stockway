@@ -1,0 +1,6 @@
+{
+  "about": "3.26 excursion book (live/excursion.py, gun): every closed paper trade's best sellable price (best bid) between entry and exit from the day's recorded minute prices, in rupees after its costs. give_min: a losing trade that had been up at least this much counts as 'gave back'. after: the time (IST) the day's trades are read, once a day. Read-only; it decides nothing (Trials scoreboard).",
+  "valid_from": "2026-12-03",
+  "give_min": 1000,
+  "after": "15:35"
+}

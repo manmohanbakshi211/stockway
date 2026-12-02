@@ -120,6 +120,48 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.26: trade budget (follower accounts), Model pick, premium locks, peak capture (3 Dec 2026, paper only, on trial)
+- **Mandeep (3 Dec):** "past 10 sessions mein konsi trade max profit touch karke loss mein gayi", "peak pe book karte to
+  kitna banta, 15K on 5L?", "kyu profit nahi ho rha?", then outside research (claude/profit_loss_research.md:
+  SEBI FY25-26 and FY23 studies, Taiwan day traders, India retail options, Kaminski & Lo on stops, trailing-stop
+  studies, intraday momentum, meta-labeling, 0DTE, Nifty variance premium) → "banao sab ek saath".
+- **What our own data said first (20 recorded days, 30 Oct - 2 Dec, 1,696 closed paper trades):** gross −₹1.05L before
+  costs, ₹1.79L costs, net −₹2.83L; 63% of trades were in profit after costs at some point, but the same option bought
+  at a random time was too (60.9%): the alerts' timing adds little, the exits and the number of trades decide; 264
+  losers had first been up ₹1,000+ (₹6.87L at their peaks → −₹4.82L); days with 100+ trades −₹3.70L, the rest +₹87K.
+- **Checked before building, on the 1,117 different options the accounts bought (1 lot each, the exit of the first
+  account that took it; all −₹1,87,928, green 6 of 20 days; picked after seeing these days, so the next weeks are the
+  test):**
+  - first 10 a day: **+₹44,578** (green 9 of 20); first 5 +₹19,861; first 20 +₹16,167
+  - spread at entry ≤ 0.5% on stocks / 0.8% on indices: −₹45,460 (the left-out trades −₹1,42,467)
+  - no new entries 11:00-12:30: −₹1,11,312 — but the Lab's 5 years show no midday effect for buying (weak)
+  - not built: a round-trip cost % gate (no effect), "anti-chase" far from VWAP (the far-away trades did better:
+    skipping them −₹2,12,764 to −₹2,43,280), breakeven-after-+10% (−₹2.82L on 10 days) and half-at-+10% (−₹2.84L)
+- **Built, gun:** follower accounts (`live/books.py` `Books.followed` / `follow_why`, `live/paper.py`
+  `PaperBook.after_open` + `clone_open`): every automatic buy of every account and of the main account is offered to
+  them; each copies an option once a day, 1 lot, with the same exit as the trade it follows, after its own gates
+  (`pick.day_cap`, `pick.max_spread_pct` / `max_spread_pct_index`, `pick.skip_window`); sales, split legs and your own
+  trades are not followed. `pick.min_model_p` (meta-label). Premium locks on the trailing exit
+  (`lab/exits.py` `LivePlan.premium_lock`: `protect.fast_lock`, `protect.prem_trail`, the option's expiry day passed
+  as `exp_today`). Excursion book (`live/excursion.py`, `rules/excursion.json`): each closed trade's best sellable
+  price from the recorded minutes, once a day after 15:35, cached per day, read-only.
+- **Bullets (`rules/paper_books.json`, paper accounts on trial):** System · one per option (the yardstick), System ·
+  first 10 a day, System · tight spread, System · no 11:00-12:30, System · budget (all three); Model pick (any alert
+  the conviction model, `model_p`, rates 35%+; risk PASS; 10 a day); Trailing · situation (once the option is +20%,
+  out if it gives back half its best gain, not on a trend day its way; an option expiring today keeps 60% of its best
+  gain once +40% — on 20 days the first was about the same, the second worse on 35 trades: on trial, not proven).
+- **Meta-labeling:** the conviction model already on every alert (`live/learn.py` Ranker, retrained each evening on the
+  days before) ranked well on 15 past days: AUC 0.77 (0.60-0.85 every day); `model_p` 50%+ reached +20% first 62% of
+  the time vs 15%. Paper money is not proven (35-50%: +₹69,365 on 47 trades; 50%+: −₹24,736 on 11). Results →
+  Alert quality shows a 5th list "Model ≥ 35%" (`rules/alert_quality.json` `model_min_p`), shadow.
+- **Option selling, 5 years in the Lab (both indices, 1 a day, real option prices and costs):** selling the ATM straddle
+  or an iron fly loses on ordinary days in every window (flies −₹1,000+ a day: four legs of costs); only expiry days
+  hold (sell call + put, 35% stop: 11:00-12:30 entries +₹126 / +₹6 / +₹120 a day in train / validation / holdout),
+  which the seller engine (3.15) already trades. Nothing new built for selling.
+- **Results → Trials scoreboard → Peak capture:** each account's share of its trades' best prices, losers that had been
+  up ₹1,000+, and the system with one trade per option per day (what the accounts really trade, not 8 times over).
+- No alert, Telegram message, main-account trade, existing account or Lab result changes; Lab regression identical.
+
 ## 3.25: with-the-Nifty gate (4th shadow list) and the opening drive (gap and go): tested, both weak, both in shadow (3 Dec 2026)
 - **Mandeep (3 Dec, "banao"):** after "why did we miss 2 Dec": Nifty gapped down (25,893 → 25,801) and fell to 25,549 by
   10:51; Trend Rider's 9:30 puts were right but cut at 9:45 ("no move"), 8 accounts bought puts at 10:50 at the low, and

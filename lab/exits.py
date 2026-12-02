@@ -330,20 +330,50 @@ class LivePlan:
     """The same exit, tick by tick, for paper trades and live shadow grading."""
 
     def __init__(self, style: str, s0: float, d: int, R: float, entry: float, t0: float, best: float = 0.0,
-                 protect: dict | None = None):
+                 protect: dict | None = None, bo: float = 0.0, armed: str = ""):
         self.style, self.s0, self.d, self.R, self.entry, self.t0, self.best = style, s0, d, R, entry, t0, best
         self.protect = protect or None                   # 3.10: optional profit protection (an account's bullet)
+        self.bo, self.armed = float(bo or 0.0), str(armed or "")   # 3.26: best option gain %, which premium lock is armed
         self._now = None
 
     def to_dict(self) -> dict:
         out = {"style": self.style, "s0": self.s0, "d": self.d, "R": self.R, "entry": self.entry, "t0": self.t0, "best": self.best}
         if self.protect:
             out["protect"] = self.protect
+        if self.bo or self.armed:
+            out.update(bo=round(self.bo, 3), armed=self.armed)
         return out
 
     @classmethod
     def from_dict(cls, x: dict) -> "LivePlan":
-        return cls(x["style"], x["s0"], x["d"], x["R"], x["entry"], x["t0"], x.get("best", 0.0), x.get("protect"))
+        return cls(x["style"], x["s0"], x["d"], x["R"], x["entry"], x["t0"], x.get("best", 0.0), x.get("protect"),
+                   x.get("bo", 0.0), x.get("armed", ""))
+
+    def premium_lock(self, opt: float | None, now_ts: float) -> str | None:
+        """3.26 (an account's bullets, off unless its protect sets them), on the option's own price:
+        fast_lock {arm_pct, keep, within_min, unless_trend}: once the option is up arm_pct% (within within_min minutes of
+        entry, if set), exit when its gain falls to keep x its best gain; skipped while today's day-type read calls a
+        trend day the trade's way (unless_trend). prem_trail {arm_pct, keep, expiry_only}: the same on the premium, for
+        options that expire today (expiry_only) - on expiry day the premium moves many times faster than the index."""
+        pr = self.protect or {}
+        if not opt or not self.entry or not (pr.get("fast_lock") or pr.get("prem_trail")):
+            return None
+        g = (opt / self.entry - 1) * 100
+        self.bo = max(self.bo, g)
+        mins = (now_ts - self.t0) / 60
+        fl, pt = pr.get("fast_lock") or {}, pr.get("prem_trail") or {}
+        if fl and "fast" not in self.armed and self.bo >= float(fl.get("arm_pct", 20)) \
+                and (fl.get("within_min") is None or mins <= float(fl["within_min"])):
+            self.armed += "fast"
+        if pt and "prem" not in self.armed and self.bo >= float(pt.get("arm_pct", 40)) \
+                and (not pt.get("expiry_only", True) or pr.get("exp_today")):
+            self.armed += "prem"
+        if "prem" in self.armed and g <= self.bo * float(pt.get("keep", 0.6)):
+            return "premium trail"
+        if "fast" in self.armed and g <= self.bo * float(fl.get("keep", 0.5)) \
+                and not (fl.get("unless_trend") and self._trend_with_me()):
+            return "profit lock"
+        return None
 
     def _trend_with_me(self) -> bool:
         """3.10: today's day-type read (lab/daytype.py) calls a trend day the trade's way: let it run, no lock."""
@@ -382,6 +412,8 @@ class LivePlan:
             elif st["target_r"] and move >= st["target_r"] * self.R:
                 why = why or "target"
             self.best = max(self.best, move)
+        if not why and self.protect:
+            why = self.premium_lock(opt, now_ts)          # 3.26
         if not why and (now_ts - self.t0) / 60 >= st["max"]:
             why = "time"
         return why

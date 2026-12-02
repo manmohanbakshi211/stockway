@@ -26,7 +26,7 @@ from .clock import IST
 
 RULES = Path(__file__).resolve().parents[1] / "rules" / "alert_quality.json"
 DEFAULTS = {"clip": 40.0, "shrink": 40.0, "buckets": [45, 165, 285], "min_age_s": 300, "min_type_n": 100,
-            "min_q": 1.0, "learn_days": 0, "vwap_wrong_side": {"st": -0.15, "ix": -0.1}}
+            "min_q": 1.0, "learn_days": 0, "vwap_wrong_side": {"st": -0.15, "ix": -0.1}, "model_min_p": 35.0}
 FILE = "alert_quality.json"
 _LOCK = threading.Lock()
 _CACHE: dict = {}
@@ -213,6 +213,9 @@ def verdict(a: dict, data_dir, source: str = "upstox", log=None, vs_vwap_pct=Non
             "send_gate": bool(good and vw is False and not ag), "day": m.get("day")}
 
 
+LISTS = ("old", "new", "both", "vwap", "gate", "model")   # 3.26: + the conviction model's list (model_p >= model_min_p)
+
+
 def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) -> dict:
     """Shadow check, day by day since `since`: the alerts Telegram sent (strength 3+) vs the ones the quality rule
     would send, each graded by its option 60 minutes later (clipped as in the score)."""
@@ -229,15 +232,18 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
     days: dict = {}
     for day, sev, data, o60, age in rows:
         try:
-            qv = (json.loads(data or "{}").get("quality") or {})
+            dj = json.loads(data or "{}")
+            qv = dj.get("quality") or {}
         except Exception:
             continue
-        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap", "gate")})
+        mp = dj.get("model_p")
+        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in LISTS})
         ok = o60 is not None and o60 != 0 and (age or 0) >= int(c["min_age_s"])
         v = max(-clip, min(clip, float(o60))) if ok else None
         for key, on in (("old", (sev or 0) >= 3), ("new", bool(qv.get("send"))),
                         ("both", (sev or 0) >= 3 and bool(qv.get("send"))), ("vwap", bool(qv.get("send_vwap"))),
-                        ("gate", bool(qv.get("send_gate")))):
+                        ("gate", bool(qv.get("send_gate"))),
+                        ("model", mp is not None and float(mp) >= float(c.get("model_min_p", 35)))):   # 3.26
             if not on:
                 continue
             g = d[key]
@@ -246,7 +252,7 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
                 g["graded"] += 1
                 g["sum"] += v
                 g["up"] += v > 0
-    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap", "gate")}
+    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in LISTS}
     for day in sorted(days):
         row = {"day": day}
         for k, g in days[day].items():

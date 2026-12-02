@@ -4158,7 +4158,24 @@ async function pageScoreboard() {
         <p><b>Stockway's AI today:</b> ${ai.on ? `${ai.used || 0} of ${ai.limit} calls${ai.auto_limit ? `, automatic notes ${ai.auto_used || 0} of ${ai.auto_limit}` : ""}` : "off"}${ai.paused_until ? ` · <span class="down">paused until ${esc(ai.paused_until)} (plan limit)</span>` : ""}</p>
         ${ai.last_error ? `<p class="small muted">Last AI problem: ${esc(ai.last_error)}</p>` : ""}
         <p class="note">Days with 15+ minutes without prices make every trial's result for that day less reliable (stops and targets were not checked on real prices).</p></div></div>
-    ${groups.map(sect).join("")}`;
+    ${groups.map(sect).join("")}
+    ${capSect(d.capture)}`;
+}
+
+/* 3.26 Peak capture (live/excursion.py): each account's share of its trades' best sellable price; the system, one trade per option */
+function capSect(x) {
+  if (!x || !(x.accounts || []).length) return `<h2>Peak capture</h2><p class="muted">Made once a day after the close (15:35) from the recorded minute prices; the first table comes after today's session.</p>`;
+  const rs = (v) => v == null ? "–" : `<span class="${v >= 0 ? "up" : "down"}">${rupees(v)}</span>`;
+  const acc = x.accounts.map((a) => `<tr><td><b>${esc(a.name || a.acct)}</b></td><td class="r">${a.n}</td><td class="r">${rs(a.net)}</td><td class="r">${rs(a.peak)}</td>
+      <td class="r"><b>${a.capture_pct == null ? "–" : a.capture_pct + "%"}</b></td><td class="r">${a.gave_n ? `${a.gave_n} · ${rs(-a.gave)}` : "–"}</td></tr>`).join("");
+  const sy = x.system || {}, st = sy.total || {};
+  const days = (sy.days || []).slice(-12).reverse().map((r) => `<tr><td class="nw">${esc(r.day)}</td><td class="r">${r.n} <small class="muted">of ${r.all_n}</small></td><td class="r">${rs(r.net)}</td><td class="r">${rs(r.peak)}</td></tr>`).join("");
+  return `<h2>Peak capture</h2>
+    <p>Every closed paper trade's best price it could have been sold at (the best bid between entry and exit, after costs) against what it closed at. Hindsight: no exit sells every top; it shows how much was there and how much was kept.</p>
+    <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Net</th><th class="r">Best prices added up</th><th class="r">Kept</th><th class="r">Losers that had been up ₹${Number(x.give_min || 1000).toLocaleString("en-IN")}+</th></tr></thead><tbody>${acc}</tbody></table></div>
+    <h3>The system, one trade per option per day</h3>
+    <p class="small">Many accounts take the same option at the same time, so the Paper page counts one idea several times. Here each option counts once a day (the first account that took it, 1 lot): ${st.days || 0} days, ${st.n || 0} trades (of ${st.all_n || 0} in all accounts), net ${rs(st.net)}, green ${st.green || 0} of ${st.days || 0} days.</p>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Trades</th><th class="r">Net (1 lot each)</th><th class="r">Best prices added up</th></tr></thead><tbody>${days}</tbody></table></div>`;
 }
 
 /* 3.19 Alert quality: a score from each alert type's own record; Telegram's list vs the quality list, in shadow */
@@ -4170,7 +4187,7 @@ async function pageQuality() {
   const g = (x) => x && x.graded ? `${pc(x.avg)} <small class="muted">${x.up_pct}% up · ${x.graded}</small>` : `<small class="muted">${x && x.n ? x.n + " waiting" : "–"}</small>`;
   const r = d.rules || {}, t = d.today || {}, cm = d.compare || {}, tot = cm.total || {};
   const days = (cm.days || []).slice().reverse().map((x) => `<tr><td class="nw">${esc(x.day)}</td><td class="r">${(x.old || {}).n || 0}</td><td class="r nw">${g(x.old)}</td>
-      <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td><td class="r">${(x.vwap || {}).n || 0}</td><td class="r nw">${g(x.vwap)}</td><td class="r">${(x.gate || {}).n || 0}</td><td class="r nw">${g(x.gate)}</td></tr>`).join("");
+      <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td><td class="r">${(x.vwap || {}).n || 0}</td><td class="r nw">${g(x.vwap)}</td><td class="r">${(x.gate || {}).n || 0}</td><td class="r nw">${g(x.gate)}</td><td class="r">${(x.model || {}).n || 0}</td><td class="r nw">${g(x.model)}</td></tr>`).join("");
   const acc = (d.accounts || []).map((a) => `<tr><td><b>${esc(a.name)}</b>${a.open ? ` <small class="muted">${a.open} open</small>` : ""}</td><td class="r">${a.trades}</td><td class="r">${a.won_pct != null ? a.won_pct + "%" : "–"}</td>
       <td class="r ${(a.net || 0) >= 0 ? "up" : "down"}"><b>${rupees(a.net)}</b></td><td class="r">${a.days ? `${a.green_days} of ${a.days}` : "–"}</td></tr>`).join("");
   const bk = ["9:15–10", "10–12", "12–2", "2–3:30"];
@@ -4183,11 +4200,12 @@ async function pageQuality() {
       <div class="kpi"><b>${t.new || 0}</b><span>alerts today the quality rule would send (score ≥ ${esc(String(r.min_q))}%)${t.vwap != null ? `; ${t.vwap} of them on the right side of VWAP` : ""}</span></div>
       <div class="kpi"><b>${(d.model || {}).rows || 0}</b><span>graded alerts behind today's score${(d.model || {}).day ? ` (days before ${esc(d.model.day)})` : ""}</span></div></div>
     <h2>Telegram's list vs the quality list, since ${esc(d.since)}</h2>
-    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th><th class="r">Quality + VWAP side</th><th class="r">Option 60 min later</th><th class="r">+ with the Nifty</th><th class="r">Option 60 min later</th></tr></thead>
-      <tbody>${days || `<tr><td colspan="9" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
-      <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td><td class="r">${(tot.vwap || {}).n || 0}</td><td class="r nw">${g(tot.vwap)}</td><td class="r">${(tot.gate || {}).n || 0}</td><td class="r nw">${g(tot.gate)}</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th><th class="r">Quality + VWAP side</th><th class="r">Option 60 min later</th><th class="r">+ with the Nifty</th><th class="r">Option 60 min later</th><th class="r">Model ≥ ${esc(String(r.model_min_p ?? 35))}%</th><th class="r">Option 60 min later</th></tr></thead>
+      <tbody>${days || `<tr><td colspan="11" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
+      <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td><td class="r">${(tot.vwap || {}).n || 0}</td><td class="r nw">${g(tot.vwap)}</td><td class="r">${(tot.gate || {}).n || 0}</td><td class="r nw">${g(tot.gate)}</td><td class="r">${(tot.model || {}).n || 0}</td><td class="r nw">${g(tot.model)}</td></tr></tbody></table></div>
     <p class="note">Quality + VWAP side (3.24): the quality list without alerts on the wrong side of VWAP (an up alert more than ${esc(String(((r.vwap_wrong_side || {}).st) ?? -0.15))}% below VWAP on a stock, ${esc(String(((r.vwap_wrong_side || {}).ix) ?? -0.1))}% on an index; a down alert as far above it). On 14 past days those alerts averaged −1.72% (39% up) against +1.55% for the rest of the list; the rule was found on those days, so these weeks are its test.
     "+ with the Nifty" (3.25) also leaves out stock alerts against the Nifty (the Nifty on the other side of its VWAP and moving the other way on the day): on 13 past days +1.70% against +1.58% for the VWAP-side list, but better on only 6 of 13 days, so a weak candidate.</p>
+    <p class="note">Model ≥ ${esc(String(r.model_min_p ?? 35))}% (3.26, meta-labeling): alerts the conviction model (gradient-boosted trees on every graded alert, retrained each evening on the days before) gives at least that chance of the option rising 20% before falling 20% within an hour. On 15 past days its live readings ranked alerts well (AUC 0.77, 0.60-0.85 every day; 50%+ readings: 62% reached +20% first vs 15% for the rest). The Model pick paper account trades this list.</p>
     <p class="note">Average change of each alert's option 60 minutes later (clipped at ±${esc(String(r.clip))}%), before spread and charges. Checked before release on 12 past days, each scored only from the days before it: strength 3+ averaged −0.50% (43% up), score ≥ 2% averaged +1.46% (50% up, about 330 a day) and beat it on all 12 days. The bar was chosen after seeing those days, so this page is the real test.</p>
     <h2>Paper accounts, since ${esc(d.since)}</h2>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Green days</th></tr></thead><tbody>${acc}</tbody></table></div>

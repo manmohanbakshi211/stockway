@@ -223,6 +223,13 @@ def scoreboard_view():
     return clean(SB.build(engine()))
 
 
+@router.get("/api/excursion")
+def excursion_view():
+    """3.26 Excursion book (live/excursion.py): each account's share of its closed trades' best sellable price."""
+    from live import excursion as X
+    return clean(X.summary(engine().data_dir) or {"made": None})
+
+
 @router.get("/api/quality")
 def quality_view():
     """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the
@@ -246,7 +253,7 @@ def quality_view():
     books = getattr(e, "books", None)
     pick = lambda s_: [t for t in e.store.trades(source=s_, limit=20000) if t["day"] >= since]
     acc = []
-    for bid, name in (("", "Main account"), ("trail", "Trailing exit"), ("quality", "Quality pick")):
+    for bid, name in (("", "Main account"), ("trail", "Trailing exit"), ("quality", "Quality pick"), ("model", "Model pick")):
         bk = books.books.get(bid) if (books and bid) else None
         cap = float((bk.cfg.get("capital") if bk else None) or main_cap)
         acc.append({"id": bid or "main", "name": name, **BK.stats(pick(f"{src}#{bid}" if bid else src), cap)})
@@ -262,7 +269,8 @@ def quality_view():
                   "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
                   "today": {"alerts": len(mem), "old": sum((a.get("severity") or 0) >= 3 for a in mem),
                             "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem),
-                            "vwap": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send_vwap")) for a in mem)}})
+                            "vwap": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send_vwap")) for a in mem),
+                            "model": sum(float((a.get("data") or {}).get("model_p") or 0) >= float(c.get("model_min_p", 35)) for a in mem)}})
 
 
 @router.post("/api/strict/run")

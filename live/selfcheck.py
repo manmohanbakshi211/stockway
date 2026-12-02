@@ -486,6 +486,21 @@ def static_checks(cfg: dict | None = None) -> list:
                       "shadow / information only; Lab tests the gap-and-go file once it is uploaded"))
     except Exception as e:
         out.append(_c("nifty_gate_odrive", "Nifty gate and opening drive", False, f"could not load: {e}"))
+    try:                                                  # 3.26: trade budget followers, Model pick, premium locks, excursion book
+        from live import excursion as _ex26, quality as _q26
+        from lab.exits import LivePlan as _lp26
+        bk26 = _bk.cfg().get("books") or {}
+        fol = [k for k, v in bk26.items() if (v.get("pick") or {}).get("follow") and v.get("on", True)]
+        es26 = inspect.getsource(_eng.LiveEngine)
+        ok26 = (len(fol) >= 1 and hasattr(_bk.Books, "followed") and "self.paper.after_open = self.books.followed" in es26
+                and "excursion" in es26 and hasattr(_ex26, "build") and "model" in _q26.LISTS
+                and 'p.get("min_model_p")' in inspect.getsource(_bk.Books.pick) and hasattr(_lp26, "premium_lock"))
+        out.append(_c("trade_budget", "Trade budget followers (one per option, first 10 a day, tight spread, no 11:00-12:30), Model pick, premium locks, excursion book (3.26)",
+                      ok26, f"follower accounts: {', '.join(bk26[k]['name'] for k in fol)}; Model pick at model_p >= "
+                            f"{_q26.cfg().get('model_min_p')}%; excursion book once a day after {_ex26.cfg()['after']} "
+                            "(data/excursion.json, read-only); paper only"))
+    except Exception as e:
+        out.append(_c("trade_budget", "Trade budget followers and excursion book", False, f"could not load: {e}"))
     try:                                                  # 3.23: Market read, every direction read side by side
         from live import marketread as _mr23
         ok23 = all(hasattr(_mr23, f) for f in ("read", "disha", "daytype", "mind", "rider", "regime", "options"))

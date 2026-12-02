@@ -107,6 +107,9 @@ class Books:
                 if (sp.get("pick") or {}).get("mirror_main"):     # 2.56.2: the main account's own trades decide; its
                     pc.update(kinds="all", min_severity=1, max_open=99, max_trades_day=99,    # limits already applied
                               max_daily_loss_pct=100, cooloff_min=0)
+                if (sp.get("pick") or {}).get("follow"):          # 3.26: a follower copies other accounts' new trades;
+                    pc.update(kinds="all", min_severity=1, max_open=99, max_trades_day=99,    # its own gates decide
+                              max_daily_loss_pct=100, cooloff_min=0, profit_lock=0)
                 if sp.get("exit_style") == "premium":            # 3.09: the old premium % exit, kept on one account to compare
                     pc["exit_style"] = "premium"
                 elif sp.get("exit_style"):
@@ -129,6 +132,7 @@ class Books:
                 else:
                     books[bid] = PaperBook(self.store, f"{self.source}#{bid}", pc, self.log, on_open=self.on_open)
                 specs[bid] = sp
+                books[bid].after_open = None if (sp.get("pick") or {}).get("follow") else self.followed   # 3.26
                 self.errors.pop(bid, None)
             except Exception as e:
                 self.errors[bid] = str(e)
@@ -186,6 +190,12 @@ class Books:
                 return "no quality score yet"
             if not qv.get("take"):
                 return f"quality {qv.get('q')}% below the bar"
+        if p.get("min_model_p") is not None:            # 3.26: the conviction model's chance (live/learn.py Ranker), meta-label
+            mp = d.get("model_p")
+            if mp is None:
+                return "no conviction model reading"
+            if float(mp) < float(p["min_model_p"]):
+                return f"conviction model {mp:.0f}% below {float(p['min_model_p']):.0f}%"
         if p.get("focus") and not d.get("focus"):
             return "not a Focus alert"
         if a.get("severity", 0) < int(p.get("min_severity") or 1):
@@ -218,8 +228,9 @@ class Books:
                 sp = self.specs[bid]
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
                         or (sp.get("pick") or {}).get("rider") or (sp.get("pick") or {}).get("early") \
-                        or (sp.get("pick") or {}).get("seller") or (sp.get("pick") or {}).get("router"):
-                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08 / 3.15 / 3.16: their own signals, not alerts
+                        or (sp.get("pick") or {}).get("seller") or (sp.get("pick") or {}).get("router") \
+                        or (sp.get("pick") or {}).get("follow"):
+                    continue                                  # 2.58 / 2.69 / 2.85 / 3.08 / 3.15 / 3.16 / 3.26: their own signals, not alerts
                 mirror = bool((sp.get("pick") or {}).get("mirror_main"))
                 ds = self.day_state(bid, state, now) if (sp.get("day_target_pct") or sp.get("day_stop_pct")
                                                           or sp.get("compound")) else None
@@ -245,7 +256,9 @@ class Books:
                             a2["data"]["factory"] = {"plan": {"style": st, "R": float(a["data"]["plan_R"][st])}}
                             if sp.get("protect"):         # 3.10: this account's profit protection (bullet)
                                 from lab.daytype import ctx_index
-                                a2["data"]["factory"]["plan"]["protect"] = {**sp["protect"], "ctx": ctx_index(a.get("sym"))}
+                                a2["data"]["factory"]["plan"]["protect"] = {**sp["protect"], "ctx": ctx_index(a.get("sym")),
+                                                                            "exp_today": str((a.get("option") or {}).get("expiry") or "")[:10]
+                                                                            == now.date().isoformat()}    # 3.26
                         before = dict(bk.skipped)
                         tid = bk.try_open(a2, state, now)
                         new = [k for k, v in bk.skipped.items() if v > before.get(k, 0)]
@@ -696,6 +709,61 @@ class Books:
                 opened += 1
         new = [k for k, v in bk.skipped.items() if v > before.get(k, 0)]
         return None if opened else (new[0] if new else "account rules (open trades, trades a day, time)")
+
+    # ------------------------------------------------------------------ 3.26: follower accounts (trade budget)
+    def has_follow(self) -> bool:
+        return any((sp.get("pick") or {}).get("follow") for sp in self.specs.values())
+
+    def follow_why(self, bid: str, t: dict, state, now: dt.datetime) -> str | None:
+        """None = this follower copies the new trade t, else why not. Gates (rules/paper_books.json pick, bullets):
+        day_cap (its first N trades a day), skip_window ["HH:MM", "HH:MM"), max_spread_pct / max_spread_pct_index
+        (the option's spread now, % of its mid; unknown spread passes). One trade per option per day; buys only;
+        automatic trades only (not your own, not split legs)."""
+        p = self.specs[bid].get("pick") or {}
+        bk = self.books[bid]
+        if int(t.get("dir") or 1) != 1 or int(t.get("manual") or 0) not in (0, 3) or str(t.get("mode") or "").startswith("leg:"):
+            return "not an automatic buy"
+        hm = now.strftime("%H:%M")
+        if hm < "09:16" or hm >= str(bk.cfg.get("no_entry_after") or "14:45"):
+            return "outside entry time"
+        day = now.date().isoformat()
+        mine = [x for x in self.store.trades(source=bk.source, limit=500) if x["day"] == day]
+        if any(x["opt_key"] == t["opt_key"] for x in mine):
+            return "already took this option today"
+        w = p.get("skip_window")
+        if w and str(w[0]) <= hm < str(w[1]):
+            return f"no new entries {w[0]}-{w[1]}"
+        if p.get("day_cap") and len(mine) >= int(p["day_cap"]):
+            return f"first {int(p['day_cap'])} trades of the day already taken"
+        lim = p.get("max_spread_pct_index") if t.get("sym") in bk._index_syms() else p.get("max_spread_pct")
+        if lim is not None:
+            i = state.get(t["opt_key"]) if state is not None else None
+            bid_, ask_ = (getattr(i, "bid", None), getattr(i, "ask", None)) if i is not None else (None, None)
+            if bid_ and ask_ and ask_ > bid_ > 0:
+                spr = (ask_ - bid_) / ((ask_ + bid_) / 2) * 100
+                if spr > float(lim):
+                    return f"spread {spr:.2f}% above {float(lim):g}%"
+        if bk.guard(now)["blocked"]:
+            return "account rules"
+        return None
+
+    def followed(self, t: dict, state, now: dt.datetime):
+        """3.26: every account's (and the main account's) new trade is offered to the follower accounts."""
+        for bid, sp in list(self.specs.items()):
+            if not (sp.get("pick") or {}).get("follow"):
+                continue
+            try:
+                why = self.follow_why(bid, t, state, now)
+                if why is None:
+                    src = str(t.get("source") or "")
+                    who = self.specs.get(src.split("#", 1)[1], {}).get("name") if "#" in src else "the main account"
+                    if not self.books[bid].clone_open(t, state, now, lots=int((sp.get("pick") or {}).get("lots") or 1),
+                                                      why=who or src):
+                        why = "not enough free money or no live price"
+                self._count(bid, now, why)
+            except Exception as e:
+                self.errors[bid] = str(e)
+                self.log(f"Paper account {bid} skipped a trade to follow: {e}")
 
     def _count(self, bid, now, why):
         day = now.date().isoformat()

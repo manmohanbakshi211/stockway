@@ -1,5 +1,5 @@
 {
- "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today.",
+ "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock).",
  "valid_from": "2026-11-11",
  "review": {
   "min_days": 20,
@@ -545,6 +545,116 @@
     "risk_pass": true
    },
    "exit_style": "chand",
+   "paper": {}
+  },
+  "sys_all": {
+   "name": "System · one per option",
+   "short": "Every option any account buys, once a day, 1 lot: the yardstick for the gates below",
+   "explain": "3.26 (Mandeep, 3 Dec 2026: research -> 'banao sab ek saath'): follows every automatic buy of every account and of the main account, once per option per day, 1 lot, with the same exit as the trade it follows. The Paper page counts one idea several times when 8 accounts take the same option; this account counts it once, so it shows what the system as a whole really trades. Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days). It is the yardstick for the three gate accounts below (same trades minus what the gate leaves out). Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true
+   },
+   "paper": {}
+  },
+  "sys_first10": {
+   "name": "System · first 10 a day",
+   "short": "Follows only the first 10 different options the system buys each day",
+   "explain": "3.26: the same as System · one per option, but only the first 10 different options of the day (research: SEBI's FY25-26 study links more trading to more losses; Taiwan's heavy day traders earn gross profits that don't cover costs). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); the first 10 a day: +Rs44,578 (194 trades, green 9 of 20 days); first 5 +Rs19,861, first 20 +Rs16,167. The setting was picked on those days, so these weeks are its test. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "day_cap": 10
+   },
+   "paper": {}
+  },
+  "sys_spread": {
+   "name": "System · tight spread",
+   "short": "Follows only options whose bid-ask spread is small (stocks 0.5%, indices 0.8%)",
+   "explain": "3.26: the same as System · one per option, but only when the option's spread at that moment is at most 0.5% of its price on a stock, 0.8% on an index (research: wider spreads on out-of-the-money and short-expiry options; India's retail options study). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); with this gate -Rs45,460 (246 trades, green 8 of 20) - the left-out trades lost -Rs1,42,467. A cost-% gate changed nothing (costs are a near-fixed % of the premium), so it was not built. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "max_spread_pct": 0.5,
+    "max_spread_pct_index": 0.8
+   },
+   "paper": {}
+  },
+  "sys_nomid": {
+   "name": "System · no 11:00-12:30",
+   "short": "Follows the system's trades except new entries from 11:00 to 12:30",
+   "explain": "3.26: the same as System · one per option, without new entries from 11:00 to 12:30 (live record: the 11:00 hour lost -Rs1.35L on all accounts, negative on 11 of 14 days; research: volume and volatility are U-shaped, the market cools mid-day). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); without 11:00-12:30 -Rs1,11,312 (left-out -Rs76,615). The Lab's 5 years do NOT confirm a midday effect for buying (every window loses about the same), so this is a weak candidate. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "skip_window": [
+     "11:00",
+     "12:30"
+    ]
+   },
+   "paper": {}
+  },
+  "sys_budget": {
+   "name": "System · budget",
+   "short": "All three gates together: first 10 a day, tight spread, no 11:00-12:30",
+   "explain": "3.26: the three gates on one account. Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); spread + midday -Rs40,457 (193 trades, green 9 of 20); with the first 10 too -Rs20,285 (132 trades). Gates interact (the spread gate drops some good early trades), so each gate also has its own account. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "day_cap": 10,
+    "max_spread_pct": 0.5,
+    "max_spread_pct_index": 0.8,
+    "skip_window": [
+     "11:00",
+     "12:30"
+    ]
+   },
+   "paper": {}
+  },
+  "model": {
+   "name": "Model pick",
+   "short": "Alerts the conviction model gives 35%+ to rise 20% before falling 20%",
+   "explain": "3.26 (meta-labeling, research: Lopez de Prado): the alert decides the side, the conviction model (live/learn.py, gradient-boosted trees on every graded alert, retrained each evening on the days before, already on every alert as model_p) decides take or skip. Takes any directional alert with an option when model_p >= 35% and the risk check says PASS; at most 10 a day. Checked before release: on 15 past days its live readings had AUC 0.77 (0.60-0.85 every day); 50%+ readings reached +20% first 62% of the time vs 15% for the rest. Paper trades with model_p 35-50%: +Rs69,365 (47 trades, all accounts) but 50%+: -Rs24,736 (11 trades), so not proven on money yet. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "min_model_p": 35,
+    "risk_pass": true,
+    "min_severity": 1
+   },
+   "paper": {
+    "max_trades_day": 10
+   }
+  },
+  "trail_situation": {
+   "name": "Trailing · situation",
+   "short": "Trailing exit plus premium locks: give-back lock off trend days, premium trail on expiry-day options",
+   "explain": "3.26 (research: Kaminski & Lo - a stop helps only when prices trend; so one exit cannot fit every day): the trailing account's trades with two premium locks. Once the option is +20%, it is sold if it gives back half its best gain - except while today's day-type read calls a trend day its way. An option expiring today: once +40%, it keeps 60% of its best gain (23 Nov: Bank Nifty PE +79% in 4 minutes, then the full stop). Checked on 20 recorded days (1,117 options, 1 lot): the give-back lock about the same (-Rs1,82,488 vs -Rs1,87,928), the expiry trail worse on 35 trades (-Rs12,061 vs -Rs8,822); breakeven-after-+10% and half-at-+10% were worse still and were not built. On trial, not proven. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "same_as_main": true,
+    "mirror_main": true,
+    "risk_pass": true
+   },
+   "exit_style": "chand",
+   "protect": {
+    "fast_lock": {
+     "arm_pct": 20,
+     "keep": 0.5,
+     "unless_trend": true
+    },
+    "prem_trail": {
+     "arm_pct": 40,
+     "keep": 0.6,
+     "expiry_only": true
+    }
+   },
    "paper": {}
   }
  }

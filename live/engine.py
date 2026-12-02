@@ -455,6 +455,7 @@ class LiveEngine:
             self.books = Books(self.source, self.store, self.paper.cfg, lc.get("books"), self.log, on_open=self._keep_live,
                                risk_for=self.risk_for, data_dir=self.data_dir)
             self.books.rank_ok = True                # 3.08: Pro v2's ranked signals are opened after each scan (_rider_flush)
+            self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")
@@ -3362,6 +3363,14 @@ class LiveEngine:
                                          name="decision-check").start()
                 except Exception as e:
                     self.log(f"Decision score check not started: {e}")
+                try:                                       # 3.26: the excursion book (each closed trade's peak), once a day
+                    from . import excursion as _exc
+                    if _exc.due(now, self.brief_done) and not self.running and not is_practice(self.source or c["source"]):
+                        self.brief_done.add(("excursion", today))
+                        threading.Thread(target=_exc.build, args=(self.data_dir, self.source or c["source"], self.log, today),
+                                         daemon=True, name="excursion-book").start()
+                except Exception as e:
+                    self.log(f"Excursion book not started: {e}")
                 try:                                       # 3.19 / 3.20: today's alert quality score learned before the first alert
                     if now.weekday() < 5 and not self.running and ("quality", today) not in self.brief_done:
                         self.brief_done.add(("quality", today))
