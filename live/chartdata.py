@@ -1094,8 +1094,91 @@ class ChartData:
                         zip(df["ts"], df["open"], df["high"], df["low"], df["close"], (vol if hasattr(vol, "__iter__") else [0] * len(df)))]
         except Exception as ex:
             self.e.log(f"Chart history (offline) for {sym} failed: {ex}")
+        try:                                    # 3.20: the last session itself, until the history has it (next day)
+            last = dt.datetime.fromtimestamp(rows[-1][0], IST).date() if rows else None
+            extra, src = self.last_session_bars(sym, after=last, upto=day)
+            if extra:
+                rows = rows + extra
+                self.hist[(sym, day, "offline_src")] = src
+        except Exception as ex:
+            self.e.log(f"Chart last session for {sym} failed: {ex}")
         self.hist[k] = rows
         return rows
+
+    LIVE_LAST = "live_last.parquet"           # 3.20: the session's 1-minute bars from the live feed, saved at the close
+
+    def save_session_bars(self) -> int:
+        """At the close: every symbol's 1-minute bars from the live feed, for the chart after an evening restart (the
+        1-minute history gets the day from Upstox the next day). One file, replaced each day."""
+        import pandas as pd
+        from pathlib import Path
+        day = self.e.clock.now().date()
+        out = []
+        for sym in list(self.e.metrics or {}):
+            for r in self.today_bars(sym):
+                if dt.datetime.fromtimestamp(r[0], IST).date() == day:
+                    out.append((sym, float(r[0]), *map(float, r[1:5]), float(r[5] if len(r) > 5 and r[5] else 0)))
+        if not out:
+            return 0
+        df = pd.DataFrame(out, columns=["sym", "ts", "open", "high", "low", "close", "volume"])
+        df["day"] = day.isoformat()
+        f = Path(self.e.data_dir) / "history" / self.LIVE_LAST
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        df.to_parquet(tmp, index=False)
+        tmp.replace(f)
+        return len(df)
+
+    def last_session_bars(self, sym, after, upto) -> tuple:
+        """1-minute bars of a session newer than `after` (the history's last day) and not after `upto`: the bars saved
+        at that day's close, else that day's recording (its minute-by-minute prices, so 1-minute candles are rough)."""
+        import pandas as pd
+        from pathlib import Path
+        base = Path(self.e.data_dir)
+        f = base / "history" / self.LIVE_LAST
+        if f.exists():
+            df = pd.read_parquet(f, filters=[("sym", "==", sym)])
+            if len(df):
+                d = dt.date.fromisoformat(str(df["day"].iloc[0]))
+                if (after is None or d > after) and d <= upto:
+                    df = df.sort_values("ts")
+                    return ([[float(a), float(b), float(c), float(d_), float(e_), float(v)] for a, b, c, d_, e_, v in
+                             zip(df["ts"], df["open"], df["high"], df["low"], df["close"], df["volume"])],
+                            "the live feed's 1-minute bars, saved at the close")
+        recs = sorted((base / "recordings").glob("upstox_*_metrics.parquet"), reverse=True)
+        for rf in recs:
+            try:
+                d = dt.date.fromisoformat(rf.name.split("_")[1])
+            except ValueError:
+                continue
+            if d > upto:
+                continue
+            if after is not None and d <= after:
+                break
+            df = pd.read_parquet(rf, filters=[("sym", "==", sym)])
+            if not len(df):
+                continue
+            import json as _json
+            px = []
+            for t, data in zip(df["ts"], df["data"]):
+                try:
+                    v = (_json.loads(data) if isinstance(data, str) else data).get("spot")
+                except Exception:
+                    v = None
+                if v:
+                    px.append((float(t), float(v)))
+            px.sort()
+            t0 = dt.datetime.combine(d, dt.time(9, 15), IST).timestamp()
+            px = [x for x in px if t0 <= x[0] < t0 + 375 * 60]
+            rows, prev = [], None
+            for t, v in px:
+                o = prev if prev is not None else v
+                rows.append([t, o, max(o, v), min(o, v), v, 0.0])
+                prev = v
+            if rows:
+                return rows, "the day's recording (one price a minute: 1-minute candles are rough)"
+            break
+        return [], None
 
     def _payload_offline(self, sym, tf, days):
         return self.payload(sym, tf, days)
@@ -1278,8 +1361,9 @@ class ChartData:
             ixv, ix_note = None, None
         vol_bars = ixv if ixv is not None else v
         return {"sym": sym, "name": m.get("name"), "tf": tf, "spot": m.get("spot"), "chg_pct": m.get("chg_pct"), "scenario": scen, **pats,
-                "offline": ({"as_of": str(dates[-1]), "source": "saved 1-minute history" if (Path_(e.data_dir) / "history" / sym / "minutes.parquet").exists()
-                             else "Yahoo Finance 5-minute bars"} if offline else None),
+                "offline": ({"as_of": str(dates[-1]), "source": (("saved 1-minute history" if (Path_(e.data_dir) / "history" / sym / "minutes.parquet").exists()
+                             else "Yahoo Finance 5-minute bars") + (f"; {dates[-1]}: " + self.hist[(sym, day, "offline_src")]
+                                                                   if self.hist.get((sym, day, "offline_src")) else ""))} if offline else None),
                 "candles": [{"time": int(a_), "open": round(float(b_), 2), "high": round(float(c_), 2), "low": round(float(d_), 2), "close": round(float(e_), 2)}
                             for a_, b_, c_, d_, e_ in zip(T, o, h, l, c)],
                 "volume": [{"time": int(a_), "value": round(float(x), 2) if ixv is not None else float(x),

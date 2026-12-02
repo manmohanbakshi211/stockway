@@ -120,6 +120,18 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.20: the chart shows the session that just ended after an evening restart (2 Dec 2026)
+- **Mandeep (2 Dec, 20:40):** "why it is not showing the chart of 2nd dec" (after restarting for 3.19 at night). With the
+  scanner off the chart reads the saved 1-minute history, which gets a day from Upstox only the next day; the day's bars
+  lived in the stopped app's memory.
+- **At the close** (`_end_of_day`) the app saves every symbol's 1-minute bars from the live feed to
+  `data/history/live_last.parquet` (one file, replaced daily). The official history is not touched.
+- **Chart off-line** (`ChartData.offline_rows`): when the history's last day is older than the session that just ended, it
+  adds that session from those saved bars, else from the day's recording (`data/recordings/upstox_<day>_metrics.parquet`,
+  one price a minute, so 1-minute candles are rough; 5-minute and bigger look right). The chart's "Last session" pill
+  says which. Once the history has the day, they step aside.
+- The alert quality score is learned after hours too (it was learned at the first alert only).
+
 ## 3.19: alert quality score; Telegram's list vs the quality list in shadow; "Quality pick" paper account (2 Dec 2026, on trial)
 - **Mandeep (2 Dec):** after "alerts ki quality kaisi hai?" (strength 3+ alerts, the ones Telegram sends, did no better
   than the rest: their option was up 60 minutes later on 48%): build the data-based quality score and tie the alerts and

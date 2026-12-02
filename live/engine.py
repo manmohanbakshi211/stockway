@@ -1208,6 +1208,11 @@ class LiveEngine:
             self.save_last_session()
         except Exception:
             pass
+        if not is_practice(self.source):                 # 3.20: the session's 1-minute bars, for an evening restart
+            try:
+                self.log(f"Chart: saved today's 1-minute bars ({self.charts.save_session_bars()} rows) for after-hours restarts")
+            except Exception as e:
+                self.log(f"Chart: today's bars not saved: {e}")
         try:
             self.desk.end_of_day(now)
         except Exception as e:
@@ -3346,6 +3351,13 @@ class LiveEngine:
                         threading.Thread(target=self.strict_run, daemon=True, name="strict-test").start()
                 except Exception as e:
                     self.log(f"Strict test not started: {e}")
+                try:                                       # 3.19 / 3.20: today's alert quality score learned before the first alert
+                    if now.weekday() < 5 and not self.running and ("quality", today) not in self.brief_done:
+                        self.brief_done.add(("quality", today))
+                        from .quality import model as _qmodel
+                        _qmodel(self.data_dir, self.source or c["source"], self.log)
+                except Exception as e:
+                    self.log(f"Alert quality not learned: {e}")
                 try:                                       # 2.98: the AI day review at the set times (13:30, after the close)
                     slot = self._day_review_slot(now, self.source or c["source"])
                     if slot:
