@@ -1,5 +1,5 @@
 {
-  "about": "2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). Each output becomes the fact <output>_<tf>. Adding an output here (from lab/tfacts.py IND) needs no engine edit; the Lab rebuilds its bar table once when a new fact appears. Removing one makes rules that use it untestable (they show as 'needs facts').",
+  "about": "2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). Each output becomes the fact <output>_<tf>. Adding an output here (from lab/tfacts.py IND) needs no engine edit; the Lab rebuilds its bar table once when a new fact appears. Removing one makes rules that use it untestable (they show as 'needs facts'). 3.18 adds rf / ssl / vel / lsw (Digitel Indicator folder).",
   "valid_from": "2026-11-10",
   "history_days": 12,
   "tfs": {
@@ -50,6 +50,26 @@
       "st": [
         "st73",
         "st73_x"
+      ],
+      "rf": [
+        "rf_dir",
+        "rf_x",
+        "rf_atr",
+        "rf_flat"
+      ],
+      "ssl": [
+        "ssl_base",
+        "ssl_ch",
+        "ssl_dir",
+        "ssl_x"
+      ],
+      "vel": [
+        "vel_burst"
+      ],
+      "lsw": [
+        "lsw",
+        "lsw_seq",
+        "lsw_major"
       ]
     },
     "15m": {
@@ -66,6 +86,13 @@
       ],
       "srsi": [
         "srsi"
+      ],
+      "rf": [
+        "rf_dir",
+        "rf_x"
+      ],
+      "ssl": [
+        "ssl_dir"
       ]
     },
     "30m": {

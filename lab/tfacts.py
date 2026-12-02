@@ -452,10 +452,136 @@ def ind_candle(o, h, l, c):
             "engulf": np.asarray(p.get("cdl_engulf", np.zeros(len(c))), float)}
 
 
+# 3.18 (gun pieces from Mandeep's "Digitel Indicator" folder, 2 Dec 2026): the indicators in it that the app didn't
+# have. The thresholds and setups that use them are bullets (strategy file digitel_indicators.json).
+def _wma(x, n):
+    w = np.arange(1, n + 1, dtype=float)
+    return pd.Series(x).rolling(n, min_periods=n).apply(lambda v: float(np.dot(v, w) / w.sum()), raw=True).to_numpy()
+
+
+def _hma(x, n):
+    """Hull moving average: WMA(2 * WMA(x, n/2) - WMA(x, n), sqrt(n))."""
+    return _wma(2 * _wma(x, max(1, n // 2)) - _wma(x, n), max(1, int(round(math.sqrt(n)))))
+
+
+def _hilo_state(c, up, dn):
+    """SSL state: +1 once the close is above `up`, -1 once below `dn`, else the last state (0 before any)."""
+    out = np.zeros(len(c))
+    s = 0.0
+    for i in range(len(c)):
+        if not (np.isnan(up[i]) or np.isnan(dn[i])):
+            s = 1.0 if c[i] > up[i] else (-1.0 if c[i] < dn[i] else s)
+        out[i] = s
+    return out
+
+
+def ind_rf(o, h, l, c, fast=(27, 1.6), slow=(55, 2.0)):
+    """Twin range filter (the public range-filter formula: two smoothed average ranges, a filter line that moves only
+    when price moves more than that range). The folder's "Twin Range Filter" file is really a MACD + RSI cross (the app
+    has macd_x), so the real filter is built here: its flat stretches are the chop the paper trades lose in."""
+    d = np.abs(np.diff(c, prepend=c[0]))
+
+    def smooth(t, m):
+        return _ema(_ema(d, t), 2 * t - 1) * m
+    r = (smooth(*fast) + smooth(*slow)) / 2
+    n = len(c)
+    filt, up, dn = np.full(n, np.nan), np.zeros(n), np.zeros(n)
+    state, flat = np.zeros(n), np.full(n, np.nan)
+    f, s, k = c[0] if n else np.nan, 0.0, 0
+    for i in range(n):
+        x, ri = c[i], r[i]
+        if i:
+            f = (f if x - ri < f else x - ri) if x > f else (f if x + ri > f else x + ri)
+            up[i] = up[i - 1] + 1 if f > filt[i - 1] else (0 if f < filt[i - 1] else up[i - 1])
+            dn[i] = dn[i - 1] + 1 if f < filt[i - 1] else (0 if f > filt[i - 1] else dn[i - 1])
+            k = 0 if f != filt[i - 1] else k + 1
+        filt[i] = f
+        s = 1.0 if (x > f and up[i] > 0) else (-1.0 if (x < f and dn[i] > 0) else s)
+        state[i], flat[i] = s, k
+    x = np.where((state != 0) & (_shift(state) != state) & (_shift(state) != 0), state, 0.0)
+    atr = _atr(h, l, c)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dist = (c - filt) / atr
+    return {"rf_dir": np.where(state == 0, np.nan, state), "rf_x": x, "rf_atr": dist, "rf_flat": flat}
+
+
+def ind_ssl(o, h, l, c, base=60, ex=15, ch_mult=0.2):
+    """SSL Hybrid (the folder's SSL Hybrid Band, its default settings): HMA 60 baseline with a 0.2-ATR channel around
+    it, the SSL 60 channel (HMA of highs / lows) for the trend, the SSL 15 'exit' channel for flips."""
+    b = _hma(c, base)
+    pc = np.r_[c[0], c[:-1]]
+    tr = np.maximum(h - l, np.maximum(np.abs(h - pc), np.abs(l - pc)))
+    atr = _wma(tr, 14)
+    s1 = _hilo_state(c, _hma(h, base), _hma(l, base))
+    s3 = _hilo_state(c, _hma(h, ex), _hma(l, ex))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        bd = (c - b) / atr
+    x3 = np.where((s3 != 0) & (_shift(s3) != s3) & (_shift(s3) != 0), s3, 0.0)
+    return {"ssl_base": bd, "ssl_ch": np.where(np.isnan(bd), np.nan, (np.abs(bd) <= ch_mult).astype(float)),
+            "ssl_dir": np.where(s1 == 0, np.nan, s1), "ssl_x": x3}
+
+
+def ind_vel(o, h, l, c, cool=5):
+    """The folder's 'velocity / momentum' family in one fact (Veloce Momentum Burst, the cleanest of ~14 look-alikes):
+    close beyond the last 3 candles' high (low), 3-candle rate of change rising (falling), a candle bigger than 1.2 ATR(10),
+    after an opposite-colour candle; then 5 candles of cooldown. (Their on-chart 'win %' counts the next candle's colour,
+    not a trade: not used.)"""
+    n = len(c)
+    hi3, lo3 = _shift(_rmax(h, 3)), _shift(_rmin(l, 3))
+    roc = np.full(n, np.nan)
+    roc[3:] = (c[3:] / c[:-3] - 1) * 100
+    roc1 = _shift(roc)
+    big = (h - l) > 1.2 * _atr(h, l, c, 10)
+    po, pcl = _shift(o), _shift(c)
+    bull = (c > hi3) & (roc > 0) & (roc > roc1) & big & (pcl < po)
+    bear = (c < lo3) & (roc < 0) & (roc < roc1) & big & (pcl > po)
+    out, wait = np.zeros(n), 0
+    for i in range(n):
+        if wait > 0:
+            wait -= 1
+            continue
+        if bull[i] or bear[i]:
+            out[i], wait = (1.0 if bull[i] else -1.0), cool
+    return {"vel_burst": out}
+
+
+def ind_lsw(o, h, l, c, piv=5, major=60, window=50):
+    """Liquidity sweep sequence (the folder's Liquidity Sweep Sequence / Confirmation Zones): a wick through the last
+    confirmed swing low that closes back above it (sell-side liquidity taken), confirmed by the next candle closing
+    green; mirror at swing highs. A second sweep on the same side within `window` candles that goes deeper continues the
+    sequence (2, 3, ...); a sweep on the other side resets it. Facts on the confirming candle."""
+    n = len(c)
+    sh, sl, _, _ = _swings(h, l, piv)
+    lo_m, hi_m = _rmin(l, major), _rmax(h, major)
+    ev, seq, maj = np.zeros(n), np.zeros(n), np.zeros(n)
+    last = {1: (-10 ** 9, np.nan, 0), -1: (-10 ** 9, np.nan, 0)}         # side -> (bar, extreme, count)
+    for t in range(2, n):
+        j = t - 1
+        for side in (1, -1):
+            lv = sl[j - 1] if side > 0 else sh[j - 1]
+            if np.isnan(lv):
+                continue
+            swept = (l[j] < lv and c[j] > lv) if side > 0 else (h[j] > lv and c[j] < lv)
+            conf = c[t] > o[t] if side > 0 else c[t] < o[t]
+            if not (swept and conf):
+                continue
+            ext = l[j] if side > 0 else h[j]
+            pb, pe, pk = last[side]
+            deeper = (ext < pe) if side > 0 else (ext > pe)
+            k = pk + 1 if (j - pb <= window and not np.isnan(pe) and deeper) else 1
+            last[side], last[-side] = (j, ext, k), (-10 ** 9, np.nan, 0)
+            ev[t], seq[t] = side, side * k
+            m = lo_m[j] if side > 0 else hi_m[j]
+            maj[t] = side if (not np.isnan(m) and ext == m) else 0
+            break
+    return {"lsw": ev, "lsw_seq": seq, "lsw_major": maj}
+
+
 IND = {"ema9": ind_ema9, "sma": ind_sma, "bb": ind_bb, "wr": ind_wr, "macd": ind_macd, "ichi": ind_ichi, "psar": ind_psar,
        "ha": ind_ha, "don": ind_don, "rsi": ind_rsi, "srsi": ind_srsi, "frac": ind_frac, "fib": ind_fib, "st": ind_st,
        "ema921": ind_ema921, "emad": ind_emad, "renko": ind_renko, "cons": ind_cons, "retest": ind_retest,
-       "legs": ind_legs, "candle": ind_candle}
+       "legs": ind_legs, "candle": ind_candle,
+       "rf": ind_rf, "ssl": ind_ssl, "vel": ind_vel, "lsw": ind_lsw}          # 3.18: Digitel Indicator folder
 
 WORDS = {
     "ema9": ("close vs EMA 9", "%"), "ema9_up": ("EMA 9 rising (+1) / falling (-1) over 3 candles", ""),
@@ -493,6 +619,22 @@ WORDS = {
     "leg2": ("two-legged pullback in a trend, then a confirming candle (+1 buy, -1 sell)", ""),
     "green": ("candle green (+1) / red (-1)", ""), "pin": ("pin bar (+1 long lower tail, -1 long upper tail)", ""),
     "hammer": ("hammer after a fall (+1) / shooting star after a rise (-1)", ""), "engulf": ("engulfing candle (+1 / -1)", ""),
+    # 3.18 (Digitel Indicator folder)
+    "rf_dir": ("twin range filter: price above a rising filter (+1) / below a falling one (-1)", ""),
+    "rf_x": ("twin range filter flipped on this candle (+1 buy, -1 sell)", ""),
+    "rf_atr": ("close vs the twin range filter line, in ATRs", ""),
+    "rf_flat": ("candles the twin range filter line has not moved (chop: price inside its range)", ""),
+    "ssl_base": ("close vs the SSL Hybrid baseline (HMA 60), in ATRs", ""),
+    "ssl_ch": ("close inside the SSL Hybrid baseline channel (within 0.2 ATR of the HMA 60): 1 = no-trade zone", ""),
+    "ssl_dir": ("SSL Hybrid 60 channel: close went above the HMA of highs (+1) / below the HMA of lows (-1)", ""),
+    "ssl_x": ("SSL Hybrid exit channel (15) flipped on this candle (+1 up, -1 down)", ""),
+    "vel_burst": ("momentum burst: close beyond the last 3 candles, rate of change rising, candle over 1.2 ATR, after "
+                  "an opposite-colour candle (+1 up, -1 down; 5-candle cooldown)", ""),
+    "lsw": ("liquidity sweep confirmed on this candle: wick through the last swing low, closed back above, next candle "
+            "green (+1); mirror at a swing high (-1)", ""),
+    "lsw_seq": ("liquidity sweep sequence: 1st, 2nd, 3rd... same-side sweep, each deeper, within 50 candles "
+                "(+ sell-side swept / bullish, - buy-side swept / bearish)", ""),
+    "lsw_major": ("that sweep's wick is the lowest low (+1) / highest high (-1) of the last 60 candles", ""),
     "new": ("this 5-min bar closes a candle of the timeframe (1)", ""),
     "ph_brk": ("5-min close above the high (+1) / below the low (-1) of the last closed candle", ""),
     "piv_pos": ("price vs yesterday's pivots: 0 = P, +1 = R1, +2 = R2, -1 = S1, -2 = S2", ""),

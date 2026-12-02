@@ -1,0 +1,625 @@
+{
+ "stockway_pack": 1,
+ "id": "digitel_indicators",
+ "name": "Digitel Indicator folder: range filter, SSL Hybrid, momentum burst, liquidity sweeps",
+ "version": 1,
+ "made": "2026-12-02",
+ "source": "Mandeep's 'Digitel Indicator' folder (60 TradingView scripts + videos), 2 Dec 2026",
+ "about": "The scripts in the folder the app didn't already have (3.18 facts: rf_*, ssl_*, vel_burst, lsw_*). EMA crosses, Supertrend, engulfing / hammer, Stoch RSI, MACD and the SMC set (order blocks, FVG, BOS / CHoCH: live/smc.py since 2.44) were already in the app; the SMC set lost in the 5-year Lab then. On trial: Lab + test bench only, never live paper or alerts by itself.",
+ "exits": {
+  "rf_out_buy": {
+   "stop": [
+    "atr",
+    1.5
+   ],
+   "exit_if": [
+    [
+     "rf_dir_5m",
+     "<",
+     0
+    ]
+   ],
+   "max": 180
+  },
+  "rf_out_sell": {
+   "stop": [
+    "atr",
+    1.5
+   ],
+   "exit_if": [
+    [
+     "rf_dir_5m",
+     ">",
+     0
+    ]
+   ],
+   "max": 180
+  },
+  "ssl_out_buy": {
+   "stop": [
+    "atr",
+    1.5
+   ],
+   "exit_if": [
+    [
+     "ssl_x_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "max": 180
+  },
+  "ssl_out_sell": {
+   "stop": [
+    "atr",
+    1.5
+   ],
+   "exit_if": [
+    [
+     "ssl_x_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "max": 180
+  },
+  "swing2r": {
+   "stop": [
+    "swing"
+   ],
+   "target_r": 2
+  }
+ },
+ "strategies": [
+  {
+   "name": "Range filter flip (5-min) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "rf_x_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_buy"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Twin range filter (27/1.6 + 55/2) turns: the folder's buy/sell arrow idea, on the real range filter."
+  },
+  {
+   "name": "Range filter flip (5-min) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "rf_x_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_sell"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Twin range filter (27/1.6 + 55/2) turns: the folder's buy/sell arrow idea, on the real range filter."
+  },
+  {
+   "name": "Range filter flip (15-min) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "rf_x_15m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_buy"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Same flip on 15-min candles: fewer, slower signals."
+  },
+  {
+   "name": "Range filter flip (15-min) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "rf_x_15m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_sell"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Same flip on 15-min candles: fewer, slower signals."
+  },
+  {
+   "name": "SSL flip with SSL trend, outside channel (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "ssl_x_5m",
+     ">",
+     0.5
+    ],
+    [
+     "ssl_dir_5m",
+     ">",
+     0.5
+    ],
+    [
+     "ssl_ch_5m",
+     "<",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "ssl_out_buy"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "SSL Hybrid as its author uses it: trade with the SSL 60 trend, skip the 0.2-ATR channel around the HMA 60 baseline."
+  },
+  {
+   "name": "SSL flip with SSL trend, outside channel (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "ssl_x_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "ssl_dir_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "ssl_ch_5m",
+     "<",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "ssl_out_sell"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "SSL Hybrid as its author uses it: trade with the SSL 60 trend, skip the 0.2-ATR channel around the HMA 60 baseline."
+  },
+  {
+   "name": "SSL trend + range filter flip together (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "rf_x_5m",
+     ">",
+     0.5
+    ],
+    [
+     "ssl_dir_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_buy"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Two of the folder's trend tools agreeing."
+  },
+  {
+   "name": "SSL trend + range filter flip together (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "rf_x_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "ssl_dir_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "rf_out_sell"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Two of the folder's trend tools agreeing."
+  },
+  {
+   "name": "Momentum burst (velocity family) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "vel_burst_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "quick",
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "One rule for the ~14 look-alike 'velocity / quantum / kinetic' scripts (Veloce Momentum Burst logic)."
+  },
+  {
+   "name": "Momentum burst (velocity family) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "vel_burst_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "quick",
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "One rule for the ~14 look-alike 'velocity / quantum / kinetic' scripts (Veloce Momentum Burst logic)."
+  },
+  {
+   "name": "Momentum burst with the range filter (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "vel_burst_5m",
+     ">",
+     0.5
+    ],
+    [
+     "rf_dir_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "quick",
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Burst only in the range filter's direction."
+  },
+  {
+   "name": "Momentum burst with the range filter (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "vel_burst_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "rf_dir_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "quick",
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Burst only in the range filter's direction."
+  },
+  {
+   "name": "Major liquidity sweep, confirmed (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "lsw_5m",
+     ">",
+     0.5
+    ],
+    [
+     "lsw_major_5m",
+     ">",
+     0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "swing2r"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Liquidity Sweep Confirmation Zones: the wick takes the last swing low (60-candle extreme), closes back, next candle confirms."
+  },
+  {
+   "name": "Major liquidity sweep, confirmed (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "lsw_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "lsw_major_5m",
+     "<",
+     -0.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "swing2r"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Liquidity Sweep Confirmation Zones: the wick takes the last swing low (60-candle extreme), closes back, next candle confirms."
+  },
+  {
+   "name": "Second deeper sweep (sweep sequence) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "lsw_seq_5m",
+     ">",
+     1.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "swing2r"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Liquidity Sweep Sequence: the 2nd or later same-side sweep, each deeper, within 50 candles."
+  },
+  {
+   "name": "Second deeper sweep (sweep sequence) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "lsw_seq_5m",
+     "<",
+     -1.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "swing2r"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Liquidity Sweep Sequence: the 2nd or later same-side sweep, each deeper, within 50 candles."
+  },
+  {
+   "name": "Day high/low break, range filter moving (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "lv_brk",
+     ">",
+     0.5
+    ],
+    [
+     "rf_dir_5m",
+     ">",
+     0.5
+    ],
+    [
+     "rf_flat_5m",
+     "<",
+     2.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Chop filter test: the breakout only when the range filter is not flat (flat = the 'no move' days that lose)."
+  },
+  {
+   "name": "Day high/low break, range filter moving (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "lv_brk",
+     "<",
+     -0.5
+    ],
+    [
+     "rf_dir_5m",
+     "<",
+     -0.5
+    ],
+    [
+     "rf_flat_5m",
+     "<",
+     2.5
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 2,
+   "note": "Chop filter test: the breakout only when the range filter is not flat (flat = the 'no move' days that lose)."
+  }
+ ],
+ "cannot_test": [
+  {
+   "idea": "Volume profile, Liquidity Trend Heatmap, Delta Reaction Zones, Liquidity Reaper",
+   "needs": "volume in the Lab's index bars (indices have none; the live footprint has it since 3.12 / 3.17)"
+  },
+  {
+   "idea": "Buy / sell 'algos' (Paid / Premium Buy Sell, Ultra Algo, Mutanabby, Top Class, Brahmastra, Neural Network, SFI Charlie, V S & R Z)",
+   "needs": "nothing new: Supertrend / range / EMA variants of facts the app has; two use look-ahead (request.security lookahead_on) and repaint"
+  },
+  {
+   "idea": "Machine Learning Support & Resistance",
+   "needs": "nothing new: clustered swing levels; the app's level book and pivots cover it"
+  }
+ ]
+}

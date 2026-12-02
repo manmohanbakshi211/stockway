@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.18: the "Digitel Indicator" folder: range filter, SSL Hybrid, momentum burst, liquidity sweeps (2 Dec 2026, on trial)
+- **Mandeep (2 Dec):** "is folder ko achhe se dekho or jo bhi unique indicators hain humein unko app mein dalna hai ...
+  jo chahiye sab banao". The folder: 60 TradingView (Pine) scripts and 5 videos. Read as text only; nothing in it is run.
+- **Gun vs bullet:** about 48 of the 60 add nothing new: EMA crosses, Supertrend, engulfing / hammer, Stoch RSI, MACD,
+  and ~14 "velocity / quantum / kinetic / elite algo" scripts built on one template (their on-chart "win %" counts the
+  next candle's colour, not a trade). The SMC set (order blocks, FVG, BOS / CHoCH, sweeps) has been in the app since
+  2.44 (`live/smc.py`) and lost in the 5-year Lab then. Volume profile / liquidity heatmap / delta zones need volume
+  the Lab's index bars don't have (the live footprint has it). Two scripts use look-ahead and repaint. The file named
+  "Twin Range Filter" is a MACD + RSI cross; the real range filter is built here instead.
+- **Gun (`lab/tfacts.py`, same code in the Lab and live, multi-day, no look-ahead; `rules/tf_facts.json`):**
+  `ind_rf` twin range filter → `rf_dir`, `rf_x`, `rf_atr`, `rf_flat` (candles the line hasn't moved: chop) on 5-min,
+  `rf_dir` / `rf_x` on 15-min; `ind_ssl` SSL Hybrid (HMA 60 baseline + 0.2-ATR channel, SSL 60 trend, SSL 15 exit)
+  → `ssl_base`, `ssl_ch`, `ssl_dir`, `ssl_x` (+ `ssl_dir_15m`); `ind_vel` momentum burst (one fact for the velocity
+  family) → `vel_burst`; `ind_lsw` liquidity sweep sequence (sweep of the last swing, next candle confirms; 2nd deeper
+  sweep continues the count; 60-candle "major") → `lsw`, `lsw_seq`, `lsw_major`.
+- **Bullets: `rules/strategy_files/digitel_indicators.json`** (18 strategies, 52 Lab rules with std / chandelier /
+  indicator-flip exits; Nifty and Bank Nifty). Upload it on Strategy Lab → Strategy files: it runs in the 1-year and
+  5-year Lab and on the test bench only, never live paper or alerts by itself.
+- **First read (before the Lab's option-price test), ~2 years of 5-min Nifty / Bank Nifty, index move in the 30 min
+  after each signal, first 60% of days vs the last 40%:** every signal is a coin flip (45-50% right, average −1.4 to
+  +4.3 bp against a typical 11-13 bp 30-minute move); none is right on both halves. The range filter's flat stretches
+  (44% of candles) are followed by ~11-14% smaller moves: a mild chop gauge, tested as a filter in the file
+  ("Day high/low break, range filter moving"). The SSL channel says nothing about chop.
+- Results don't move: no existing fact, rule or exit changed (the Lab rebuilds its bar table once for the new facts).
+
 ## 3.17: footprint "Current market": an index from all its stocks, by weight (1 Dec 2026, testing)
 - **Mandeep (1 Dec):** "current market ka volume foot print banana hai jo stocks us index mein hain unki volume or
   weightage calculate ... futures ka jo bana hua hai usko bhi rakhna hai ... button dedo current market aur futures ke
