@@ -1,5 +1,5 @@
 {
- "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock).",
+ "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock). 3.27: paper.keeper = the profit keeper (live/paper.py PaperBook._keeper: arm_costs, keep, stall_min, near); pick.reentry (a follower may take the same option again after its own exit); pick.in_play / pick.kinds / pick.first_per_sym.",
  "valid_from": "2026-11-11",
  "review": {
   "min_days": 20,
@@ -656,6 +656,75 @@
     }
    },
    "paper": {}
+  },
+  "sys_keep50": {
+   "name": "System · profit keeper",
+   "short": "The system's trades, but once a trade has a real profit it never gives back more than half of its best",
+   "explain": "3.27 (Mandeep, 3 Dec 2026: 'trade ne profit kamaya ... peak se kam se kam 60% book karle ... pehle profit book karlo'): follows every option the system buys (once per option; it may take the same option again after its own exit), 1 lot, the same exit, plus the profit keeper: once the trade's best profit after every cost reaches 10 x its round-trip costs, it is sold when the profit falls to half of that best. Checked before release on 20 recorded days (1,050 different options the accounts bought, 1 lot each, the exit of the first account that took it, minute bids): all of them -Rs1,48,381; with this keeper -Rs99,232 (+Rs49,149: stocks +Rs55,462, indices -Rs6,313; both halves of the days better; 289 trades exited early: Rs1,51,454 -> Rs2,00,602). Keeping 60% instead: +Rs2,644; 70%: -Rs4,646 to -Rs6,552. The setting was picked on those days, so these weeks are its test. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "reentry": true
+   },
+   "paper": {
+    "keeper": {
+     "arm_costs": 10,
+     "keep": 0.5
+    }
+   }
+  },
+  "sys_keep70": {
+   "name": "System · keeper 70% + stall",
+   "short": "Keeps 70% of the best profit, and books when the price stalls near its best without strength",
+   "explain": "3.27, Mandeep's own idea as he said it: follows every option the system buys (may take it again after its own exit), 1 lot, the same exit, plus: once the best profit after costs reaches 6 x the round-trip costs, sold at 70% of that best; and if 10 minutes pass without a new best while the profit is still 70%+ of it and the stock's order flow or last 5 minutes no longer push its way, booked there. Checked before release on 20 recorded days (1,050 different options the accounts bought, 1 lot each, the exit of the first account that took it, minute bids): all of them -Rs1,48,381; this version -Rs1,73,752 (-Rs25,370): the stall exit cut trades that went on to make more (the stall exit alone -Rs28,249). Kept on trial because it is the way Mandeep wants to trade; the scoreboard shows it next to System · profit keeper. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "reentry": true
+   },
+   "paper": {
+    "keeper": {
+     "arm_costs": 6,
+     "keep": 0.7,
+     "stall_min": 10,
+     "near": 0.7
+    }
+   }
+  },
+  "inplay": {
+   "name": "In play · first move",
+   "short": "The first momentum alert of each stock on today's 09:20 in-play list, with the profit keeper",
+   "explain": "3.27 (Mandeep: 'achhe moves nahi chodne kisi bhi haal mein'): at 09:20 the 10 F&O stocks most likely to make today's big moves (live/inplay.py: today's move, volume pace and last 5 minutes, ranked among all F&O stocks). This account takes the first momentum alert (sharp move, ORB, day high / low, volume surge, PDH break, beyond priced, OI build-up, CPR breakout, unusual options, order flow) of each of them, strength 2+, risk check PASS, one trade per stock a day, at most 10 a day; base exit plus the profit keeper (half of the best profit once it is 10 x costs). Checked on 11 recorded days: the first momentum alert after 09:20 on a top-10 stock reached +20% on its option within the hour 28% of the time vs 20% on other stocks, but fell 20% first 17% vs 12% (bigger moves both ways); the system alerted every one of the day's top-10 movers the right way, yet the accounts traded only 31% of them (those made +Rs2.98L). Paper trades already taken on top-20 in-play stocks: +Rs4,314 on 82 vs -Rs55,788 on 599 for the rest. Not proven. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "in_play": true,
+    "first_per_sym": true,
+    "risk_pass": true,
+    "min_severity": 2,
+    "kinds": [
+     "sharp_move",
+     "orb",
+     "day_high",
+     "day_low",
+     "volume_surge",
+     "setup_pdh_break",
+     "beyond_priced",
+     "oi_buildup",
+     "setup_cpr_breakout",
+     "unusual_options",
+     "order_flow"
+    ]
+   },
+   "paper": {
+    "keeper": {
+     "arm_costs": 10,
+     "keep": 0.5
+    },
+    "max_trades_day": 10
+   }
   }
  }
 }

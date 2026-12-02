@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.27: profit keeper and "in play today" at 09:20 (3 Dec 2026, paper only, on trial)
+- **Mandeep (3 Dec):** "trade ne profit kamaya ... system dekhta rahe ... peak se kam se kam 60% book karle ... jo max ho
+  sake vo lekar nikal jaaye. pehle profit book karlo ... trade bhot zada nahi kheechna ... baad mein fir same trade le
+  lenge" and "itne saare fno stocks or index ... 9 baje ... best opportunity par nazar ... achhe moves nahi chodne".
+- **Checked first, profit keeper (20 recorded days, 1,050 different options bought, 1 lot, the first account's exit,
+  minute bids; all −₹1,48,381):** keep half of the best profit (after costs) once it reaches 10 × the round-trip costs:
+  **−₹99,232 (+₹49,149)**, better in both halves of the days, stocks +₹55,462, indices −₹6,313. Keeping 60%: +₹2,644;
+  70%: −₹4,646 to −₹6,552; arming earlier (3 × costs) +₹22,354. "Stalled near the best while the stock's order flow or
+  last 5 minutes no longer push its way": **worse** (−₹28,249 alone; with the 70% floor −₹25,370): the trades that stall
+  near their best mostly go on to make more. Picked on these days: the next weeks are the test.
+- **Checked first, the big movers (11 recorded days with every stock's minute bars):** the system alerted every one of
+  the day's 10 biggest movers in the move's direction (median 10 minutes after 09:20; about 10 alerts the right way to
+  2 the wrong way), but the paper accounts traded only 31% of them (those made +₹2.98L). Ranked at 09:20 by today's
+  move, volume pace and the last 5 minutes, the top 20 held 24% of the day's top-10 movers (a random 20: ~9%); the
+  direction at 09:20 matched the big move 53% of the time: it finds which stocks will move, not which way.
+- **Gun:** `live/paper.py` `PaperBook._keeper` (paper cfg `keeper`: arm_costs, keep, stall_min, near; buys only, your
+  own trades never touched; after a restart it starts from the saved peak) and `PaperBook.facts` (the engine's live
+  facts, set through `Books.facts`); `live/inplay.py` (the 09:20 ranking, `rules/inplay.json`, `data/inplay/<day>.json`,
+  `data.inplay` on the alerts of those stocks, Live page card "In play today", `/api/inplay`); `Books.pick`
+  `in_play` / `kinds` / `first_per_sym`; follower `pick.reentry` (the same option again after its own exit).
+- **Bullets (paper accounts):** System · profit keeper (half of the best once 10 × costs), System · keeper 70% + stall
+  (Mandeep's version, on trial though the 20 days were worse), In play · first move (the first momentum alert of each
+  in-play stock, one a stock, 10 a day, profit keeper).
+- No alert, Telegram message, main-account trade, existing account or Lab result changes; Lab regression identical.
+
 ## 3.26: trade budget (follower accounts), Model pick, premium locks, peak capture (3 Dec 2026, paper only, on trial)
 - **Mandeep (3 Dec):** "past 10 sessions mein konsi trade max profit touch karke loss mein gayi", "peak pe book karte to
   kitna banta, 15K on 5L?", "kyu profit nahi ho rha?", then outside research (claude/profit_loss_research.md:

@@ -1,0 +1,6 @@
+{
+  "about": "3.27 In play today (live/inplay.py, gun): at 'at' (IST) the F&O stocks ranked by how far they have moved today, their volume pace and their last 5 minutes (each as a rank among all F&O stocks, added); top_n kept as today's list, saved to data/inplay/<day>.json and kept with their alerts (data.inplay). Checked on 11 recorded days: the top 20 at 09:20 held 24% of the day's 10 biggest movers vs ~9% for a random 20; the direction at 09:20 matched the big move 53% of the time (which stocks, not which way). The In play account trades the first momentum alert of each listed stock. Information and paper only.",
+  "valid_from": "2026-12-03",
+  "at": "09:20",
+  "top_n": 10
+}

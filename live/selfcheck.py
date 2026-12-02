@@ -486,6 +486,20 @@ def static_checks(cfg: dict | None = None) -> list:
                       "shadow / information only; Lab tests the gap-and-go file once it is uploaded"))
     except Exception as e:
         out.append(_c("nifty_gate_odrive", "Nifty gate and opening drive", False, f"could not load: {e}"))
+    try:                                                  # 3.27: profit keeper, in-play list, In play account
+        from live import inplay as _ip27
+        from live.paper import PaperBook as _pb27
+        bk27 = _bk.cfg().get("books") or {}
+        es27 = inspect.getsource(_eng.LiveEngine)
+        keep = [k for k, v in bk27.items() if (v.get("paper") or {}).get("keeper") and v.get("on", True)]
+        ok27 = (bool(keep) and hasattr(_pb27, "_keeper") and "self._keeper(t, px, now)" in inspect.getsource(_pb27._update)
+                and "self._inplay_tick(now, open_)" in es27 and 'a["data"]["inplay"] = ipr' in es27
+                and "self.books.facts = lambda sym: self.metrics.get(sym)" in es27 and bool(_ip27.cfg().get("top_n")))
+        out.append(_c("profit_keeper", "Profit keeper (keeps part of a trade's best profit), in-play list at 09:20, In play account (3.27)",
+                      ok27, f"keeper accounts: {', '.join(bk27[k]['name'] for k in keep)}; in-play list at {_ip27.cfg()['at']} "
+                            f"(top {_ip27.cfg()['top_n']}, data/inplay/<day>.json, Live page); paper only"))
+    except Exception as e:
+        out.append(_c("profit_keeper", "Profit keeper and in-play list", False, f"could not load: {e}"))
     try:                                                  # 3.26: trade budget followers, Model pick, premium locks, excursion book
         from live import excursion as _ex26, quality as _q26
         from lab.exits import LivePlan as _lp26

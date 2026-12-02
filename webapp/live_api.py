@@ -223,6 +223,23 @@ def scoreboard_view():
     return clean(SB.build(engine()))
 
 
+@router.get("/api/inplay")
+def inplay_view():
+    """3.27 In play today (live/inplay.py): the 09:20 list, each stock's move now and today's alerts up / down."""
+    from live import inplay as IP
+    e = engine()
+    today = dt.datetime.now(IST).date().isoformat()
+    x = IP.load(e.data_dir, today) or {}
+    mem = [a for a in list(getattr(e, "alerts_mem", []) or []) if a.get("day") == today and a.get("direction") in ("up", "down")]
+    rows = []
+    for r in x.get("rows") or []:
+        m = (getattr(e, "metrics", {}) or {}).get(r["sym"]) or {}
+        al = [a for a in mem if a.get("sym") == r["sym"] and (a.get("severity") or 0) >= 2]
+        rows.append({**r, "chg_now": m.get("chg_pct"), "up": sum(a["direction"] == "up" for a in al),
+                     "down": sum(a["direction"] == "down" for a in al)})
+    return clean({"day": today, "at": x.get("at"), "rows": rows, "rules": IP.cfg()})
+
+
 @router.get("/api/excursion")
 def excursion_view():
     """3.26 Excursion book (live/excursion.py): each account's share of its closed trades' best sellable price."""

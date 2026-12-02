@@ -626,12 +626,12 @@ async function pageLive() {
   if (!L.snap) await pollSnapshot();
   main.innerHTML = `<div class="live-head"><div><h1 class="page-title">Live market</h1>
       <p class="lede" style="margin-bottom:14px">Nifty, Bank Nifty and every F&amp;O stock with its options, checked every second.</p></div></div>
-    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-body"></div>`;
+    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-inplay" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-body"></div>`;
   renderLive(true);
-  loadMreadMini();
+  loadMreadMini(); loadInplayMini();
   loadWorldBoard(); loadBoardMini(); loadEventsMini();
   let k = 0;
-  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
+  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); loadInplayMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
   L.pageTimer = setTimeout(tick, 30000);
 }
 
@@ -643,6 +643,18 @@ async function loadMreadMini() {
     catch (_) { /* keep the page quiet */ }
   }
   if ($("#lv-mread")) $("#lv-mread").innerHTML = out.length ? `<h3 style="margin:0 0 4px">Market read <span class="muted small">every direction read, counted (chart page: each one with its record)</span></h3>${out.join("")}` : "";
+}
+
+/* 3.27 In play today: the 09:20 list of stocks most likely to make the day's big moves (live/inplay.py) */
+async function loadInplayMini() {
+  const el = $("#lv-inplay"); if (!el) return;
+  let d; try { d = await api("/api/inplay"); } catch (_) { return; }
+  const rows = (d && d.rows) || [];
+  if (!rows.length) { el.style.display = "none"; return; }
+  const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(2)}%</span>`;
+  el.style.display = "";
+  el.innerHTML = `<h3 style="margin:0 0 4px">In play today <span class="muted small">picked at ${esc(d.at || "09:20")}: the stocks most likely to make today's big moves (not which way)</span></h3>
+    <div class="small">${rows.map((r) => `<span class="nw" style="display:inline-block;margin:2px 10px 2px 0"><a href="#/chart/${encodeURIComponent(r.sym)}"><b>${esc(r.sym)}</b></a> ${pc(r.chg_now ?? r.chg_pct)}${(r.up || r.down) ? ` <small class="muted">alerts ${r.up}↑ ${r.down}↓</small>` : ""}</span>`).join("")}</div>`;
 }
 
 function setupCard() {

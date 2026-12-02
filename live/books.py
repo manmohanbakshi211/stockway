@@ -80,6 +80,7 @@ class Books:
         self._pack_seen: dict = {}                                # 2.69: strategy-file signals taken today
         self.rank_ok = False          # 3.08: the engine flushes ranked signals after each scan (Pro v2); else at once
         self.pending: dict = {}       # 3.08: account -> [(rank, order, signal)] waiting for this bar's flush
+        self.facts = None             # 3.27: sym -> the engine's live facts (the profit keeper's stall check)
         self.load(main_cfg, user_books)
 
     # ------------------------------------------------------------------ loading (each account on its own)
@@ -133,6 +134,7 @@ class Books:
                     books[bid] = PaperBook(self.store, f"{self.source}#{bid}", pc, self.log, on_open=self.on_open)
                 specs[bid] = sp
                 books[bid].after_open = None if (sp.get("pick") or {}).get("follow") else self.followed   # 3.26
+                books[bid].facts = lambda sym: self.facts(sym) if self.facts else None   # 3.27
                 self.errors.pop(bid, None)
             except Exception as e:
                 self.errors[bid] = str(e)
@@ -196,6 +198,16 @@ class Books:
                 return "no conviction model reading"
             if float(mp) < float(p["min_model_p"]):
                 return f"conviction model {mp:.0f}% below {float(p['min_model_p']):.0f}%"
+        if p.get("in_play"):                            # 3.27: only stocks on today's 09:20 in-play list (live/inplay.py)
+            if not d.get("inplay"):
+                return "not on today's in-play list"
+        if p.get("kinds") and a.get("kind") not in p["kinds"]:
+            return "alert type not taken by this account"
+        if p.get("first_per_sym") and bid in self.books:   # 3.27: one trade per stock a day
+            day = str(a.get("day") or "")
+            if any(x["sym"] == a.get("sym") and (not day or x["day"] == day)
+                   for x in self.store.trades(source=self.books[bid].source, limit=500)):
+                return "already traded this stock today"
         if p.get("focus") and not d.get("focus"):
             return "not a Focus alert"
         if a.get("severity", 0) < int(p.get("min_severity") or 1):
@@ -728,7 +740,10 @@ class Books:
             return "outside entry time"
         day = now.date().isoformat()
         mine = [x for x in self.store.trades(source=bk.source, limit=500) if x["day"] == day]
-        if any(x["opt_key"] == t["opt_key"] for x in mine):
+        if p.get("reentry"):                            # 3.27: after its own exit it may take the same option again
+            if any(x["opt_key"] == t["opt_key"] and x["status"] == "open" for x in mine):
+                return "already holding this option"
+        elif any(x["opt_key"] == t["opt_key"] for x in mine):
             return "already took this option today"
         w = p.get("skip_window")
         if w and str(w[0]) <= hm < str(w[1]):

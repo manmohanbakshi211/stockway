@@ -137,6 +137,8 @@ class PaperBook:
         self._ulock = threading.RLock()  # 2.71: the fast exit check (every 0.25 s) and the main loop never close a trade twice
         self._mem: dict = {}            # 2.85: trade id -> (saved plan, live Trend Rider plan with its bar in progress)
         self.after_open = None          # 3.26: called with (trade, state, now) after a new trade is saved (follower accounts)
+        self.facts = None               # 3.27: sym -> the engine's live facts (order flow, last 5 minutes), for the profit keeper
+        self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
 
     def _skip(self, why: str):
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -514,6 +516,8 @@ class PaperBook:
                 pk = (peak / t["entry"] - 1) * 100
                 if pk >= ts_ and (px / t["entry"] - 1) * 100 <= pk * keep:
                     reason = "trailing stop"
+            if not reason and c.get("keeper") and d > 0 and t.get("manual") != 4:
+                reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
             if reason:
                 pass
             elif force_close or now.strftime("%H:%M") >= c["exit_time"]:
@@ -537,6 +541,42 @@ class PaperBook:
                 if rider:
                     self._mem[t["id"]] = (upd.get("plan", t["plan"]), lp)
         return closed
+
+    def _keeper(self, t: dict, px: float, now: dt.datetime) -> str | None:
+        """3.27 profit keeper (an account's bullet, paper cfg "keeper"; Mandeep, 3 Dec 2026: "peak se kam se kam 60% book
+        karle ... pehle profit book karlo"). The trade's profit if closed now (the bid, after every cost) against its best
+        so far. Armed once that best reaches arm_costs x the round-trip costs (a real profit, not noise). Then:
+          keep        out when the profit falls to keep x its best ("profit kept")
+          stall_min   out when no new best for this many minutes while the profit is still >= near x its best and the
+                      stock's own facts no longer push its way (order flow or the last 5 minutes against or flat)
+                      ("profit booked (stalled)"). Off unless set.
+        Buys only; your own trades are never touched."""
+        k = self.cfg.get("keeper") or {}
+        qty = int(t.get("qty") or 0) or int(t["lot"]) * int(t["lots"])
+        e0 = float(t["entry"])
+        prof = (px - e0) * qty - costs(e0, px, qty)
+        rt = costs(e0, e0, qty)
+        st = self._kp.get(t["id"])
+        if st is None:                                    # after a restart: from the saved peak (last price, a little high)
+            p0 = float(t.get("peak") or e0)
+            st = self._kp[t["id"]] = {"pk": max(prof, (p0 - e0) * qty - costs(e0, p0, qty)), "tpk": now.timestamp(),
+                                      "armed": False}
+        if prof > st["pk"]:
+            st["pk"], st["tpk"] = prof, now.timestamp()
+        if not st["armed"] and st["pk"] >= float(k.get("arm_costs", 10)) * rt:
+            st["armed"] = True
+        if not st["armed"] or st["pk"] <= 0:
+            return None
+        if prof <= float(k.get("keep", 0.5)) * st["pk"]:
+            return "profit kept"
+        sm = k.get("stall_min")
+        if sm and (now.timestamp() - st["tpk"]) / 60 >= float(sm) and prof >= float(k.get("near", 0.7)) * st["pk"]:
+            f = self.facts(t["sym"]) if self.facts else None
+            if f:
+                dd = 1 if t.get("side") == "CE" else -1
+                if (f.get("flow") or 0) * dd <= 0 or (f.get("ret_5m") or 0) * dd <= 0:
+                    return "profit booked (stalled)"
+        return None
 
     def close_manual(self, tid, state, now, reason: str = "closed by you"):
         with self._ulock:

@@ -456,6 +456,7 @@ class LiveEngine:
                                risk_for=self.risk_for, data_dir=self.data_dir)
             self.books.rank_ok = True                # 3.08: Pro v2's ranked signals are opened after each scan (_rider_flush)
             self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
+            self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")
@@ -481,6 +482,7 @@ class LiveEngine:
             self.ixlive, self.ixflow = None, {}
             self.log(f"Index volume from stocks off: {e}")
         self.xreads = {}                             # 3.14: the 11:00 check per index (lab/extremes.py; information only)
+        self.inplay, self._inplay_day = {}, None     # 3.27: today's in-play stocks (live/inplay.py), sym -> rank
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
         if getattr(self, "fp", None) is not None:   # 3.12: a stock's own trades; an index's near-month futures
@@ -1093,6 +1095,7 @@ class LiveEngine:
             open_ = self.trading_open                # 2.48: no alert, paper or bench trade outside an open session
             self._ixflow_tick(now)                   # 3.11: before the metrics, so the index cards carry it
             self._extremes_tick(now)                 # 3.14: the 11:00 check (has today's low / high been made?)
+            self._inplay_tick(now, open_)            # 3.27: today's in-play stocks, picked at 09:20
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
@@ -1402,6 +1405,34 @@ class LiveEngine:
         st_ = getattr(self, "status", None)          # 3.13: for the speed guard
         if isinstance(st_, dict):
             st_["ixflow_ms"] = round((time.perf_counter() - t1) * 1000, 1)
+
+    def _inplay_tick(self, now, open_: bool):
+        """3.27: at 09:20 (rules/inplay.json) the F&O stocks most likely to make today's big moves (live/inplay.py), once
+        a day; kept with their alerts as data.inplay. A practice source keeps its list in memory only."""
+        if not open_ or not self._every("inplay", 30):
+            return
+        try:
+            from . import inplay as _ip
+            day = now.date().isoformat()
+            if getattr(self, "_inplay_day", None) == day:
+                return
+            if not is_practice(self.source):
+                x = _ip.load(self.data_dir, day)
+                if x:
+                    self.inplay, self._inplay_day = {r["sym"]: r["rank"] for r in x.get("rows") or []}, day
+                    return
+            if now.strftime("%H:%M") < str(_ip.cfg()["at"]):
+                return
+            rows = _ip.rank(self.metrics)
+            if len(rows) < int(_ip.cfg()["top_n"]):
+                return                                 # the stocks' facts are not in yet
+            if not is_practice(self.source):
+                _ip.save(self.data_dir, day, rows, now.strftime("%H:%M"))
+            self.inplay, self._inplay_day = {r["sym"]: r["rank"] for r in rows}, day
+            self.log("In play today: " + ", ".join(r["sym"] for r in rows))
+        except Exception as e:
+            if self._every("inplay_err", 600, clock_time=False):
+                self.log(f"In-play list skipped: {e}")
 
     def _extremes_tick(self, now):
         """3.14 (Mandeep, 29 Nov, the 11:00 reel): at 10:00 / 11:00 / 12:00 the index's move from the open says how often
@@ -2498,6 +2529,12 @@ class LiveEngine:
             if self._every("strict_err", 600, clock_time=False):
                 self.log(f"Strict test verdict skipped: {e}")
         _t = self._ep("Strict test verdict", _t)
+        try:                                         # 3.27: on today's in-play list (live/inplay.py)
+            ipr = (getattr(self, "inplay", None) or {}).get(a.get("sym"))
+            if ipr and getattr(self, "_inplay_day", None) == a.get("day"):
+                a["data"]["inplay"] = ipr
+        except Exception:
+            pass
         try:                                         # 3.19: the alert quality score (live/quality.py), shadow for Telegram
             from .quality import verdict as quality_verdict
             if not is_practice(self.source):
