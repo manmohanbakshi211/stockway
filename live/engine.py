@@ -2492,6 +2492,16 @@ class LiveEngine:
             if self._every("strict_err", 600, clock_time=False):
                 self.log(f"Strict test verdict skipped: {e}")
         _t = self._ep("Strict test verdict", _t)
+        try:                                         # 3.19: the alert quality score (live/quality.py), shadow for Telegram
+            from .quality import verdict as quality_verdict
+            if not is_practice(self.source):
+                qv = quality_verdict(a, self.data_dir, self.source or "upstox", self.log)
+                if qv:
+                    a["data"]["quality"] = qv
+        except Exception as e:
+            if self._every("quality_err", 600, clock_time=False):
+                self.log(f"Alert quality skipped: {e}")
+        _t = self._ep("Alert quality", _t)
         try:                                         # 3.11: the index's volume / breadth / flow from its stocks, kept with the alert
             ixr = (getattr(self, "ixflow", None) or {}).get(a["sym"]) if a.get("is_index") else None
             if ixr and ts - float(ixr.get("as_of") or 0) <= 300:

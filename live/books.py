@@ -180,6 +180,12 @@ class Books:
                 return "its alert type has not passed the strict test"
             if not st.get("buy"):
                 return "passed the strict test only in a style this account cannot trade (" + ", ".join(st.get("styles") or []) + ")"
+        if p.get("quality"):                            # 3.19: only alerts the quality score puts above its bar
+            qv = d.get("quality") or {}
+            if not qv:
+                return "no quality score yet"
+            if not qv.get("take"):
+                return f"quality {qv.get('q')}% below the bar"
         if p.get("focus") and not d.get("focus"):
             return "not a Focus alert"
         if a.get("severity", 0) < int(p.get("min_severity") or 1):

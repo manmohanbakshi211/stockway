@@ -120,6 +120,28 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.19: alert quality score; Telegram's list vs the quality list in shadow; "Quality pick" paper account (2 Dec 2026, on trial)
+- **Mandeep (2 Dec):** after "alerts ki quality kaisi hai?" (strength 3+ alerts, the ones Telegram sends, did no better
+  than the rest: their option was up 60 minutes later on 48%): build the data-based quality score and tie the alerts and
+  a paper account to it ("2nd point chhod ke baaki sab banao": no daily Telegram limit).
+- **Gun (`live/quality.py`):** every alert's score q = how alerts of its type, on an index or a stock, at its time of
+  day did before: their own option 60 minutes later (outcomes table, each clipped at ±40%), learned once a day in the
+  background from the days before today only (read-only on live.db). Each level leans on the level above it without its
+  own alerts (all → type → type + index / stock → + time of day), so a lucky handful can't top the list. Saved with every
+  alert (`data.quality`: q, n, up %, take, send). Not in sim / replay.
+- **Bullets (`rules/alert_quality.json`):** clip 40, shrink 40, time buckets 9:15-10 / 10-12 / 12-2 / 2-3:30, bar q ≥ 2%
+  with 100+ graded alerts of the type.
+- **Shadow:** Telegram is unchanged (strength 3+). Results → **Alert quality** compares, day by day, Telegram's list
+  with the list the quality rule would send, each graded by its option 60 minutes later, and shows the scores by type.
+- **Paper account "Quality pick"** (`rules/paper_books.json`): alerts at or above the bar, risk check PASS, the trailing
+  exit (the only exit that made money on the paper record since 11 Nov). Paper only, compared with Main and Trailing.
+- **Checked before release (walk-forward, 12 days 12 Nov to 2 Dec, each day scored only from the days before it, before
+  spread and charges):** strength 3+ −0.50% average, 43% up, 117 a day; q ≥ 1: +0.58%, 49% up, 620 a day; **q ≥ 2: +1.46%,
+  50% up, 330 a day, better than strength 3+ on all 12 days**. The bar of 2 was picked after seeing these days: the
+  shadow weeks are the real test. +1.46% on the option in an hour is about one spread: it ranks alerts, it is not yet
+  an edge after costs.
+- Results don't move: no existing alert, Telegram rule, account, exit or Lab rule changed.
+
 ## 3.18: the "Digitel Indicator" folder: range filter, SSL Hybrid, momentum burst, liquidity sweeps (2 Dec 2026, on trial)
 - **Mandeep (2 Dec):** "is folder ko achhe se dekho or jo bhi unique indicators hain humein unko app mein dalna hai ...
   jo chahiye sab banao". The folder: 60 TradingView (Pine) scripts and 5 videos. Read as text only; nothing in it is run.

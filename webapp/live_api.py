@@ -216,6 +216,41 @@ def strict_view(top: int = 80):
                   "strict_today": len(strict_today), "rules": ST.cfg(), "running": bool(getattr(e, "_strict_running", False))})
 
 
+@router.get("/api/quality")
+def quality_view():
+    """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the
+    ones the quality rule would send, graded by their option 60 minutes later) and the Quality pick account."""
+    from live import books as BK, quality as QL
+    e = engine()
+    c = QL.cfg()
+    try:
+        since = str(__import__("json").loads(QL.RULES.read_text()).get("valid_from") or "")[:10]
+    except Exception:
+        since = ""
+    since = since or dt.datetime.now(IST).date().isoformat()
+    src = e.source or "upstox"
+    m = QL.model(e.data_dir, src, e.log) or {}
+    try:
+        cmp_ = QL.compare(e.data_dir / "live.db", since, src, c)
+    except Exception as ex:
+        cmp_ = {"since": since, "days": [], "total": {}, "error": str(ex)[:200]}
+    lc = e.cfg()["live"]
+    main_cap = float((lc.get("paper") or {}).get("capital") or 500000)
+    books = getattr(e, "books", None)
+    pick = lambda s_: [t for t in e.store.trades(source=s_, limit=20000) if t["day"] >= since]
+    acc = []
+    for bid, name in (("", "Main account"), ("trail", "Trailing exit"), ("quality", "Quality pick")):
+        bk = books.books.get(bid) if (books and bid) else None
+        cap = float((bk.cfg.get("capital") if bk else None) or main_cap)
+        acc.append({"id": bid or "main", "name": name, **BK.stats(pick(f"{src}#{bid}" if bid else src), cap)})
+    today = dt.datetime.now(IST).date().isoformat()
+    mem = [a for a in list(getattr(e, "alerts_mem", []) or []) if a.get("day") == today and a.get("direction") in ("up", "down")]
+    return clean({"rules": c, "since": since, "model": {k: m.get(k) for k in ("day", "made", "rows")},
+                  "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
+                  "today": {"alerts": len(mem), "old": sum((a.get("severity") or 0) >= 3 for a in mem),
+                            "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem)}})
+
+
 @router.post("/api/strict/run")
 def strict_run():
     """2.77: run the strict test now (it also runs by itself every evening after the close)."""

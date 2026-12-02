@@ -1,0 +1,15 @@
+{
+  "about": "3.19: the alert quality score's bullets (live/quality.py). q = an alert type's expected option change 60 minutes later (%, each alert clipped to +/-clip), by type, index or stock and time of day (minutes since 09:15: bucket edges), small groups shrunk toward their bigger group with weight 'shrink'. learn_days 0 = every graded day before today. take / send when the type has min_type_n+ graded alerts and q >= min_q. Walk-forward check on 12 days (12 Nov to 2 Dec, each day scored only from the days before it): old Telegram rule (strength 3+) -0.50% avg, 43% up, 117 a day; q >= 1: +0.58%, 49% up, 620 a day; q >= 2: +1.46%, 50% up, 330 a day; q >= 2 beat strength 3+ on every one of the 12 days. Before spread and charges. min_q 2 was picked after seeing those days: the shadow week is the real test.",
+  "valid_from": "2026-12-03",
+  "clip": 40,
+  "shrink": 40,
+  "buckets": [
+    45,
+    165,
+    285
+  ],
+  "min_age_s": 300,
+  "min_type_n": 100,
+  "min_q": 2.0,
+  "learn_days": 0
+}

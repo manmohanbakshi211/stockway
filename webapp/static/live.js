@@ -4098,6 +4098,40 @@ async function pageStrict() {
     catch (e) { toast(e.message); rb.disabled = false; rb.textContent = "Run the strict test now"; } };
 }
 
+/* 3.19 Alert quality: a score from each alert type's own record; Telegram's list vs the quality list, in shadow */
+async function pageQuality() {
+  main.innerHTML = `<h1 class="page-title">Alert quality</h1><p class="muted">Loading…</p>`;
+  let d;
+  try { d = await api("/api/quality"); } catch (e) { main.innerHTML = `<h1 class="page-title">Alert quality</h1><p class="down">${esc(e.message)}</p>`; return; }
+  const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(2)}%</span>`;
+  const g = (x) => x && x.graded ? `${pc(x.avg)} <small class="muted">${x.up_pct}% up · ${x.graded}</small>` : `<small class="muted">${x && x.n ? x.n + " waiting" : "–"}</small>`;
+  const r = d.rules || {}, t = d.today || {}, cm = d.compare || {}, tot = cm.total || {};
+  const days = (cm.days || []).slice().reverse().map((x) => `<tr><td class="nw">${esc(x.day)}</td><td class="r">${(x.old || {}).n || 0}</td><td class="r nw">${g(x.old)}</td>
+      <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td></tr>`).join("");
+  const acc = (d.accounts || []).map((a) => `<tr><td><b>${esc(a.name)}</b>${a.open ? ` <small class="muted">${a.open} open</small>` : ""}</td><td class="r">${a.trades}</td><td class="r">${a.won_pct != null ? a.won_pct + "%" : "–"}</td>
+      <td class="r ${(a.net || 0) >= 0 ? "up" : "down"}"><b>${rupees(a.net)}</b></td><td class="r">${a.days ? `${a.green_days} of ${a.days}` : "–"}</td></tr>`).join("");
+  const bk = ["9:15–10", "10–12", "12–2", "2–3:30"];
+  const types = (d.types || []).map((x) => `<tr class="${x.bar ? "hl" : ""}"><td><b>${esc(KIND[x.kind] || x.kind)}</b> <small class="muted">${x.cls === "ix" ? "index" : "stocks"}</small></td>
+      <td class="r">${pc(x.q)}</td><td class="r">${x.up_pct != null ? x.up_pct + "%" : "–"}</td><td class="r">${x.n}</td>
+      <td class="nw small">${(x.by_time || []).map((v, i) => v == null ? "" : `${bk[i]} ${pc(v)}`).filter(Boolean).join(" · ")}</td></tr>`).join("");
+  main.innerHTML = `<h1 class="page-title">Alert quality</h1>
+    <p class="lede">Each alert gets a score from its own past: how alerts of the same type, on an index or a stock, at the same time of day, did before (their option 60 minutes later). Shadow: Telegram still sends strength 3+; this page shows whether the quality list would have been better. The Quality pick paper account trades the quality list.</p>
+    <div class="kpis kpi3"><div class="kpi"><b>${t.old || 0}</b><span>alerts today that Telegram sent (strength 3+)</span></div>
+      <div class="kpi"><b>${t.new || 0}</b><span>alerts today the quality rule would send (score ≥ ${esc(String(r.min_q))}%)</span></div>
+      <div class="kpi"><b>${(d.model || {}).rows || 0}</b><span>graded alerts behind today's score${(d.model || {}).day ? ` (days before ${esc(d.model.day)})` : ""}</span></div></div>
+    <h2>Telegram's list vs the quality list, since ${esc(d.since)}</h2>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th></tr></thead>
+      <tbody>${days || `<tr><td colspan="5" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
+      <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td></tr></tbody></table></div>
+    <p class="note">Average change of each alert's option 60 minutes later (clipped at ±${esc(String(r.clip))}%), before spread and charges. Checked before release on 12 past days, each scored only from the days before it: strength 3+ averaged −0.50% (43% up), score ≥ 2% averaged +1.46% (50% up, about 330 a day) and beat it on all 12 days. The bar was chosen after seeing those days, so this page is the real test.</p>
+    <h2>Paper accounts, since ${esc(d.since)}</h2>
+    <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Green days</th></tr></thead><tbody>${acc}</tbody></table></div>
+    <h2>Scores by alert type</h2>
+    <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Score</th><th class="r">Option up</th><th class="r">Graded</th><th>By time of day</th></tr></thead>
+      <tbody>${types || `<tr><td colspan="5" class="muted">No score yet.</td></tr>`}</tbody></table></div>
+    <p class="note">Highlighted: types that reach the bar in at least one time of day (with ${esc(String(r.min_type_n))}+ graded alerts of the type). Small groups lean on their bigger group, so a lucky handful can't top the list. Rules: rules/alert_quality.json.</p>`;
+}
+
 async function pageGhanshyam() {
   stopPageTimer();
   main.innerHTML = `<div id="gh-main"><p class="muted">Loading…</p></div>`;
@@ -4183,7 +4217,7 @@ function drawGhanshyam(d, first) {
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
   context: pageContext, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
-  timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict });
+  timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();
 aiStatus(true); setInterval(() => aiStatus(true), 5 * 60000);

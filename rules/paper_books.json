@@ -533,6 +533,19 @@
     "short_margin_pct": 9,
     "max_daily_loss_pct": 3
    }
+  },
+  "quality": {
+   "name": "Quality pick",
+   "short": "Only alerts the quality score puts above its bar, trailing exit",
+   "explain": "3.19 (Mandeep, 2 Dec 2026): takes an alert only when its quality score (live/quality.py: how this alert type, on an index or a stock, at this time of day, has done before, its option 60 minutes later) is at or above the bar in rules/alert_quality.json, and the risk check says PASS. Exit: the trailing exit (stop 1.5 x the 5-minute ATR, trailing 2.5 x ATR), the only exit that made money on the paper record since 11 Nov. The same score decides which alerts would go to Telegram (shadow, Results -> Alert quality). Paper only, on trial: compare it with the main account and Trailing exit for 20 days before anything changes.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "quality": true,
+    "risk_pass": true
+   },
+   "exit_style": "chand",
+   "paper": {}
   }
  }
 }
