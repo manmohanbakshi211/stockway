@@ -476,6 +476,15 @@ def static_checks(cfg: dict | None = None) -> list:
                   and "strict" in (_bk.cfg().get("books") or {}),
                   f"pass bar: {sc['min_trades']}+ learn trades, t at the multiple-testing bar, {sc['min_hold']}+ holdout trades, "
                   f"beats coin flips (one every {sc['coin_every_min']} min, bench only); runs after {sc['run_after']}"))
+    try:                                                  # 3.22: the decision score, a challenger checked daily
+        from live import decision as _dc22
+        es22 = inspect.getsource(_eng.LiveEngine)
+        ok22 = ("from .decision import run as _drun" in es22 and hasattr(_dc22, "check")
+                and not hasattr(_dc22, "verdict") and list(_dc22.cfg()["factors"]))
+        out.append(_c("decision_score", "Decision score: quality + risk + regime + day type + Disha, re-checked daily against the quality score alone (3.22)",
+                      bool(ok22), "challenger only (no alert, Telegram or paper trade uses it); after 15:50, walk-forward, data/decision_check.json"))
+    except Exception as e:
+        out.append(_c("decision_score", "Decision score", False, f"could not load: {e}"))
     try:                                                  # 3.21: Trials scoreboard + the base (feed silence, AI back-off)
         from live import scoreboard as _sb21, health as _h21, notify as _n21
         ok21 = (hasattr(_sb21, "build") and "self._feed_silence" in inspect.getsource(_h21.Health.tick)

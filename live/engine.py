@@ -3351,6 +3351,15 @@ class LiveEngine:
                         threading.Thread(target=self.strict_run, daemon=True, name="strict-test").start()
                 except Exception as e:
                     self.log(f"Strict test not started: {e}")
+                try:                                       # 3.22: the decision score re-checked against the quality score alone
+                    if now.weekday() < 5 and now.time() >= dt.time(15, 50) and not self.running \
+                            and ("decision", today) not in self.brief_done and not is_practice(self.source or c["source"]):
+                        self.brief_done.add(("decision", today))
+                        from .decision import run as _drun
+                        threading.Thread(target=_drun, args=(self.data_dir, self.source or c["source"], self.log), daemon=True,
+                                         name="decision-check").start()
+                except Exception as e:
+                    self.log(f"Decision score check not started: {e}")
                 try:                                       # 3.19 / 3.20: today's alert quality score learned before the first alert
                     if now.weekday() < 5 and not self.running and ("quality", today) not in self.brief_done:
                         self.brief_done.add(("quality", today))

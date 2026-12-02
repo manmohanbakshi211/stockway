@@ -4162,6 +4162,13 @@ async function pageQuality() {
     <p class="note">Average change of each alert's option 60 minutes later (clipped at ±${esc(String(r.clip))}%), before spread and charges. Checked before release on 12 past days, each scored only from the days before it: strength 3+ averaged −0.50% (43% up), score ≥ 2% averaged +1.46% (50% up, about 330 a day) and beat it on all 12 days. The bar was chosen after seeing those days, so this page is the real test.</p>
     <h2>Paper accounts, since ${esc(d.since)}</h2>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Green days</th></tr></thead><tbody>${acc}</tbody></table></div>
+    ${(() => { const dc = d.decision; if (!dc) return ""; const tq = (dc.total || {}).q || {}, ts = (dc.total || {}).s || {};
+      const J = { risk: "Risk check", regime: "Market at that moment", daytype: "Day type so far", disha: "Disha direction read" };
+      const w = Object.entries(dc.worth || {}).map(([f, xs]) => `<tr><td><b>${esc(J[f] || f)}</b></td><td>${xs.map((x) => `${esc(x.said)} ${pc(x.worth)} <small class="muted">(${x.days} days)</small>`).join(" · ")}</td></tr>`).join("");
+      return `<h2>Does adding the other judges help?</h2>
+      <p>Decision score (quality + the judges below), checked every day on days it never saw: its top alerts <b>${pc(ts.avg)}</b> vs the quality score's <b>${pc(tq.avg)}</b> on the same ${ts.n || 0} alerts, better on ${dc.won_days} of ${dc.days} days: <span class="pill ${dc.verdict === "wins" ? "p-up" : "p-down"}">${dc.verdict === "wins" ? "helps" : "doesn't help yet"}</span></p>
+      <div class="table-wrap"><table><thead><tr><th>Judge</th><th>What it said, and what that was worth on top of the quality score</th></tr></thead><tbody>${w}</tbody></table></div>
+      <p class="note">Worth = average over days of the option's change 60 minutes later minus the quality score, shrunk toward zero when a judge has few days. Rules: rules/decision.json.</p>`; })()}
     <h2>Scores by alert type</h2>
     <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Score</th><th class="r">Option up</th><th class="r">Graded</th><th>By time of day</th></tr></thead>
       <tbody>${types || `<tr><td colspan="5" class="muted">No score yet.</td></tr>`}</tbody></table></div>

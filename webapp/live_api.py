@@ -252,7 +252,13 @@ def quality_view():
         acc.append({"id": bid or "main", "name": name, **BK.stats(pick(f"{src}#{bid}" if bid else src), cap)})
     today = dt.datetime.now(IST).date().isoformat()
     mem = [a for a in list(getattr(e, "alerts_mem", []) or []) if a.get("day") == today and a.get("direction") in ("up", "down")]
+    try:
+        dchk = __import__("json").loads((e.data_dir / "decision_check.json").read_text())
+    except Exception:
+        dchk = None
     return clean({"rules": c, "since": since, "model": {k: m.get(k) for k in ("day", "made", "rows")},
+                  "decision": ({k: dchk.get(k) for k in ("made", "total", "won_days", "verdict", "worth")}
+                               | {"days": len(dchk.get("by_day") or [])}) if dchk else None,
                   "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
                   "today": {"alerts": len(mem), "old": sum((a.get("severity") or 0) >= 3 for a in mem),
                             "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem)}})

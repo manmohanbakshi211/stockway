@@ -120,6 +120,26 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.22: decision score: tried, lost to the quality score alone; kept as a daily challenger (2 Dec 2026)
+- **Mandeep (2 Dec, "go with flow"):** plan step 3: one number per alert from all the judges, with its reasons.
+- **Gun (`live/decision.py`):** score = the alert quality score (3.19) + what each other judge has been worth on top of
+  it: the risk check (PASS / BLOCK), the market at that moment (trend with / against the alert, range, quiet, opening,
+  volatile; per alert type), the day-type call so far (per alert type), the Disha read (agrees / against, strongly or
+  not). Worth = the average over DAYS of the leftover (option 60 minutes later minus the quality score), shrunk toward
+  zero by 5 days (alerts of one day move together), two rounds of backfitting so two judges saying the same thing count
+  once. Bullets: `rules/decision.json`.
+- **Champion vs challenger, before release (walk-forward, 12 days 12 Nov to 2 Dec, each day scored only from the days
+  before it, the same number of alerts each day as the quality bar picks):** decision score's top alerts **+1.02%**, the
+  quality score's **+1.40%**; better on 3 of 12 days. **It lost**, so nothing uses it: no alert, Telegram message or paper
+  trade. (A first version that counted alerts instead of days lost too: +1.12% vs +1.40%.)
+- What the judges were worth on top of the quality score (all days): risk PASS +0.57% / BLOCK −0.15%; the market trending
+  WITH the alert −2.07%, against it +0.94%, quiet range +1.56%, volatile −2.43%; day type range −0.83% (12 days); Disha
+  only 3 live days (agrees +1.05%). Chasing a running trend is the costliest.
+- **Kept as a challenger:** after 15:50 every market day it is re-checked the same way (`data/decision_check.json`,
+  Trials scoreboard, Alert quality page "Does adding the other judges help?"), so it can win once Disha and the day
+  type have more live days. It replaces the quality score only if it wins there, on Mandeep's say-so.
+- Results don't move: no alert, account, rule or Lab result changed.
+
 ## 3.21: Trials scoreboard; market minutes without prices; AI rests after the plan's limit (2 Dec 2026)
 - **Mandeep (2 Dec):** "kya tangled hain or kaise system zada effective strong or clear kiya jaa sakta hai" → plan steps 1
   (one scoreboard for every trial) and 6 (the base) first: "okay go with it".

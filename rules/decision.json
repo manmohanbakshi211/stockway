@@ -1,0 +1,14 @@
+{
+  "about": "3.22: the decision score's bullets (live/decision.py): the quality score (3.19) plus what each other judge has been worth on top of it, learned from the graded record (each judge's worth = the average over days of the leftover, shrunk toward zero by 'shrink' days; 'passes' rounds of backfitting). Judges: risk (risk check verdict), regime (the market at that moment, per alert type), daytype (the day-type call so far, per alert type), disha (the Disha read agrees / against; 'disha_strong' points from 50 = strongly). min_score: the bar for its top list. Challenger only: re-checked daily against the quality score alone on the same number of alerts. Before release (12 days, 12 Nov to 2 Dec): +1.02% vs +1.40%, won 3 of 12 days: LOST.",
+  "valid_from": "2026-12-03",
+  "factors": [
+    "risk",
+    "regime",
+    "daytype",
+    "disha"
+  ],
+  "shrink": 5,
+  "passes": 2,
+  "min_score": 2.0,
+  "disha_strong": 10
+}

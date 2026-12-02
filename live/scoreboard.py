@@ -159,6 +159,14 @@ def judges(e, src: str, today: str) -> list:
                     "result": "beats taking every signal on the holdout" if sit.get("beats_holdout") else
                               "does not beat taking every signal on the holdout",
                     "decided": "the Auto pick account trades it only when it beats"})
+    dc = _j(d / "decision_check.json")
+    if dc.get("total"):
+        tq, ts_ = dc["total"].get("q") or {}, dc["total"].get("s") or {}
+        out.append({"group": "Judges and models", "id": "decision", "name": "Decision score (quality + risk + regime + day type + Disha)",
+                    "status": "win" if dc.get("verdict") == "wins" else "lose",
+                    "result": f"its top alerts {ts_.get('avg', '–')}% vs the quality score's {tq.get('avg', '–')}% on the same "
+                              f"{ts_.get('n', 0)} alerts; better on {dc.get('won_days', 0)} of {len(dc.get('by_day') or [])} days",
+                    "decided": "re-checked every day after the close (walk-forward); replaces the quality score only if it wins, your call"})
     try:
         from . import quality as QL
         since = str(_j(QL.RULES).get("valid_from") or today)[:10]
