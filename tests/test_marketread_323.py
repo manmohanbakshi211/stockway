@@ -28,7 +28,8 @@ def test_every_read_with_its_record_and_the_count(tmp_path, monkeypatch):
     assert r["disha"]["says"] == "up" and "54.9%" in r["disha"]["record"] and r["disha"]["strength"] == 24
     assert r["daytype"]["says"] == "down" and "83.6%" in r["daytype"]["record"] and r["daytype"]["trusted"] is True
     assert r["regime"]["says"] == "up" and r["rider"]["says"] == "up" and r["options"]["says"] == "down"
-    assert v["count"] == {"up": 3, "down": 2, "none": 0} and v["conflict"] and v["summary"].startswith("Mixed: 3 say up, 2 say down")
+    assert v["count"] == {"up": 3, "down": 2, "none": 1} and v["conflict"] and v["summary"].startswith("Mixed: 3 say up, 2 say down")
+    assert r["odrive"]["says"] == "none"                          # 3.25: the opening drive, no bars in this fake engine
     assert "mind_small" not in r                                   # no MindGame object: those reads are left out
 
 

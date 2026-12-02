@@ -1,0 +1,217 @@
+{
+ "stockway_pack": 1,
+ "id": "opening_drive",
+ "name": "Opening drive: gap and go, gap fade (index options)",
+ "version": 1,
+ "made": "2026-12-03",
+ "source": "Stockway 3.25 (Mandeep, 3 Dec 2026: why the 2 Dec gap-down morning was missed)",
+ "about": "Gap and go on Nifty / Bank Nifty options with real option prices and exits. The 5-year index study (rules/opening_drive.json) found it weak and uneven (59% to noon on 7% of days, 2023 47%); this file tests it as a trade. Lab and test bench only.",
+ "exits": {},
+ "strategies": [
+  {
+   "name": "Gap and go at 9:30 (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "gap",
+     "<",
+     -0.25
+    ],
+    [
+     "open_fall",
+     ">",
+     0.3
+    ],
+    [
+     "open_rise",
+     "<",
+     0.15
+    ]
+   ],
+   "win": [
+    15,
+    20
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "trail"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Opening drive (3.25): a 0.25% gap and a 0.3% move from the open the same way, without a bounce back past the open by more than 0.15%."
+  },
+  {
+   "name": "Gap and go at 9:30 (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "gap",
+     ">",
+     0.25
+    ],
+    [
+     "open_rise",
+     ">",
+     0.3
+    ],
+    [
+     "open_fall",
+     "<",
+     0.15
+    ]
+   ],
+   "win": [
+    15,
+    20
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "trail"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Opening drive (3.25): a 0.25% gap and a 0.3% move from the open the same way, without a bounce back past the open by more than 0.15%."
+  },
+  {
+   "name": "Gap and go at 9:45 (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "gap",
+     "<",
+     -0.25
+    ],
+    [
+     "open_fall",
+     ">",
+     0.3
+    ],
+    [
+     "open_rise",
+     "<",
+     0.15
+    ]
+   ],
+   "win": [
+    30,
+    35
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "trail"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Opening drive (3.25): a 0.25% gap and a 0.3% move from the open the same way, without a bounce back past the open by more than 0.15%."
+  },
+  {
+   "name": "Gap and go at 9:45 (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "gap",
+     ">",
+     0.25
+    ],
+    [
+     "open_rise",
+     ">",
+     0.3
+    ],
+    [
+     "open_fall",
+     "<",
+     0.15
+    ]
+   ],
+   "win": [
+    30,
+    35
+   ],
+   "exit": [
+    "std",
+    "chand",
+    "trail"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Opening drive (3.25): a 0.25% gap and a 0.3% move from the open the same way, without a bounce back past the open by more than 0.15%."
+  },
+  {
+   "name": "Gap fade at 9:45 (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "gap",
+     ">",
+     0.25
+    ],
+    [
+     "open_fall",
+     ">",
+     0.3
+    ]
+   ],
+   "win": [
+    30,
+    35
+   ],
+   "exit": [
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The other side: the gap is being filled by 9:45 (5-year index study: 47-49%, kept as a yardstick)."
+  },
+  {
+   "name": "Gap fade at 9:45 (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "gap",
+     "<",
+     -0.25
+    ],
+    [
+     "open_rise",
+     ">",
+     0.3
+    ]
+   ],
+   "win": [
+    30,
+    35
+   ],
+   "exit": [
+    "std",
+    "chand"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The other side: the gap is being filled by 9:45 (5-year index study: 47-49%, kept as a yardstick)."
+  }
+ ],
+ "cannot_test": []
+}

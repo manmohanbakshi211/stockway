@@ -120,6 +120,24 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.25: with-the-Nifty gate (4th shadow list) and the opening drive (gap and go): tested, both weak, both in shadow (3 Dec 2026)
+- **Mandeep (3 Dec, "banao"):** after "why did we miss 2 Dec": Nifty gapped down (25,893 → 25,801) and fell to 25,549 by
+  10:51; Trend Rider's 9:30 puts were right but cut at 9:45 ("no move"), 8 accounts bought puts at 10:50 at the low, and
+  58 call buys before 11:00 lost ₹1.17L against the falling market.
+- **1. With-the-Nifty gate, tested on 19 days of graded alerts:** stock alerts against the Nifty (the Nifty on the other
+  side of its VWAP and moving the other way on the day) −0.89% vs +1.02% with it (13 of 18 days); but INSIDE the quality
+  list the gap shrinks (+0.82% vs +1.56%, worse on only 6 of 13 days): the quality score already avoids much of it.
+  Built as a 4th shadow list "+ with the Nifty" (`quality.against_index`, `data.quality.send_gate`): Alert quality page
+  and Trials scoreboard. A weak candidate.
+- **2. Opening drive (gap and go), tested on ~5 years of 1-minute Nifty and Bank Nifty (2,418 index-days):** a 0.25%
+  gap and a 0.3% move from the open the same way by 9:30 (6.7% of days): kept going until 11:00 on 55.8%, until 12:00 on
+  58.9% (+6.8 bp), until the close on 54.6%; by year 47% (2023) to 60% (2024); one of many rules tried, so not
+  significant. The first move alone is a coin flip; a gap being filled by 9:30 did worse (47%). 2 Dec qualified (gap
+  −0.36%, −0.53% since the open at 9:30). Built: a read at the top of the Market read card from 9:30 to 12:00 with its
+  record (`live/marketread.opening_drive`, `rules/opening_drive.json`), and `rules/strategy_files/opening_drive.json`
+  (16 Lab rules: gap and go at 9:30 / 9:45 and gap fade, real option prices, std / chandelier / trail exits) to upload.
+- Neither reaches "high probability": no alert, Telegram message, paper trade or Lab result changes.
+
 ## 3.24: a third shadow list: Quality + the right side of VWAP; the AutoTrend OI software tested and not built (3 Dec 2026)
 - **Mandeep (3 Dec):** a video selling "AutoTrend" (intraday change in call vs put OI, PCR of that change: below 1 sell,
   above 1 or 1.5 buy, "use after 10:30", "most accurate near 2 pm", enter near VWAP) → "how effective, can we make the

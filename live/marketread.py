@@ -139,11 +139,44 @@ def options(e, sym) -> dict:
                 f"{lab or '–'}" + (f"; put-call ratio {pcr:.2f}" if isinstance(pcr, (int, float)) else ""), "not graded")
 
 
+def opening_drive(e, sym) -> dict:
+    """3.25 Gap and go (rules/opening_drive.json): a gap of gap_min % and, from 9:30, a move of drive_min % from today's
+    open the same way; read until `until` (noon), with its 5-year record."""
+    ix = sym if sym in INDEXES else "NIFTY"
+    try:
+        c = json.loads((Path(__file__).resolve().parents[1] / "rules" / "opening_drive.json").read_text())
+    except Exception:
+        c = {"gap_min": 0.25, "drive_min": 0.3, "from": "09:30", "until": "12:00", "record": "not graded"}
+    name, rec = "Opening drive (gap and go)", c.get("record") or "not graded"
+    now = e.clock.now()
+    hm = now.strftime("%H:%M")
+    m = (getattr(e, "metrics", {}) or {}).get(ix) or {}
+    spot, ch = m.get("spot"), m.get("chg_pct")
+    try:
+        bars = e.charts.today_bars(ix) if getattr(e, "charts", None) else []
+    except Exception:
+        bars = []
+    if not spot or ch is None or not bars:
+        return _one("odrive", name, "until noon", "none", detail="no read (needs today's prices)", record=rec, of=ix)
+    if hm < str(c.get("from", "09:30")):
+        return _one("odrive", name, "until noon", "none", detail=f"forming: read from {c.get('from')}", record=rec, of=ix)
+    if hm > str(c.get("until", "12:00")):
+        return _one("odrive", name, "until noon", "none", detail=f"over for today (it reads until {c.get('until')})", record=rec, of=ix)
+    pc = float(spot) / (1 + float(ch) / 100)
+    o = float(bars[0][1])
+    gap, drive = (o / pc - 1) * 100, (float(spot) / o - 1) * 100
+    g, dmin = float(c.get("gap_min", 0.25)), float(c.get("drive_min", 0.3))
+    says = "down" if (gap <= -g and drive <= -dmin) else "up" if (gap >= g and drive >= dmin) else "none"
+    det = f"gap {gap:+.2f}%, since the open {drive:+.2f}%" + ("" if says != "none" else
+                                                                f" (needs a {g}% gap and a {dmin}% move the same way)")
+    return _one("odrive", name, "until noon", says, min(100, abs(drive) * 100) if says != "none" else None, det, rec, None, ix)
+
+
 def read(e, sym: str, mg=None) -> dict:
     sym = sym.upper()
     day = e.clock.now().date().isoformat()
-    rows = [disha(e.data_dir, sym, day), daytype(e.data_dir, sym, day), *mind(mg, sym), rider(e, sym), regime(e, sym),
-            options(e, sym)]
+    rows = [opening_drive(e, sym), disha(e.data_dir, sym, day), daytype(e.data_dir, sym, day), *mind(mg, sym), rider(e, sym),
+            regime(e, sym), options(e, sym)]
     n = {k: sum(1 for r in rows if r["says"] == k) for k in ("up", "down", "none")}
     rec_rows = [r for r in rows if r["id"] in ("disha", "daytype") and r["says"] != "none"]
     if n["up"] and n["down"]:
@@ -156,5 +189,5 @@ def read(e, sym: str, mg=None) -> dict:
     return {"sym": sym, "day": day, "at": dt.datetime.now(IST).strftime("%H:%M"), "reads": rows, "count": n,
             "conflict": bool(n["up"] and n["down"]), "summary": sm,
             "measured": [f"{r['name']}: {r['says']}" for r in rec_rows],
-            "note": "Information only: no alert or trade uses this list. Only Disha and the day type have a record measured "
-                    "on days they never saw; the rest are on trial or descriptive."}
+            "note": "Information only: no alert or trade uses this list. Disha, the day type and the opening drive have a "
+                    "record measured on days they never saw; the rest are on trial or descriptive."}

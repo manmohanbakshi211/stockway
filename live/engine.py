@@ -2501,7 +2501,8 @@ class LiveEngine:
             from .quality import verdict as quality_verdict
             if not is_practice(self.source):
                 qv = quality_verdict(a, self.data_dir, self.source or "upstox", self.log,
-                                     vs_vwap_pct=(self.metrics.get(a.get("sym")) or {}).get("vs_vwap_pct"))
+                                     vs_vwap_pct=(self.metrics.get(a.get("sym")) or {}).get("vs_vwap_pct"),
+                                     nifty=self.metrics.get("NIFTY"))
                 if qv:
                     a["data"]["quality"] = qv
         except Exception as e:

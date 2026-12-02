@@ -476,6 +476,16 @@ def static_checks(cfg: dict | None = None) -> list:
                   and "strict" in (_bk.cfg().get("books") or {}),
                   f"pass bar: {sc['min_trades']}+ learn trades, t at the multiple-testing bar, {sc['min_hold']}+ holdout trades, "
                   f"beats coin flips (one every {sc['coin_every_min']} min, bench only); runs after {sc['run_after']}"))
+    try:                                                  # 3.25: the Nifty gate (4th shadow list) and the opening drive read
+        from live import quality as _q25, marketread as _mr25
+        es25 = inspect.getsource(_eng.LiveEngine)
+        ok25 = (hasattr(_q25, "against_index") and 'nifty=self.metrics.get("NIFTY")' in es25 and hasattr(_mr25, "opening_drive")
+                and (Path(__file__).resolve().parents[1] / "rules" / "opening_drive.json").exists()
+                and (Path(__file__).resolve().parents[1] / "rules" / "strategy_files" / "opening_drive.json").exists())
+        out.append(_c("nifty_gate_odrive", "With-the-Nifty gate (shadow list) and the opening drive read + strategy file (3.25)", ok25,
+                      "shadow / information only; Lab tests the gap-and-go file once it is uploaded"))
+    except Exception as e:
+        out.append(_c("nifty_gate_odrive", "Nifty gate and opening drive", False, f"could not load: {e}"))
     try:                                                  # 3.23: Market read, every direction read side by side
         from live import marketread as _mr23
         ok23 = all(hasattr(_mr23, f) for f in ("read", "disha", "daytype", "mind", "rider", "regime", "options"))

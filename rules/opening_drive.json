@@ -1,0 +1,8 @@
+{
+  "about": "3.25 Opening drive (gap and go), a read in the Market read card and a strategy file for the Lab (rules/strategy_files/opening_drive.json). The bullets: a gap of at least gap_min % from yesterday's close and, by 9:30 / 9:45, a move of at least drive_min % from today's open the same way. Measured before release on ~5 years of 1-minute Nifty and Bank Nifty (2022-01-04 to 2026-12-01, 2,418 index-days): at 9:30 it happened on 163 index-days (6.7%); the index kept going its way until 11:00 on 55.8% (+2.8 bp), until 12:00 on 58.9% (+6.8 bp), until the close on 54.6% (+9.3 bp); at 9:45 (198 index-days) 54% / 57% / 56%. By year (to 11:00, 9:30): 2022 57%, 2023 47%, 2024 60%, 2025 52%, 2026 58%. Weak and uneven, and one of many rules tried on the same data: not significant after that. The first move alone (any day) is a coin flip (50%); a gap that the first 15 minutes fades did worse (47%). Information and Lab trial only: no alert or paper trade uses it.",
+  "gap_min": 0.25,
+  "drive_min": 0.3,
+  "from": "09:30",
+  "until": "12:00",
+  "record": "5 years, 7% of days: kept going until 12:00 on 59% (2023: 47%); weak and uneven"
+}

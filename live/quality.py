@@ -181,10 +181,23 @@ def vwap_wrong(direction, vs_vwap_pct, is_index, c: dict | None = None):
     return al < float((c.get("vwap_wrong_side") or {}).get(cls(is_index), -0.15))
 
 
-def verdict(a: dict, data_dir, source: str = "upstox", log=None, vs_vwap_pct=None) -> dict | None:
+def against_index(direction, is_index, nifty: dict | None) -> bool | None:
+    """3.25: a stock alert against the Nifty: the Nifty on the other side of its VWAP AND moving the other way on the
+    day (an up alert with the Nifty below VWAP and down). None for index alerts or without the Nifty's prices."""
+    if is_index or direction not in ("up", "down") or not nifty:
+        return None
+    v, ch = nifty.get("vs_vwap_pct"), nifty.get("chg_pct")
+    if v is None or ch is None:
+        return None
+    s = 1 if direction == "up" else -1
+    return float(v) * s < 0 and float(ch) * s < 0
+
+
+def verdict(a: dict, data_dir, source: str = "upstox", log=None, vs_vwap_pct=None, nifty: dict | None = None) -> dict | None:
     """{"q", "n", "up", "take", "send", "vwap_wrong", "send_vwap", "day"} for a directional alert with an option idea;
     None when there is no model. take: the Quality pick account may buy it. send: it would go to Telegram under the
-    quality rule (shadow). send_vwap (3.24, shadow): the same, except when the price is on the wrong side of VWAP."""
+    quality rule (shadow). send_vwap (3.24, shadow): the same, except when the price is on the wrong side of VWAP.
+    send_gate (3.25, shadow): send_vwap, except stock alerts against the Nifty (nifty: its vs_vwap_pct and chg_pct)."""
     if a.get("direction") not in ("up", "down") or not a.get("kind"):
         return None
     m = model(data_dir, source, log)
@@ -194,8 +207,10 @@ def verdict(a: dict, data_dir, source: str = "upstox", log=None, vs_vwap_pct=Non
     q, n, up = score(m, a["kind"], a.get("is_index"), float(a.get("ts") or 0), c)
     good = n >= int(c["min_type_n"]) and q >= float(c["min_q"])
     vw = vwap_wrong(a.get("direction"), vs_vwap_pct, a.get("is_index"), c)
+    ag = against_index(a.get("direction"), a.get("is_index"), nifty)
     return {"q": q, "n": n, "up": up, "take": bool(good and a.get("option")), "send": bool(good),
-            "vwap_wrong": vw, "send_vwap": bool(good and vw is False), "day": m.get("day")}
+            "vwap_wrong": vw, "send_vwap": bool(good and vw is False), "against_index": ag,
+            "send_gate": bool(good and vw is False and not ag), "day": m.get("day")}
 
 
 def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) -> dict:
@@ -217,11 +232,12 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
             qv = (json.loads(data or "{}").get("quality") or {})
         except Exception:
             continue
-        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap")})
+        d = days.setdefault(day, {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap", "gate")})
         ok = o60 is not None and o60 != 0 and (age or 0) >= int(c["min_age_s"])
         v = max(-clip, min(clip, float(o60))) if ok else None
         for key, on in (("old", (sev or 0) >= 3), ("new", bool(qv.get("send"))),
-                        ("both", (sev or 0) >= 3 and bool(qv.get("send"))), ("vwap", bool(qv.get("send_vwap")))):
+                        ("both", (sev or 0) >= 3 and bool(qv.get("send"))), ("vwap", bool(qv.get("send_vwap"))),
+                        ("gate", bool(qv.get("send_gate")))):
             if not on:
                 continue
             g = d[key]
@@ -230,7 +246,7 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
                 g["graded"] += 1
                 g["sum"] += v
                 g["up"] += v > 0
-    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap")}
+    out, tot = [], {k: {"n": 0, "graded": 0, "sum": 0.0, "up": 0} for k in ("old", "new", "both", "vwap", "gate")}
     for day in sorted(days):
         row = {"day": day}
         for k, g in days[day].items():

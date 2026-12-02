@@ -182,6 +182,14 @@ def judges(e, src: str, today: str) -> list:
                     "result": (f"{v['avg']:+.2f}% ({v.get('graded', 0)} graded) vs the quality list {n['avg']:+.2f}%"
                                if v.get("avg") is not None and n.get("avg") is not None else f"shadow since {since}: nothing graded yet"),
                     "decided": "the Quality pick account takes this filter only if it wins over 1-2 weeks (your call)"})
+        gt = t.get("gate") or {}
+        gg = min(int(gt.get("graded") or 0), int(v.get("graded") or 0))
+        out.append({"group": "Judges and models", "id": "quality_gate", "name": "Quality + VWAP side + with the Nifty vs Quality + VWAP side",
+                    "status": ("waiting" if not gt.get("n") else "learning" if gg < 200 else
+                               "win" if (gt.get("avg") or -99) > (v.get("avg") or -99) else "lose"),
+                    "result": (f"{gt['avg']:+.2f}% ({gt.get('graded', 0)} graded) vs {v['avg']:+.2f}%"
+                               if gt.get("avg") is not None and v.get("avg") is not None else f"shadow since {since}: nothing graded yet"),
+                    "decided": "shadow only; a filter for the Quality pick account only if it wins (your call)"})
         out.append({"group": "Judges and models", "id": "alert_quality", "name": "Alert quality score vs Telegram's strength 3+",
                     "status": st if (o.get("n") or n.get("n")) else "waiting",
                     "result": (f"quality list {n['avg']:+.2f}% ({n.get('graded', 0)} graded) vs Telegram {o['avg']:+.2f}% "
