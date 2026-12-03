@@ -120,6 +120,26 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.1: Best buy's stop comes from the chart; a far stop needs 2x reward (3 Dec 2026)
+- **Mandeep (3 Dec, 13:06):** "stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein
+  sl hit trap mein hum na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki
+  umeed honi chahiye".
+- **Best buy now:** the alert's chart stop (`data.levels.stop`, the named level past which the idea is wrong) must sit on
+  the right side of the price; its distance on the option (delta 0.5 x the underlying's distance / the premium) of
+  20%+ needs the chart's reward / risk (`levels.rr`) of 2 or more, else no trade. Out on a 5-minute candle CLOSE past
+  that level (a quick sweep through it does not count); the premium stop is only the cap, -30%. Sizing 1.8% at risk
+  over the 30% cap (~Rs30K a trade on Rs5L). The 55% floor and the 5-minute reversal stay.
+- **Checked before release** (11 recorded days, minute asks / bids, 0.5% costs, Rs30K a trade, first 15 a day, one per
+  stock, averaged over 200 orderings of alerts that came in the same second; 19 Nov alone had ~60 at once and which 15
+  got in moved the result by about Rs1L): with the 2x rule and the chart-close stop +13.1% a trade, ~Rs17.9K a day
+  over the 16 live days (10-90%: 15.1K-21.5K; 10.9K without 19 Nov), 7 of 11 signal days green; the same with the
+  fixed -20% stop +14.4% (8 of 11); without the 2x rule +5.8% / +7.6% (4 of 11). A stop on a touch of the level did
+  a little worse than one on a close. So the 2x rule is what helps most; the chart stop costs ~1% a trade on these
+  days, and the account **Best buy · fixed -20% stop** (`best_buy_pct`, same entries and rule) runs next to it so
+  live days decide.
+- Gun pieces: `Books._chart_rr` (an account's `chart_rr`), the `lvl` plan (a level checked on candle closes in
+  `PaperBook._reversal`), `exit_view` words for it.
+
 ## 3.30: Best buy, one option-buying account built from everything that worked (3 Dec 2026)
 - **Mandeep (3 Dec, 12:34):** "apni taraf se ek achha fusion dekho har ek feature se or 1 single best option buying
   account banao ... trail exit or agar peak se reversal ho toh confirmation milne system se or minimum 55% of profit

@@ -84,6 +84,10 @@ def exit_view(t: dict) -> dict | None:
             lv = RiderPlan.from_dict(pj).levels()
             return {"style": "rider", "stop": lv["stop"], "target": None, "d": d,
                     "words": "Trend Rider exit: stop on a 5-minute close, then an ATR trail"}
+        if st == "lvl":                                   # 3.30.1: Best buy's chart-level stop
+            return {"style": "lvl", "stop": pj.get("ustop"), "target": None, "d": d,
+                    "words": f"stop on a {int(pj.get('tf') or 5)}-minute close past the chart level (a quick dip through it "
+                             "does not count), the premium stop only as the cap"}
         if st == "chart":
             from lab.chart_exit import ChartPlan
             lv = ChartPlan.from_dict(pj).levels()
@@ -341,6 +345,11 @@ class PaperBook:
             t["target"] = round(entry * 100, 2)            # no premium target: the chart decides
             t["stop"] = round(entry * (1 - float(ec["emergency_premium_pct"]) / 100), 2)
             t["hold_max"] = 400
+        elif plan and t["und_entry"] and plan.get("style") == "lvl" and plan.get("ustop") is not None:
+            import json as _json                          # 3.30.1: out on a candle close past the chart level (_reversal)
+            if (1 if opt["side"] == "CE" else -1) * (t["und_entry"] - float(plan["ustop"])) <= 0:
+                return self._skip("price already through the chart stop")
+            t["plan"] = _json.dumps({"style": "lvl", "ustop": float(plan["ustop"]), "tf": int(plan.get("tf") or 5)})
         elif plan and t["und_entry"] and plan.get("R"):   # chart-level exit: stop / target on the underlying (lab/exits.py)
             import json as _json
             from lab.exits import PREM_STOP, STYLES, LivePlan
@@ -499,6 +508,8 @@ class PaperBook:
                     lp = mem[1] if mem and mem[0] == t["plan"] else ChartPlan.from_dict(pj)
                     why = lp.check(und.ltp if und and und.ltp else None, inst.ltp, now.timestamp())
                     reason = REASONS.get(why) if why else None
+                elif pj.get("style") == "lvl":            # 3.30.1: checked on candle closes in _reversal
+                    pass
                 else:
                     from lab.exits import LivePlan
                     lp = LivePlan.from_dict(pj)
@@ -519,8 +530,8 @@ class PaperBook:
                     reason = "trailing stop"
             if not reason and c.get("keeper") and d > 0 and t.get("manual") != 4:
                 reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
-            if not reason and c.get("reversal") and d > 0 and t.get("manual") != 4:
-                reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade
+            if not reason and (c.get("reversal") or '"lvl"' in str(t.get("plan") or "")) and d > 0 and t.get("manual") != 4:
+                reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade / its level broke
             if reason:
                 pass
             elif force_close or now.strftime("%H:%M") >= c["exit_time"]:
@@ -556,21 +567,33 @@ class PaperBook:
         r = self.cfg.get("reversal") or {}
         if und is None or not getattr(und, "ltp", None) or not t.get("entry"):
             return None
-        k = max(1, int(r.get("tf_min") or 5))
-        b = int((now.timestamp() - now.replace(hour=9, minute=15, second=0, microsecond=0).timestamp()) // (60 * k))
-        px = float(und.ltp)
         st = self._rv.get(t["id"])
         if st is None:
-            st = self._rv[t["id"]] = {"b": b, "h": px, "l": px, "c": px, "prev": None, "partial": True, "arm": None}
-        if st["arm"] is None and (float(peak or 0) / float(t["entry"]) - 1) * 100 >= float(r.get("arm_pct") or 10):
+            import json as _json
+            try:
+                pj = _json.loads(t.get("plan") or "null") or {}
+            except Exception:
+                pj = {}
+            lv = pj.get("ustop") if isinstance(pj, dict) and pj.get("style") == "lvl" else None   # 3.30.1
+            k0 = max(1, int(r.get("tf_min") or (pj.get("tf") if isinstance(pj, dict) else None) or 5))
+            st = self._rv[t["id"]] = {"b": None, "h": None, "l": None, "c": None, "prev": None, "partial": True, "arm": None,
+                                      "ustop": float(lv) if lv is not None else None, "k": k0}
+        k = st["k"]
+        b = int((now.timestamp() - now.replace(hour=9, minute=15, second=0, microsecond=0).timestamp()) // (60 * k))
+        px = float(und.ltp)
+        if st["b"] is None:
+            st.update(b=b, h=px, l=px, c=px)
+        if r and st["arm"] is None and (float(peak or 0) / float(t["entry"]) - 1) * 100 >= float(r.get("arm_pct") or 10):
             st["arm"] = b
         if b == st["b"]:
             st["h"], st["l"], st["c"] = max(st["h"], px), min(st["l"], px), px
             return None
         why = None                                        # candle st["b"] has closed
         prev = st["prev"]
-        if prev is not None and st["arm"] is not None and st["b"] >= st["arm"]:
-            up = str(t.get("side") or "CE").upper() != "PE"
+        up = str(t.get("side") or "CE").upper() != "PE"
+        if st["ustop"] is not None and ((up and st["c"] < st["ustop"]) or (not up and st["c"] > st["ustop"])):
+            why = f"chart stop ({k}-min close)"           # 3.30.1: a close past the level, not a quick dip through it
+        elif r and prev is not None and st["arm"] is not None and st["b"] >= st["arm"]:
             if (up and st["c"] < prev[1]) or (not up and st["c"] > prev[0]):
                 why = f"reversal confirmed ({k}-min close)"
         st.update(prev=None if st["partial"] else (st["h"], st["l"]), partial=False, b=b, h=px, l=px, c=px)

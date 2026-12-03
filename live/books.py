@@ -258,8 +258,11 @@ class Books:
                     #                                                     sizing (capital x risk_pct over the stop) decide
                     if mirror:                                # 2.56.2: exactly the main account's trade, same lots
                         risk = {**risk, "verdict": "PASS", "lots": int(main.get("lots") or 1)}
+                    lvl = None
                     if (sp.get("pick") or {}).get("risk_pass") and risk.get("verdict") != "PASS":
                         why = "risk check: " + "; ".join((risk.get("reasons") or ["not PASS"])[:1])
+                    elif sp.get("chart_rr") and (cr := self._chart_rr(a, state, sp["chart_rr"]))[0]:
+                        why = cr[0]                       # 3.30.1: the chart's stop and the reward it allows decide
                     elif sp.get("exit_style") and sp["exit_style"] != "premium" \
                             and not ((a.get("data") or {}).get("plan_R") or {}).get(sp["exit_style"]):
                         why = "no chart risk for this alert (trailing exit needs 5-minute bars)"
@@ -271,6 +274,10 @@ class Books:
                         a2 = {**a, "data": {**(a.get("data") or {}), "risk": risk}}
                         if sp.get("exit_list"):           # 3.30: [target %, stop %, max minutes, trail start %, keep]
                             a2["data"]["factory"] = {"exit": list(sp["exit_list"]), "premium": True}
+                            if sp.get("chart_rr") and sp["chart_rr"].get("level_stop") and cr[1] is not None:
+                                lvl = cr[1]               # 3.30.1: out on a candle close past the chart level
+                                a2["data"]["factory"]["plan"] = {"style": "lvl", "ustop": lvl,
+                                                                 "tf": int(sp["chart_rr"].get("tf_min") or 5)}
                         if sp.get("exit_style") and sp["exit_style"] != "premium":   # 2.56: its own exit, every alert
                             st = sp["exit_style"]
                             a2["data"]["factory"] = {"plan": {"style": st, "R": float(a["data"]["plan_R"][st])}}
@@ -289,6 +296,34 @@ class Books:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an alert: {e}")
         return out
+
+    @staticmethod
+    def _chart_rr(a: dict, state, cr: dict) -> tuple:
+        """3.30.1 (Mandeep, 3 Dec 2026: "stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap
+        mein sl hit trap mein hum na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke
+        double ki umeed honi chahiye"). The alert's chart stop (data.levels.stop: the named level past which the idea is
+        wrong) must sit on the right side of the price. Its distance on the option (delta x the underlying's distance /
+        the option's price; delta 0.5 when the alert carries none) of far_pct or more needs the chart's reward / risk
+        (data.levels.rr) of at least min_rr. Returns (why not | None, the stop level)."""
+        d = a.get("data") or {}
+        lv = d.get("levels") or {}
+        stop = lv.get("stop")
+        up = a.get("direction") == "up"
+        und = state.get(a.get("und_key")) if (state is not None and a.get("und_key")) else None
+        S = float(und.ltp) if und is not None and getattr(und, "ltp", None) else float(a.get("price") or 0)
+        if stop is None or not S or (up and float(stop) >= S) or (not up and float(stop) <= S):
+            return "no chart stop on the right side of the price", None
+        o = a.get("option") or {}
+        inst = state.get(o.get("key")) if (state is not None and o.get("key")) else None
+        P = float((inst.ask or inst.ltp) if inst is not None and inst.ltp else (o.get("ltp") or 0))
+        if P <= 0:
+            return "no live price for the option", None
+        far = abs(float(o.get("delta") or cr.get("delta") or 0.5)) * abs(S - float(stop)) / P * 100
+        rr = float(lv.get("rr") or 0)
+        if far >= float(cr.get("far_pct", 20)) and rr < float(cr.get("min_rr", 2)):
+            return (f"chart stop {far:.0f}% away on the option needs {float(cr.get('min_rr', 2)):g}x reward, "
+                    f"the chart gives {rr:.1f}x"), None
+        return None, float(stop)
 
     # ------------------------------------------------------------------ 2.58: the "Multiverse pick" account
     def has_multiverse(self) -> bool:

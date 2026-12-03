@@ -42,10 +42,10 @@ MAIN = {"capital": 500000, "risk_pct": 1.0, "max_daily_loss_pct": 3.0, "target_p
 OPT = {"key": "O1", "label": "S1 100 CE", "side": "CE", "lot": 100}
 
 
-def _alert(i, key="O1", sym="S1", kind="sharp_move", mp=60, side="CE", risk="BLOCK"):
+def _alert(i, key="O1", sym="S1", kind="sharp_move", mp=60, side="CE", risk="BLOCK", stop=496.0, rr=1.5):
     return {"id": i, "sym": sym, "kind": kind, "severity": 1, "direction": "up" if side == "CE" else "down", "title": "t",
             "und_key": "UND", "day": DAY, "option": {"key": key, "label": f"{sym} 100 {side}", "side": side, "lot": 100},
-            "data": {"model_p": mp, "risk": {"verdict": risk, "lots": 1}}}
+            "data": {"model_p": mp, "risk": {"verdict": risk, "lots": 1}, "levels": {"stop": stop, "rr": rr}}}
 
 
 @pytest.fixture
@@ -59,11 +59,15 @@ def _trade(st, src="upstox#best_buy"):
 
 
 def test_rules_file_has_best_buy():
-    b = json.loads(Path("rules/paper_books.json").read_text())["books"]["best_buy"]
+    bs = json.loads(Path("rules/paper_books.json").read_text())["books"]
+    b = bs["best_buy"]
     assert b["pick"]["min_model_p"] == 50 and b["pick"]["own_risk"] and b["pick"]["first_per_sym"]
     assert "unusual_options" in b["pick"]["skip_kinds"] and "trend_rider" in b["pick"]["skip_kinds"]
-    assert b["exit_list"] == [None, 20, 400, 10, 0.55]
+    assert b["exit_list"] == [None, 30, 400, 10, 0.55]                       # 3.30.1: -30% only as the cap
+    assert b["chart_rr"] == {"far_pct": 20, "min_rr": 2, "delta": 0.5, "level_stop": True, "tf_min": 5}
     assert b["paper"]["reversal"] == {"tf_min": 5, "arm_pct": 10} and b["paper"]["max_trades_day"] == 15
+    c = bs["best_buy_pct"]                                                    # the fixed -20% stop, to compare
+    assert c["exit_list"] == [None, 20, 400, 10, 0.55] and c["chart_rr"]["level_stop"] is False
 
 
 def test_picks_model_50_minus_losing_types(books):
@@ -76,13 +80,47 @@ def test_picks_model_50_minus_losing_types(books):
 
 def test_takes_it_with_its_own_sizing_even_when_the_risk_check_blocks(books):
     st, bs = books
-    out = bs.consider(_alert(1), _state(_t(10, 0), O1=10.0), _t(10, 0))
-    assert out["best_buy"] == "taken"
+    # chart stop 496 under 500: 4 points x delta 0.5 / Rs10 = 20% away on the option -> needs 2x reward
+    out = bs.consider(_alert(1, rr=2.4), _state(_t(10, 0), O1=10.0), _t(10, 0))
+    assert out["best_buy"] == "taken" and out["best_buy_pct"] == "taken"
     t = _trade(st)
-    assert t["trail"] == "10,0.55" and t["stop"] == pytest.approx(8.0) and t["hold_max"] == 400
-    # capital 5L x 1.2% = Rs6,000 at risk over a 20% stop on Rs1,000 a lot -> 5 lots (max_lots 5)
-    assert t["lots"] == 5
-    assert bs.consider(_alert(2), _state(_t(10, 5), O1=10.0), _t(10, 5))["best_buy"] == "already traded this stock today"
+    assert t["trail"] == "10,0.55" and t["stop"] == pytest.approx(7.0) and t["hold_max"] == 400
+    assert json.loads(t["plan"]) == {"style": "lvl", "ustop": 496.0, "tf": 5}
+    assert t["lots"] == 5                                 # 5L x 1.8% = Rs9,000 over a 30% stop on Rs1,000 a lot (max 5)
+    tp = _trade(st, "upstox#best_buy_pct")
+    assert tp["stop"] == pytest.approx(8.0) and not tp["plan"]                # fixed -20%, no level stop
+    assert bs.consider(_alert(2, rr=2.4), _state(_t(10, 5), O1=10.0), _t(10, 5))["best_buy"] == "already traded this stock today"
+
+
+def test_far_chart_stop_needs_twice_the_reward(books):
+    st, bs = books
+    out = bs.consider(_alert(1, rr=1.5), _state(_t(10, 0), O1=10.0), _t(10, 0))
+    assert out["best_buy"] == "chart stop 20% away on the option needs 2x reward, the chart gives 1.5x"
+    out = bs.consider(_alert(2, sym="S2", key="O2", stop=498.0, rr=1.0), _state(_t(10, 0), O2=10.0), _t(10, 0))
+    assert out["best_buy"] == "taken"                     # 10% away: no reward rule
+    out = bs.consider(_alert(3, sym="S3", key="O3", stop=501.0), _state(_t(10, 0), O3=10.0), _t(10, 0))
+    assert out["best_buy"] == "no chart stop on the right side of the price"
+
+
+def test_chart_stop_needs_a_close_not_a_sweep(books):
+    st, bs = books
+    bs.consider(_alert(1, rr=2.4), _state(_t(10, 0), O1=10.0), _t(10, 0))
+    bk = bs.books["best_buy"]
+    for (h, m), o1, und in (((10, 1), 9.5, 499), ((10, 6), 9.0, 495), ((10, 7), 9.4, 499)):   # dips to 495, closes 499
+        bk.update(_state(_t(h, m), und=und, O1=o1), _t(h, m))
+    bk.update(_state(_t(10, 10, 5), und=499, O1=9.4), _t(10, 10, 5))                         # 10:05 candle closed 499
+    assert _trade(st)["status"] == "open"
+    for (h, m, s_), o1, und in (((10, 12, 0), 8.8, 497), ((10, 14, 30), 8.6, 495.5), ((10, 15, 3), 8.6, 495.5)):
+        bk.update(_state(_t(h, m, s_), und=und, O1=o1), _t(h, m, s_))
+    t = _trade(st)
+    assert t["status"] == "closed" and t["reason"] == "chart stop (5-min close)"
+
+
+def test_premium_cap_still_stops_at_minus_30(books):
+    st, bs = books
+    bs.consider(_alert(1, rr=2.4), _state(_t(10, 0), O1=10.0), _t(10, 0))
+    bs.books["best_buy"].update(_state(_t(10, 1), und=499, O1=6.9), _t(10, 1))
+    assert _trade(st)["reason"] == "stop loss"
 
 
 def _book(tmp_path, side="CE"):

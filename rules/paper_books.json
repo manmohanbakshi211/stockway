@@ -751,9 +751,9 @@
    "paper": {}
   },
   "best_buy": {
-   "name": "Best buy · model 50+, 55% floor + 5-min reversal",
-   "short": "Alerts the conviction model gives 50%+, one per stock, trailed: keeps at least 55% of the best gain and exits when a 5-minute candle turns against it",
-   "explain": "3.30 (Mandeep, 3 Dec 2026: 'apni taraf se ek achha fusion dekho har ek feature se or 1 single best option buying account banao ... trail exit or agar peak se reversal ho toh confirmation milne system se or minimum 55% of profit toh lena hi hai peak se ... jo best time frame ho'). Entry: any directional alert with model_p >= 50 (the conviction model, live/learn.py), except the alert types that lost on 22 live days (unusual_options, trend_rider, volume_surge, setup_ema_pullback, order_flow); one trade per stock a day, at most 15 a day and 15 open. Its own sizing (capital set in the app x 1.2% at risk over a 20% stop = about Rs30K a trade on Rs5L), not the main risk check, which blocked 348 of the 381 such alerts. Exit: stop -20%; once +10%, out if the gain falls to 55% of its best; once +10%, out when a 5-minute candle of the stock / index closes past the previous candle's low (call) or high (put); else the day's exit time. Checked before release on 11 recorded days (6 Nov - 2 Dec, minute asks / bids, 0.5% costs, Rs30K a trade, the first 15 alerts a day, one per stock): 80 trades, +9.2% a trade, +Rs2.20L over 16 live days (+Rs13.8K a day on average; 5 of 11 signal days green, worst -Rs17K, best +Rs1.14L, one day carries half of it); the +20% / -20% / 60 min exit made +3.8%; 1-minute candles +4.9%, 3-minute +6.5%, 15-minute +7.7%. Halves of the days: +12.9% / +4.9%. Not proven (day-level luck chance ~20%). Paper only.",
+   "name": "Best buy · model 50+, chart stop, 55% floor + 5-min reversal",
+   "short": "Alerts the conviction model gives 50%+, one per stock; stop on a 5-minute close past the chart level (cap -30%); a far stop needs 2x reward; keeps at least 55% of the best gain and exits on a 5-minute reversal",
+   "explain": "3.30 / 3.30.1 (Mandeep, 3 Dec 2026: '1 single best option buying account ... trail exit or agar peak se reversal ho toh confirmation ... minimum 55% of profit ... jo best time frame ho' and 'stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein ... na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki umeed honi chahiye'). Entry: any directional alert with model_p >= 50 (the conviction model, live/learn.py), except the alert types that lost on 22 live days (unusual_options, trend_rider, volume_surge, setup_ema_pullback, order_flow); the alert's chart stop (the named level past which the idea is wrong) must be on the right side of the price; if that stop is 20%+ away on the option (delta 0.5 x the distance / the premium), the chart's reward must be 2x the risk or more, else no trade. One trade per stock a day, at most 15 a day and 15 open; its own sizing (capital set in the app x 1.8% at risk over the 30% cap = about Rs30K a trade on Rs5L), not the main risk check (which blocked 348 of the 381 model 50+ alerts). Exit: out on a 5-minute candle CLOSE past the chart stop (a quick sweep through the level does not count); the premium stop only as the cap, -30%; once +10%, out if the gain falls to 55% of its best; once +10%, out when a 5-minute candle closes below the previous candle's low (call) / above its high (put); else the day's exit time. Checked before release on 11 recorded days (6 Nov - 2 Dec; minute asks / bids, 0.5% costs, Rs30K a trade, the first 15 alerts a day, one per stock, 200 orderings of alerts in the same second): +13.1% a trade, about Rs17.9K a day over the 16 live days (10-90%: Rs15.1K-21.5K; Rs10.9K without 19 Nov), 7 of 11 signal days green; the same without the 2x rule +5.8% (4 of 11 green). The fixed -20% stop with the same rule did +14.4% (account Best buy · fixed -20% stop runs next to it to compare); a stop on a touch of the level instead of a close did slightly worse. Not proven. Paper only.",
    "on": true,
    "capital": null,
    "pick": {
@@ -767,6 +767,57 @@
     ],
     "first_per_sym": true,
     "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 15,
+    "max_trades_day": 15,
+    "risk_pct": 1.8,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    }
+   }
+  },
+  "best_buy_pct": {
+   "name": "Best buy · fixed -20% stop (to compare)",
+   "short": "Best buy's entries and its 2x rule, with a fixed -20% premium stop instead of the chart-level stop",
+   "explain": "3.30.1: the same alerts, the same chart rule (a stop 20%+ away on the option needs 2x reward) and the same 55% floor + 5-minute reversal as Best buy, but the stop is a fixed -20% on the premium, as Best buy had in 3.30. Runs next to it so live days show which stop works: on 11 recorded days this one did +14.4% a trade vs +13.1% for the chart-level stop (both with the 2x rule; 8 vs 7 of 11 signal days green). Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "min_model_p": 50,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": false,
+    "tf_min": 5
    },
    "exit_list": [
     null,
