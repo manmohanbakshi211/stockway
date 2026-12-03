@@ -37,12 +37,20 @@ a = a[~((est0 >= 15) & (a.rr < 2))]                         # loose pre-filter; 
 a["und"] = a.sym.map(lambda s: IDX.get(s) or eq.get(s))
 a = a[a.und.notna()]
 f = f"data/recordings/upstox_{day}_minutes.parquet"
+sq = f"data/recordings/upstox_{day}.sqlite"
+if not os.path.exists(f) and os.path.exists(sq) and len(a):
+    f = sq
 if not os.path.exists(f) or not len(a):
     pd.DataFrame().to_pickle(os.path.expanduser(f"~/ana/b3_{day}.pkl"))
     print(day, "no data / no alerts")
     sys.exit()
 keys = list(set(a.okey) | set(a.und))
-m = pd.read_parquet(f, columns=["ts", "key", "ltp", "bid", "ask"], filters=[("key", "in", keys)]).sort_values("ts")
+if f.endswith(".sqlite"):
+    cq = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
+    m = pd.read_sql("select ts, key, ltp, bid, ask from minutes where key in (%s)" % ",".join("?" * len(keys)), cq, params=keys).sort_values("ts")
+    m[["ltp", "bid", "ask"]] = m[["ltp", "bid", "ask"]].fillna(0)
+else:
+    m = pd.read_parquet(f, columns=["ts", "key", "ltp", "bid", "ask"], filters=[("key", "in", keys)]).sort_values("ts")
 m = m[m.ltp > 0]
 grp = {k: (v.ts.values, v.ltp.values, np.where(v.bid.values > 0, v.bid.values, v.ltp.values * 0.99),
            np.where(v.ask.values > 0, v.ask.values, v.ltp.values * 1.01)) for k, v in m.groupby("key")}
