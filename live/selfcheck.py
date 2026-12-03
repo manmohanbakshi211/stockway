@@ -505,12 +505,12 @@ def static_checks(cfg: dict | None = None) -> list:
                 and (bb30.get("pick") or {}).get("own_risk") is True and bb30.get("exit_list") == [None, 30, 400, 10, 0.55]
                 and (bb30.get("chart_rr") or {}).get("level_stop") is True and (bb30.get("chart_rr") or {}).get("min_rr") == 2
                 and ((bb30.get("paper") or {}).get("reversal") or {}).get("tf_min") == 5
-                and "best_buy_pct" in (_bk.cfg().get("books") or {})
+                and all(k in (_bk.cfg().get("books") or {}) for k in ("best_buy_pct", "best_buy_re", "best_buy40"))
                 and hasattr(_pp30.PaperBook, "_reversal") and hasattr(_bk.Books, "_chart_rr")
                 and '"skip_kinds"' in inspect.getsource(_bk.Books.pick))
         out.append(_c("best_buy", "Best buy account: model 50+ alerts, stop on a 5-minute close past the chart level (cap -30%), "
                                   "a far stop needs 2x reward, keeps 55% of the best gain, exits on a 5-minute reversal (3.30.1)",
-                      ok30, "Best buy + Best buy · fixed -20% stop (to compare); own sizing from the capital set in the app; paper only"))
+                      ok30, "Best buy + three to compare (fixed -20% stop, re-entry, 40+ with re-entry); own sizing from the capital set in the app; paper only"))
     except Exception as e:
         out.append(_c("best_buy", "Best buy account", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)

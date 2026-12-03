@@ -837,6 +837,94 @@
      "arm_pct": 10
     }
    }
+  },
+  "best_buy_re": {
+   "name": "Best buy · re-entry",
+   "short": "Best buy, and it may take the same stock again after its trade there has closed",
+   "explain": "3.30.2 (Mandeep, 3 Dec 2026: 'humein agar lagega toh baad mein fir same trade le lenge profit booking ke baad agar fir moka mile'): exactly Best buy (model 50+, the chart stop and its 2x rule, 55% floor, 5-minute reversal), but after a trade on a stock has closed a new alert on it may open another (never two open on one stock). Honest replay with the app's own code on the last 5 recorded days (25, 27, 30 Nov, 1, 2 Dec; the alerts as scored live, recorded minute prices): Best buy 3 trades +Rs6,177; this one 9 trades (7 won) +Rs8,928, all NIFTY options, the extra 6 on 1 Dec. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "min_model_p": 50,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": false,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 15,
+    "max_trades_day": 15,
+    "risk_pct": 1.8,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    }
+   }
+  },
+  "best_buy40": {
+   "name": "Best buy · 40+ and re-entry",
+   "short": "Best buy with re-entry, from a model score of 40 instead of 50",
+   "explain": "3.30.2: Best buy · re-entry taking model scores from 40. In the same honest replay of the last 5 recorded days: 13 trades (11 won) +Rs25,856, every one a NIFTY option, none on 25 Nov or 2 Dec. But on the 16-day bracket test (+20% before -20% in 60 min) scores 40-49 were weak (+1.4% a trade after costs vs +4.1% for 50+), so this runs next to Best buy instead of changing it. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "min_model_p": 40,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": false,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 15,
+    "max_trades_day": 15,
+    "risk_pct": 1.8,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    }
+   }
   }
  }
 }

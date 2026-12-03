@@ -177,3 +177,22 @@ def test_stop_at_minus_20(tmp_path):
     st, pb = _book(tmp_path)
     _walk(pb, [((10, 1, 0), 8.0, 500)])
     assert _trade(st, "upstox#rv")["reason"] == "stop loss"
+
+
+def test_reentry_variants_330_2():
+    bs = json.loads(Path("rules/paper_books.json").read_text())["books"]
+    bb, re_, f40 = bs["best_buy"], bs["best_buy_re"], bs["best_buy40"]
+    assert re_["pick"]["first_per_sym"] is False and re_["pick"]["min_model_p"] == 50
+    assert f40["pick"]["first_per_sym"] is False and f40["pick"]["min_model_p"] == 40
+    for x in (re_, f40):                                  # everything else is Best buy's
+        assert x["chart_rr"] == bb["chart_rr"] and x["exit_list"] == bb["exit_list"] and x["paper"] == bb["paper"]
+        assert x["pick"]["skip_kinds"] == bb["pick"]["skip_kinds"] and x["pick"]["own_risk"] is True
+
+
+def test_reentry_account_takes_the_stock_again_after_its_trade_closed(books):
+    st, bs = books
+    bs.consider(_alert(1, rr=2.4), _state(_t(10, 0), O1=10.0), _t(10, 0))
+    assert bs.consider(_alert(2, rr=2.4), _state(_t(10, 1), O1=10.0), _t(10, 1))["best_buy_re"] != "taken"   # still open
+    bs.books["best_buy_re"].update(_state(_t(10, 2), und=499, O1=6.9), _t(10, 2))                            # stopped out
+    out = bs.consider(_alert(3, rr=2.4), _state(_t(10, 3), O1=10.0), _t(10, 3))
+    assert out["best_buy_re"] == "taken" and out["best_buy"] == "already traded this stock today"

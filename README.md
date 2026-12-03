@@ -120,6 +120,20 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.2: an honest replay of Best buy on the last 5 days, and two re-entry accounts (3 Dec 2026)
+- **Mandeep (3 Dec, 13:54):** "5 pure days par replay karke dekho ek baar honest point par kya alerts lete kaise sab hota".
+- **Replay with the app's own code** (Books / PaperBook 3.30.1 in a throw-away store) on the last 5 recorded days (25,
+  27, 30 Nov, 1, 2 Dec; 26 Nov the app was off): the alerts exactly as scored live that day (model_p, levels), the
+  recorded minute prices of their options and underlyings. Best buy: 30 alerts scored 50+ (0, 2, 5, 23, 0 a day);
+  3 trades, 3 won, +Rs6,177 (NIFTY 25850 CE 27 Nov +8.5%, NIFTY 25850 CE 30 Nov +10.0%, NIFTY 25950 PE 1 Dec +12.3%);
+  23 alerts skipped as "already traded this stock today" (NIFTY again and again on 1 Dec), 3 by the 2x rule. No trade
+  on 25 Nov or 2 Dec. With re-entry after a closed trade: 9 trades, 7 won, +Rs8,928. From score 40 with re-entry: 13
+  trades, 11 won, +Rs25,856 (one -35.2%: the price fell through the -30% cap inside a minute). Every trade a NIFTY
+  option.
+- **New paper accounts to compare** (Best buy unchanged): `best_buy_re` (re-entry on a stock after its trade closed;
+  Mandeep: "baad mein fir same trade le lenge profit booking ke baad agar fir moka mile") and `best_buy40` (the same
+  from a score of 40; scores 40-49 were weak on the 16-day bracket test, +1.4% a trade, so it is not Best buy).
+
 ## 3.30.1: Best buy's stop comes from the chart; a far stop needs 2x reward (3 Dec 2026)
 - **Mandeep (3 Dec, 13:06):** "stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein
   sl hit trap mein hum na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki
