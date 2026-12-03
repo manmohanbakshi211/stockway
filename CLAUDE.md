@@ -10,6 +10,18 @@ that only ... you don't need to code again for same features just take from tanu
   account, comparison). Its research ledger and measured costs are kept in data/archive/tanu_2026-11 on the Mac.
   Never start a second app again: new ideas go into Stockway as bullets, in shadow first.
 
+## 3 Dec 2026: option buying is the priority; the edge must come from buying
+Mandeep: "bhai ye samajh lo ki humein option buying hi priority par rakhna hai or usi mein edge chahiye. bar bar nahi
+bolunga" and "5L pe 15K banana hai roz minimum. kaise banega isi par kaam karna hai". Also (11:21): "don't depend on
+me overall. keep making fusions keep checking was the profit came from luck or we got intentionally".
+- Research effort goes to option BUYING. The seller engines stay as they are; selling is not the search.
+- Target: Rs 15K a day on Rs 5L. Report progress against it with numbers.
+- Work without waiting for his input: luck-check every account and alert kind (one copy of each option a day, 1 lot,
+  random-entry / sign-flip test with a best-of-N correction), build fusions of what survives, test them on days they
+  never saw, and say pass or fail. Ask him only for what the rules reserve to him (changing defaults that work).
+- 3 Dec baseline: 22 live days, 1,243 unique trades, gross -1.75L, costs -1.11L, net -2.87L; no account or alert kind
+  passed the luck test. Lead: alerts with model_p > 0.5 hit +20% before -20% in 65% of 359 cases (16 days).
+
 ## Rules
 
 - **Never place real orders.** No order, modify or cancel calls to Upstox, Dhan or any broker; no algo trading;
