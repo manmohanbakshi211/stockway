@@ -25,7 +25,7 @@ def test_estimate_from_gift_since_niftys_close():
     e = OG.estimate(25893.0, 25966.0, 25971.55)                     # 2 Dec-like: GIFT -0.28% since yesterday's close
     assert e["src"] == "GIFT Nifty" and e["gap_pct"] == pytest.approx(-0.28, abs=0.01)
     assert e["pts"] == round(25971.55 * e["gap_pct"] / 100) or abs(e["pts"] - 25971.55 * (25893 / 25966 - 1)) < 2
-    assert e["word"] == "Small gap down" and e["band_pts"] == round(25971.55 * 0.25 / 100)
+    assert e["word"] == "Small gap down" and e["band_pts"] == round(25971.55 * 0.30 / 100)
     assert OG.estimate(26200.0, 25966.0, 25971.55)["word"] == "Gap up"
     assert OG.estimate(25970.0, 25966.0, 25971.55)["word"] == "Flat"
     assert OG.estimate(None, None, 25971.55) is None and OG.estimate(25900, 25966, None) is None
@@ -72,10 +72,23 @@ def test_grade_and_record():
     est = OG.estimate(25893.0, 25966.0, 25971.55)
     est["day"] = "2026-12-02"
     r = OG.grade(st, "2026-12-02", est, 25801.0)
-    assert r["miss_pts"] == round(25801 - est["open"]) and r["sign_right"] is True
+    assert r["miss_pts"] == round(est["open"] - 25801) and r["sign_right"] is True      # 3.29.2: estimate - open
     rec = OG.record(st)
     assert rec["days"] == 1 and rec["sign_right"] == 1 and rec["avg_miss_pts"] == abs(r["miss_pts"])
     assert OG.grade(st, "2026-12-03", None, 25801.0) is None
+
+
+def test_grade_keeps_the_gift_only_estimate_too():
+    st = Store()
+    pre = OG.estimate(25897.0, 25712.0, 25670.0, preopen=25780.0)
+    gift = OG.estimate(25897.0, 25712.0, 25670.0)
+    gift["at"] = "09:02"
+    r = OG.grade(st, "2026-12-03", pre, 25769.7, gift)                                   # 3 Dec
+    assert r["miss_pts"] == 10 and r["gift_open"] == gift["open"] and r["gift_miss_pts"] == round(gift["open"] - 25769.7)
+    assert r["gift_at"] == "09:02" and r["gift_sign_right"] is True
+    rec = OG.record(st)
+    assert rec["gift_days"] == 1 and rec["gift_avg_miss_pts"] == abs(r["gift_miss_pts"]) and rec["avg_miss_pts"] == 10
+    assert OG.cfg()["miss_pct"] == 0.30
 
 
 def test_gift_reference_from_the_recorded_day(tmp_path):

@@ -1,8 +1,8 @@
 {
-  "about": "3.28 opening gap estimate (live/opengap.py, gun). slope: multiplies GIFT Nifty's move since Nifty's previous close (1.0 = as is). miss_pct / preopen_miss_pct: the usual miss shown as the band (7 recorded mornings: GIFT 0.21-0.25%, pre-open Nifty at ~09:10 0.14%). gap_pct: a move this big is a gap (as the 2.40 indication). show_from / show_until: when the Live page card shows (3.29.1: from midnight, Mandeep looked at 05:43; GIFT's night session ends ~02:45 and the day session starts ~06:30, so the card says when GIFT last traded). ref_from: GIFT's value at or after this time on the previous day is the reference (Nifty's close). buckets: gap sizes for the after-the-open odds (Nifty 1-minute history). Information only.",
+  "about": "3.28 opening gap estimate (live/opengap.py, gun). slope: multiplies GIFT Nifty's move since Nifty's previous close (1.0 = as is). miss_pct / preopen_miss_pct: the usual miss shown as the band (GIFT read at 09:00-09:04 on 7 recorded mornings: 41-140 points, average ~76 = ~0.30% (3.29.2, was 0.25%); pre-open Nifty at ~09:10 0.14%; 3 Dec: GIFT 25,855, pre-open 25,780, open 25,769.7). gap_pct: a move this big is a gap (as the 2.40 indication). show_from / show_until: when the Live page card shows (3.29.1: from midnight, Mandeep looked at 05:43; GIFT's night session ends ~02:45 and the day session starts ~06:30, so the card says when GIFT last traded). ref_from: GIFT's value at or after this time on the previous day is the reference (Nifty's close). buckets: gap sizes for the after-the-open odds (Nifty 1-minute history). Information only.",
   "valid_from": "2026-12-03",
   "slope": 1.0,
-  "miss_pct": 0.25,
+  "miss_pct": 0.3,
   "preopen_miss_pct": 0.14,
   "gap_pct": 0.35,
   "show_from": "00:00",

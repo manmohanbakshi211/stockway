@@ -651,15 +651,16 @@ async function loadGapMini() {
   let d; try { d = await api("/api/opengap"); } catch (_) { return; }
   const now = new Date(); const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
   const hm = `${String(ist.getHours()).padStart(2, "0")}:${String(ist.getMinutes()).padStart(2, "0")}`;
-  const r = d.rules || {}, e = d.est, a = d.after_open, rec = d.record || {};
+  const r = d.rules || {}, e = d.est, a = d.after_open, rec = d.record || {}, g = d.today;
   if (!e || !e.open || hm < (r.show_from || "00:00") || hm > (r.show_until || "10:30")) { el.style.display = "none"; return; }
   const cls = e.pts >= 0 ? "up" : "down";
   el.style.display = "";
-  el.innerHTML = `<h3 style="margin:0 0 4px">Opening estimate <span class="muted small">Nifty, from ${esc(e.src || "")} at ${esc(e.at || "")}</span></h3>
+  const done = g && g.open ? `<p style="margin:2px 0"><b>Opened ${Number(g.open).toLocaleString("en-IN")}</b> (${g.gap_pct >= 0 ? "+" : ""}${g.gap_pct}%): ${esc(g.src || "")}${g.at ? ` at ${esc(g.at)}` : ""} said ${Number(g.est_open).toLocaleString("en-IN")} (${g.miss_pts >= 0 ? "+" : ""}${g.miss_pts} points)${g.gift_open ? `; GIFT Nifty${g.gift_at ? ` at ${esc(g.gift_at)}` : ""} said ${Number(g.gift_open).toLocaleString("en-IN")} (${g.gift_miss_pts >= 0 ? "+" : ""}${g.gift_miss_pts})` : ""}.</p>` : "";
+  el.innerHTML = `<h3 style="margin:0 0 4px">Opening estimate <span class="muted small">Nifty, from ${esc(e.src || "")} at ${esc(e.at || "")} · updated ${hm}</span></h3>${done}
     <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
     ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")}${e.gift_at ? ` (last trade ${esc(e.gift_at)})` : " now"} vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
     ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
-    ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} mornings, average miss ${rec.avg_miss_pts} points, direction right ${rec.sign_right} of ${rec.sign_n}.</p>` : ""}`;
+    ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} morning${rec.days === 1 ? "" : "s"}: the last estimate before 9:15 missed ${rec.avg_miss_pts} points on average${rec.gift_days ? `; GIFT alone (before 9:05) ${rec.gift_avg_miss_pts}, direction right ${rec.gift_sign_right} of ${rec.gift_sign_n}` : ""}.</p>` : ""}`;
 }
 
 /* 3.27 In play today: the 09:20 list of stocks most likely to make the day's big moves (live/inplay.py) */

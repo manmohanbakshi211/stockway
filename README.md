@@ -120,6 +120,19 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.29.2: yesterday's candles on the morning chart; opening estimate graded both ways (3 Dec 2026, 09:20)
+- **Mandeep (3 Dec, 09:22):** "gift nifty toh theek karo hi. yaha chart bhi bigad gya hai ... 2dec mein koi candle hi
+  nahi hai".
+- **Chart:** in the morning Upstox's 1-minute history may stop the day before yesterday (3 Dec 09:00: no 2 Dec), and
+  the chart kept that for the day. `ChartData.history` now adds the missing last session from the day's recorded
+  1-minute bars (`data/recordings/upstox_<day>_bars.parquet`, real OHLCV), and `last_session_bars` reads those bars
+  before the one-price-a-minute fallback (the evening chart of 3.20 too).
+- **Opening estimate:** 3 Dec: GIFT Nifty at 09:02 said 25,855 (+185), the pre-open at 09:10 25,780, the open was
+  25,769.7 (the pre-open missed by 10 points). Read at 09:00-09:04, GIFT alone missed 41-140 points (average ~76) on 7
+  recorded mornings: the band is now ±0.30% (was 0.25%). Each morning the GIFT-only estimate (last one before 09:05)
+  is graded next to the pre-open one, and the card shows the real open with both misses after 9:15, its record, and
+  when it last updated. GIFT's reference and yesterday's close are read once a day. A miss is now estimate − open.
+
 ## 3.29: zones on the chart: no-trade zone, last hour's box, targets with their odds (3 Dec 2026, display + paper)
 - **Mandeep (3 Dec):** traders trade with confidence from their markings (consolidation ranges, no-trade zones,
   retests, how far price can go): "humare system mein agar ye hai toh kitna achha hai ... nahi hai toh kya karna

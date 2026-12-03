@@ -1427,6 +1427,11 @@ class LiveEngine:
         prevd = ((self.daily or {}).get("NIFTY") or {}).get("prev") or {}
         prev_close = prevd.get("c") if isinstance(prevd, dict) and str(prevd.get("date") or "") < day else None
         ref_day = str(prevd.get("date") or "") if isinstance(prevd, dict) else ""
+        cache = getattr(self, "_og_cache", None) or {}
+        if cache.get("day") == day and cache.get("prev_close") and cache.get("gref"):   # 3.29.2: read the files once a day
+            prev_close, ref_day, gref0 = cache["prev_close"], cache["ref_day"], cache["gref"]
+        else:
+            gref0 = None
         if not prev_close:
             try:
                 import pandas as _pd
@@ -1440,9 +1445,11 @@ class LiveEngine:
                         prev_close = (json.loads(x.data.iloc[-1] or "{}") or {}).get("spot")
             except Exception:
                 prev_close = None
-        gref = self.store.get(f"gift:close:{ref_day}") if ref_day else None
+        gref = gref0 or (self.store.get(f"gift:close:{ref_day}") if ref_day else None)
         if not gref and ref_day:
             gref = _og.gift_ref_from_recording(self.data_dir, self._real_source(), ref_day, str(c["ref_from"]))
+        if prev_close and gref:
+            self._og_cache = {"day": day, "prev_close": prev_close, "ref_day": ref_day, "gref": gref}
         pre = None
         hm = now.strftime("%H:%M")
         if "09:05" <= hm < "09:15" and getattr(self, "running", False):
@@ -1472,16 +1479,20 @@ class LiveEngine:
                 est = self.opengap_now(now)
                 if est:
                     self._opengap_last = est
+                    if est.get("src") == "GIFT Nifty":
+                        self._opengap_gift = est           # 3.29.2: graded too, next to the pre-open one
             elif hm <= "10:00" and getattr(self, "_opengap_graded", None) != day:
                 est = getattr(self, "_opengap_last", None)
                 bars = self.charts.today_bars("NIFTY") if getattr(self, "charts", None) is not None else []
                 if est and est.get("day") == day and bars and \
                         dt.datetime.fromtimestamp(bars[0][0], IST).date().isoformat() == day:
-                    r = _og.grade(self.store, day, est, float(bars[0][1]))
+                    ge = getattr(self, "_opengap_gift", None)
+                    r = _og.grade(self.store, day, est, float(bars[0][1]), ge if ge and ge.get("day") == day else None)
                     self._opengap_graded = day
                     if r:
                         self.log(f"Opening estimate {est.get('open'):,} ({est.get('src')}) vs open {r['open']:,}: "
-                                 f"missed by {r['miss_pts']:+} points")
+                                 f"missed by {r['miss_pts']:+} points"
+                                 + (f"; GIFT at {r.get('gift_at')} said {r['gift_open']:,} ({r['gift_miss_pts']:+})" if r.get("gift_open") else ""))
         except Exception as e:
             if self._every("opengap_err", 600, clock_time=False):
                 self.log(f"Opening estimate skipped: {e}")

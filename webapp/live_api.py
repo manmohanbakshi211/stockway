@@ -260,7 +260,10 @@ def opengap_view():
         pr = (w.pressure() or {}) if w else {}
     except Exception:
         pr = {}
-    return clean({"est": est, "after_open": row, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
+    import datetime as _dtm
+    today = _dtm.datetime.now(IST).date().isoformat()
+    graded = next((x for x in reversed((e.store.get("opengap:record") or {}).get("days") or []) if x.get("day") == today), None)
+    return clean({"est": est, "after_open": row, "today": graded, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
                   "stats_span": [st.get("from"), st.get("to")] if st else None, "record": OG.record(e.store),
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
 

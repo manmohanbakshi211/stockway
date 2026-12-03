@@ -6,7 +6,10 @@ points ho sakte hai research karke ye banao".
 What the checks said before building:
   - GIFT Nifty (the Nifty future on NSE IX, trading through the night) is the read: its move SINCE Nifty's previous
     close (GIFT now / GIFT at about 15:15-15:30 yesterday) gave the open gap with correlation 0.96-0.97 and an average
-    miss of 0.21-0.25% (~55-64 points) on 7 recorded mornings. GIFT's own "change" on NSE IX (against its own previous
+    miss of 0.21-0.25% (~55-64 points) on 7 recorded mornings; read at 09:00-09:04 the miss was 41-140 points (average
+    ~76, 3.29.2: the band is now 0.30%), because GIFT's premium over Nifty moves from day to day (42 points at the
+    close of 2 Dec, ~117 on the morning of 3 Dec). 3 Dec: GIFT at 09:02 said 25,855, the pre-open 25,780, the open was
+    25,769.7. GIFT's own "change" on NSE IX (against its own previous
     settlement, which the 2.40 indication tile used) had correlation 0.14 on the same mornings: useless for the gap.
   - Nifty's own value in the pre-open (09:00-09:08 call auction) gets closer as it goes: at ~09:10 an average miss of
     0.14% (~36 points).
@@ -27,7 +30,7 @@ import time
 from pathlib import Path
 
 RULES = Path(__file__).resolve().parents[1] / "rules" / "opengap.json"
-DEFAULTS = {"slope": 1.0, "miss_pct": 0.25, "preopen_miss_pct": 0.14, "gap_pct": 0.35, "show_from": "00:00",
+DEFAULTS = {"slope": 1.0, "miss_pct": 0.30, "preopen_miss_pct": 0.14, "gap_pct": 0.35, "show_from": "00:00",
             "show_until": "10:30", "ref_from": "15:15", "buckets": [0.2, 0.35, 0.6, 1.0]}
 STATS = "gapstats.json"
 _C: dict = {}
@@ -157,14 +160,18 @@ def stats(data_dir, rebuild_days: int = 7) -> dict:
     return x
 
 
-def grade(store, day: str, est: dict | None, nifty_open: float | None) -> dict | None:
-    """After 9:15: the morning's last estimate against the real open; kept in store key opengap:record (last 250)."""
+def grade(store, day: str, est: dict | None, nifty_open: float | None, gift_est: dict | None = None) -> dict | None:
+    """After 9:15: the morning's last estimate (the pre-open from 09:05) and the last GIFT-only one before 09:05 against
+    the real open; kept in store key opengap:record (last 250). miss = estimate - open."""
     if not est or not nifty_open or not est.get("prev"):
         return None
     gap = (float(nifty_open) / float(est["prev"]) - 1) * 100
-    res = {"day": day, "est_gap_pct": est.get("gap_pct"), "est_open": est.get("open"), "src": est.get("src"),
-           "open": round(float(nifty_open), 2), "gap_pct": round(gap, 2), "miss_pts": round(float(nifty_open) - float(est["open"])),
+    res = {"day": day, "est_gap_pct": est.get("gap_pct"), "est_open": est.get("open"), "src": est.get("src"), "at": est.get("at"),
+           "open": round(float(nifty_open), 2), "gap_pct": round(gap, 2), "miss_pts": round(float(est["open"]) - float(nifty_open)),
            "sign_right": (gap > 0) == (float(est.get("gap_pct") or 0) > 0) if abs(gap) >= 0.05 else None}
+    if gift_est and gift_est.get("open"):
+        res.update(gift_open=gift_est["open"], gift_at=gift_est.get("at"), gift_miss_pts=round(float(gift_est["open"]) - float(nifty_open)),
+                   gift_sign_right=(gap > 0) == (float(gift_est.get("gap_pct") or 0) > 0) if abs(gap) >= 0.05 else None)
     rec = store.get("opengap:record") or {"days": []}
     rec["days"] = [x for x in rec.get("days", []) if x.get("day") != day] + [res]
     rec["days"] = rec["days"][-250:]
@@ -176,5 +183,9 @@ def record(store) -> dict:
     days = ((store.get("opengap:record") or {}).get("days") or []) if store is not None else []
     miss = [abs(x["miss_pts"]) for x in days if x.get("miss_pts") is not None]
     sg = [x["sign_right"] for x in days if x.get("sign_right") is not None]
+    gm = [abs(x["gift_miss_pts"]) for x in days if x.get("gift_miss_pts") is not None]
+    gs = [x["gift_sign_right"] for x in days if x.get("gift_sign_right") is not None]
     return {"days": len(days), "avg_miss_pts": round(sum(miss) / len(miss)) if miss else None,
-            "sign_right": sum(sg), "sign_n": len(sg), "last": days[-5:]}
+            "sign_right": sum(sg), "sign_n": len(sg), "gift_days": len(gm),
+            "gift_avg_miss_pts": round(sum(gm) / len(gm)) if gm else None, "gift_sign_right": sum(gs), "gift_sign_n": len(gs),
+            "last": days[-5:]}

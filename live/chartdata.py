@@ -95,6 +95,14 @@ class ChartData:
             raise
         except Exception as ex:
             self.e.log(f"Chart history for {sym} failed: {ex}")
+        try:                                    # 3.29.2: yesterday is often not in Upstox's history yet in the morning
+            last = dt.datetime.fromtimestamp(rows[-1][0], IST).date() if rows else None
+            extra, src = self.last_session_bars(sym, after=last, upto=day - dt.timedelta(days=1))
+            if extra:
+                rows = sorted(rows + extra, key=lambda r: r[0])
+                self.hist[(sym, day, "hist_src")] = src
+        except Exception as ex:
+            self.e.log(f"Chart last session for {sym} failed: {ex}")
         self.hist[k] = rows
         return rows
 
@@ -1145,6 +1153,25 @@ class ChartData:
                     return ([[float(a), float(b), float(c), float(d_), float(e_), float(v)] for a, b, c, d_, e_, v in
                              zip(df["ts"], df["open"], df["high"], df["low"], df["close"], df["volume"])],
                             "the live feed's 1-minute bars, saved at the close")
+        for bf in sorted((base / "recordings").glob("upstox_*_bars.parquet"), reverse=True):   # 3.29.2: real 1-minute bars
+            try:
+                d = dt.date.fromisoformat(bf.name.split("_")[1])
+            except ValueError:
+                continue
+            if d > upto:
+                continue
+            if after is not None and d <= after:
+                break
+            df = pd.read_parquet(bf, filters=[("sym", "==", sym)])
+            if not len(df):
+                break
+            t0 = dt.datetime.combine(d, dt.time(9, 15), IST).timestamp()
+            df = df[(df["t"] >= t0) & (df["t"] < t0 + 375 * 60)].sort_values("t").drop_duplicates("t", keep="last")
+            if len(df):
+                return ([[float(a), float(b), float(c), float(d_), float(e_), float(v or 0)] for a, b, c, d_, e_, v in
+                         zip(df["t"], df["o"], df["h"], df["l"], df["c"], df["v"])],
+                        "the day's recorded 1-minute bars")
+            break
         recs = sorted((base / "recordings").glob("upstox_*_metrics.parquet"), reverse=True)
         for rf in recs:
             try:
