@@ -120,6 +120,18 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.5: no paper trade is carried into a new day (4 Dec 2026)
+- **Mandeep (4 Dec, 02:36):** "there is some bug some open trades did not closed".
+- **What happened:** on 3 Dec the app's database stopped saving at 13:08 (its shared WAL index broke while it was being
+  read from the Cowork VM, see CLAUDE.md; the file itself was fine and the restart fixed it). The 15:31 end-of-day close
+  could not write, and nothing closes a trade after the session, so 138 paper trades of 3 Dec (29 accounts) were still
+  open: shown as open, holding their accounts' money (nolock: 21 trades, about Rs4.6L), and the next session would have
+  closed them on 4 Dec prices.
+- **Now:** `PaperBook.settle_stale` closes any trade still open from an earlier day as of that day's exit time (15:15),
+  at the day's recorded price (`LiveEngine._recorded_price`: the minute recording at 15:15, the bid for a buy; else the
+  last price the trade saw), reason "closed after its day (...)". It runs for every account when the session starts and
+  once a day in each account's update. Self-check `stale_trades`.
+
 ## Research record, 3 Dec 2026 evening: Best buy's exit on ALL alerts (failed)
 - **Question:** Best buy takes only model 50+ alerts, about one a day. Does its exit, the 2x rule and the chart's
   reward / risk make money on every directional alert, so there are 3+ trades most days?

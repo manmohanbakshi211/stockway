@@ -141,6 +141,8 @@ class PaperBook:
         self._ulock = threading.RLock()  # 2.71: the fast exit check (every 0.25 s) and the main loop never close a trade twice
         self._mem: dict = {}            # 2.85: trade id -> (saved plan, live Trend Rider plan with its bar in progress)
         self.after_open = None          # 3.26: called with (trade, state, now) after a new trade is saved (follower accounts)
+        self.price_at = None            # 3.30.5: (opt_key, day, "HH:MM", dir) -> the day's recorded price, or None
+        self._stale_day = None          # 3.30.5: the day settle_stale last ran
         self.facts = None               # 3.27: sym -> the engine's live facts (order flow, last 5 minutes), for the profit keeper
         self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
         self._rv: dict = {}             # 3.30: trade id -> the stock's / index's candle in progress (reversal confirmation)
@@ -480,7 +482,40 @@ class PaperBook:
         """Exits and live marks of the open trades. fast=True (2.71, the engine's paper watcher, every 0.25 s): the same
         exit rules on every fresh price; it writes only what changed (peak, plan), not the price itself."""
         with self._ulock:
+            if self._stale_day != now.date().isoformat():
+                try:
+                    self.settle_stale(now)
+                except Exception as e:
+                    self.log(f"Paper trades left open on an earlier day not closed: {e}")
             return self._update(state, now, force_close, fast)
+
+    def settle_stale(self, now: dt.datetime) -> int:
+        """3.30.5 (Mandeep, 4 Dec 2026: "there is some bug some open trades did not closed"). A paper trade still open
+        from an earlier day is closed as of that day's exit time (exit_time, 15:15), never carried into a new day: on
+        3 Dec the database broke at 13:08 and the 15:31 end-of-day close could not write, so 138 trades were still open
+        next morning, holding their accounts' money. Price: price_at (the day's recording at exit_time; the bid for a
+        buy), else the last price the trade saw. Once a day per book (update) and when the session starts (engine)."""
+        today = now.date().isoformat()
+        self._stale_day = today
+        ex = str(self.cfg.get("exit_time") or "15:15")
+        n = 0
+        for t in self.open_trades():
+            day = str(t.get("day") or "")
+            if not day or day >= today:
+                continue
+            at = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(int(ex[:2]), int(ex[3:5])), IST)
+            px, src = None, "the last price it saw"
+            if self.price_at is not None:
+                try:
+                    px = self.price_at(t["opt_key"], day, ex, t.get("dir") or 1)
+                except Exception:
+                    px = None
+                if px:
+                    src = f"the recorded {ex} price"
+            px = float(px or t.get("last") or t["entry"])
+            self._close(t, px, at, f"closed after its day ({src})")
+            n += 1
+        return n
 
     def _update(self, state, now, force_close, fast):
         c = self.cfg

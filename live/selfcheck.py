@@ -498,6 +498,15 @@ def static_checks(cfg: dict | None = None) -> list:
                             "System · calm last hour; display and paper only"))
     except Exception as e:
         out.append(_c("zones", "Zones", False, f"could not load: {e}"))
+    try:                                                  # 3.30.5: no paper trade carried into a new day
+        from live import paper as _pp305
+        from live import engine as _en305
+        ok305 = hasattr(_pp305.PaperBook, "settle_stale") and hasattr(_en305.LiveEngine, "_recorded_price") \
+            and "settle_stale" in inspect.getsource(_pp305.PaperBook.update)
+        out.append(_c("stale_trades", "Paper trades left open on an earlier day are closed as of that day (3.30.5)", ok305,
+                      "at the day's recorded 15:15 price (else the last price seen), when the session starts and once a day"))
+    except Exception as e:
+        out.append(_c("stale_trades", "Paper trades left open on an earlier day", False, f"could not load: {e}"))
     try:                                                  # 3.30: Best buy account (model 50+, 55% floor, 5-min reversal)
         from live import paper as _pp30
         bb30 = (_bk.cfg().get("books") or {}).get("best_buy") or {}

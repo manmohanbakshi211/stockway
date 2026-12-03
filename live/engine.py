@@ -461,6 +461,15 @@ class LiveEngine:
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")
+        try:                                         # 3.30.5: trades left open on an earlier day are closed as of that day
+            now0, n0 = self.clock.now(), 0
+            for bk in [self.paper] + (list(self.books.books.values()) if self.books is not None else []):
+                bk.price_at = self._recorded_price
+                n0 += bk.settle_stale(now0)
+            if n0:
+                self.log(f"Closed {n0} paper trade(s) left open on an earlier day, at that day's recorded prices")
+        except Exception as e:
+            self.log(f"Paper trades left open on an earlier day not closed: {e}")
         self.state = MarketState()
         self.state.clock = self.clock
         try:                                         # 3.13: speed guard (live/speedguard.py): every live part against its budget
@@ -3359,6 +3368,35 @@ class LiveEngine:
     def pro_learn(self, day: str | None = None) -> dict:
         from . import pro
         return pro.learn(self.store, self._real_source(), self.data_dir, day, log=self.log)
+
+    def _recorded_price(self, key: str, day: str, hm: str, d: int = 1):
+        """3.30.5: an option's price in a day's recording at hh:mm (the last minute at or before it): the bid for a buy
+        (what closing would get), the ask for a short, else the last traded price. The day's parquet if written, else its
+        sqlite (this app's own file). None if the day or the option is not recorded."""
+        import sqlite3 as _sq
+        import pandas as pd
+        base = Path(self.data_dir) / "recordings"
+        src = self._real_source()
+        t = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(int(hm[:2]), int(hm[3:5])), IST).timestamp()
+        row = None
+        pq = base / f"{src}_{day}_minutes.parquet"
+        if pq.exists():
+            df = pd.read_parquet(pq, columns=["ts", "ltp", "bid", "ask"], filters=[("key", "==", key), ("ts", "<=", t)])
+            if len(df):
+                r = df.sort_values("ts").iloc[-1]
+                row = (r["ltp"], r["bid"], r["ask"])
+        elif (base / f"{src}_{day}.sqlite").exists():
+            con = _sq.connect(f"file:{base / f'{src}_{day}.sqlite'}?mode=ro", uri=True)
+            try:
+                row = con.execute("SELECT ltp, bid, ask FROM minutes WHERE key=? AND ts<=? ORDER BY ts DESC LIMIT 1",
+                                  (key, t)).fetchone()
+            finally:
+                con.close()
+        if not row:
+            return None
+        ltp, bid, ask = (float(x) if x is not None and x == x else 0.0 for x in row)
+        px = (bid if d > 0 else ask) or ltp
+        return px if px > 0 else None
 
     def _real_source(self) -> str:
         src = self.source or self.cfg()["live"]["source"]
