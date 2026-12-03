@@ -163,7 +163,8 @@ Costs: Upstox data is free with an account. Claude uses the plan you already hav
   Gap), `gift_ref_from_recording` (GIFT at yesterday's close from the recorded snapshots; the engine also keeps it as
   `gift:close:<day>`), `build_stats` / `stats` (the after-the-open odds, `data/lab/gapstats.json`, weekly), `grade` /
   `record` (each morning's last estimate vs the real open, `opengap:record`). Engine `opengap_now` and
-  `_opengap_tick`; `/api/opengap`; Live page card "Opening estimate" 08:30-10:30.
+  `_opengap_tick`; `/api/opengap`; Live page card "Opening estimate" until 10:30 (3.29.1: from midnight, with the time
+  GIFT last traded; it was 08:30-10:30).
 - **Fix:** the indication tile's grading read yesterday's daily candle as a number and failed silently: it never
   graded the open. It now uses the candle's close.
 - No alert, Telegram message, trade or Lab result changes; Lab regression identical.

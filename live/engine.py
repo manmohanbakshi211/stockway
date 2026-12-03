@@ -1450,6 +1450,10 @@ class LiveEngine:
         est = _og.estimate(g.get("spot"), gref, prev_close, pre, c)
         if est:
             est.update(at=hm, day=day, ref_day=ref_day)
+            try:                                       # 3.29.1: when GIFT last traded (its night session ends ~02:45)
+                est["gift_at"] = dt.datetime.fromtimestamp(float(g["ts"]), IST).strftime("%H:%M") if g.get("ts") else None
+            except Exception:
+                est["gift_at"] = None
         return est
 
     def _opengap_tick(self, now):

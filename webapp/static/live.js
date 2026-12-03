@@ -652,12 +652,12 @@ async function loadGapMini() {
   const now = new Date(); const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
   const hm = `${String(ist.getHours()).padStart(2, "0")}:${String(ist.getMinutes()).padStart(2, "0")}`;
   const r = d.rules || {}, e = d.est, a = d.after_open, rec = d.record || {};
-  if (!e || !e.open || hm < (r.show_from || "08:30") || hm > (r.show_until || "10:30")) { el.style.display = "none"; return; }
+  if (!e || !e.open || hm < (r.show_from || "00:00") || hm > (r.show_until || "10:30")) { el.style.display = "none"; return; }
   const cls = e.pts >= 0 ? "up" : "down";
   el.style.display = "";
   el.innerHTML = `<h3 style="margin:0 0 4px">Opening estimate <span class="muted small">Nifty, from ${esc(e.src || "")} at ${esc(e.at || "")}</span></h3>
     <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
-    ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")} now vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
+    ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")}${e.gift_at ? ` (last trade ${esc(e.gift_at)})` : " now"} vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
     ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
     ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} mornings, average miss ${rec.avg_miss_pts} points, direction right ${rec.sign_right} of ${rec.sign_n}.</p>` : ""}`;
 }

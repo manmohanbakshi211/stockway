@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 RULES = Path(__file__).resolve().parents[1] / "rules" / "opengap.json"
-DEFAULTS = {"slope": 1.0, "miss_pct": 0.25, "preopen_miss_pct": 0.14, "gap_pct": 0.35, "show_from": "08:30",
+DEFAULTS = {"slope": 1.0, "miss_pct": 0.25, "preopen_miss_pct": 0.14, "gap_pct": 0.35, "show_from": "00:00",
             "show_until": "10:30", "ref_from": "15:15", "buckets": [0.2, 0.35, 0.6, 1.0]}
 STATS = "gapstats.json"
 _C: dict = {}
