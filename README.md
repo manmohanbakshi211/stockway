@@ -120,6 +120,33 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30: Best buy, one option-buying account built from everything that worked (3 Dec 2026)
+- **Mandeep (3 Dec, 12:34):** "apni taraf se ek achha fusion dekho har ek feature se or 1 single best option buying
+  account banao ... trail exit or agar peak se reversal ho toh confirmation milne system se or minimum 55% of profit
+  toh lena hi hai peak se baaki jitna zada mil sake ... or jo best time frame ho".
+- **What 22 live days said first:** 1,243 different options bought (1 lot each): gross -1.75L, costs -1.11L, net
+  -2.87L; no account or alert type passed a luck test. 44% of the trades reached 10x their costs at some point, but
+  exits alone could not fix it (on minute paths: breakeven after 10x -29K, keep 50% +32K). Same options, same hold: a
+  random entry in the 2 hours before the alert +Rs190 a trade, the alert's own entry -Rs138: the alerts come late.
+  The conviction model (model_p, on every alert) sorts them: 50+ reached +20% before -20% 62-65% of the time vs 14%
+  below 30, and the main risk check blocked 348 of the 381 such alerts, so the accounts almost never took them.
+  Stacking the other "good" filters on top (time windows, one per stock) made it worse on the alerts.
+- **Best buy (paper account `best_buy`):** model_p >= 50; never unusual_options, trend_rider, volume_surge,
+  setup_ema_pullback, order_flow (the types that lost); one trade per stock a day; at most 15 a day and 15 open; its
+  own sizing (capital set in the app x 1.2% at risk over a 20% stop, about Rs30K a trade on Rs5L), not the main risk
+  check. Exit: stop -20%; once +10%, out if the gain falls to 55% of its best (trailing); once +10%, out when a
+  5-minute candle of the stock / index closes below the previous candle's low (call) or above its high (put)
+  ("reversal confirmed (5-min close)"); else the day's exit time.
+- **Checked before release** on 11 recorded days (6 Nov - 2 Dec; minute asks for entries, bids for exits, 0.5% costs,
+  Rs30K a trade, the first 15 alerts a day, one per stock): 80 trades, +9.2% a trade, +Rs2.20L over the 16 live days
+  (Rs13.8K a day on average; 5 of 11 signal days green, worst -Rs17K, best +Rs1.14L). Same entries, other exits:
+  +20% / -20% / 60 min +3.8%; 55% floor alone +7.2%; with the reversal on 1-minute candles +4.9%, 3-minute +6.5%,
+  5-minute +9.2%, 15-minute +7.7% (5 minutes is the time frame). First / second half of the days: +12.9% / +4.9%.
+  Not proven: one day carries half the money and the day-level luck chance is ~20%; it runs on paper from 4 Dec.
+- New bullets (gun pieces once, then data): `pick.skip_kinds`, `pick.own_risk`, an account's `exit_list`, and the paper
+  `reversal` exit (`PaperBook._reversal`: candles of the underlying from 09:15 in memory, the partial first one never
+  the yardstick, only candles that close after the trade armed). Self-check `best_buy`.
+
 ## 3.29.2: yesterday's candles on the morning chart; opening estimate graded both ways (3 Dec 2026, 09:20)
 - **Mandeep (3 Dec, 09:22):** "gift nifty toh theek karo hi. yaha chart bhi bigad gya hai ... 2dec mein koi candle hi
   nahi hai".

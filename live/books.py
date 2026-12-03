@@ -204,6 +204,8 @@ class Books:
                 return "not on today's in-play list"
         if p.get("kinds") and a.get("kind") not in p["kinds"]:
             return "alert type not taken by this account"
+        if p.get("skip_kinds") and a.get("kind") in p["skip_kinds"]:   # 3.30: alert types this account never takes
+            return "alert type skipped by this account"
         if p.get("first_per_sym") and bid in self.books:   # 3.27: one trade per stock a day
             day = str(a.get("day") or "")
             if any(x["sym"] == a.get("sym") and (not day or x["day"] == day)
@@ -249,8 +251,11 @@ class Books:
                                                           or sp.get("compound")) else None
                 why = ("the main account did not take it" if not main else None) if mirror else self.pick(bid, a, ds)
                 if why is None:
-                    risk = self.risk_for(a, now, book=bk, capital=ds["start"] if ds else None) if self.risk_for and not mirror \
-                        else ((a.get("data") or {}).get("risk") or {})
+                    own = bool((sp.get("pick") or {}).get("own_risk"))
+                    risk = {"verdict": "PASS", "own": True} if own else \
+                        self.risk_for(a, now, book=bk, capital=ds["start"] if ds else None) if self.risk_for and not mirror \
+                        else ((a.get("data") or {}).get("risk") or {})   # 3.30 own_risk: the account's own limits and
+                    #                                                     sizing (capital x risk_pct over the stop) decide
                     if mirror:                                # 2.56.2: exactly the main account's trade, same lots
                         risk = {**risk, "verdict": "PASS", "lots": int(main.get("lots") or 1)}
                     if (sp.get("pick") or {}).get("risk_pass") and risk.get("verdict") != "PASS":
@@ -264,6 +269,8 @@ class Books:
                         why = self._split_open(bk, sp, a, risk, state, now)
                     else:
                         a2 = {**a, "data": {**(a.get("data") or {}), "risk": risk}}
+                        if sp.get("exit_list"):           # 3.30: [target %, stop %, max minutes, trail start %, keep]
+                            a2["data"]["factory"] = {"exit": list(sp["exit_list"]), "premium": True}
                         if sp.get("exit_style") and sp["exit_style"] != "premium":   # 2.56: its own exit, every alert
                             st = sp["exit_style"]
                             a2["data"]["factory"] = {"plan": {"style": st, "R": float(a["data"]["plan_R"][st])}}

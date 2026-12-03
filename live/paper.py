@@ -139,6 +139,7 @@ class PaperBook:
         self.after_open = None          # 3.26: called with (trade, state, now) after a new trade is saved (follower accounts)
         self.facts = None               # 3.27: sym -> the engine's live facts (order flow, last 5 minutes), for the profit keeper
         self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
+        self._rv: dict = {}             # 3.30: trade id -> the stock's / index's candle in progress (reversal confirmation)
 
     def _skip(self, why: str):
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -518,6 +519,8 @@ class PaperBook:
                     reason = "trailing stop"
             if not reason and c.get("keeper") and d > 0 and t.get("manual") != 4:
                 reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
+            if not reason and c.get("reversal") and d > 0 and t.get("manual") != 4:
+                reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade
             if reason:
                 pass
             elif force_close or now.strftime("%H:%M") >= c["exit_time"]:
@@ -541,6 +544,37 @@ class PaperBook:
                 if rider:
                     self._mem[t["id"]] = (upd.get("plan", t["plan"]), lp)
         return closed
+
+    def _reversal(self, t: dict, und, peak: float, now: dt.datetime) -> str | None:
+        """3.30 reversal confirmation (an account's bullet, paper cfg "reversal": {"tf_min": 5, "arm_pct": 10}; Mandeep,
+        3 Dec 2026: "agar peak se reversal ho toh confirmation milne system se"). Once the option's best price is arm_pct%
+        above its entry, a tf_min-minute candle of the stock / index that closes below the previous candle's low (a call)
+        or above its high (a put) closes the trade: the move has turned on the chart. Only candles that close after the
+        trade armed count; candles from 09:15, built in memory from the live price (the first, partial one is never the
+        yardstick; after a restart they start again). Tested before release on 11 days of recordings: 5-minute candles
+        kept the most (1-minute: noise cut good trades). Buys only."""
+        r = self.cfg.get("reversal") or {}
+        if und is None or not getattr(und, "ltp", None) or not t.get("entry"):
+            return None
+        k = max(1, int(r.get("tf_min") or 5))
+        b = int((now.timestamp() - now.replace(hour=9, minute=15, second=0, microsecond=0).timestamp()) // (60 * k))
+        px = float(und.ltp)
+        st = self._rv.get(t["id"])
+        if st is None:
+            st = self._rv[t["id"]] = {"b": b, "h": px, "l": px, "c": px, "prev": None, "partial": True, "arm": None}
+        if st["arm"] is None and (float(peak or 0) / float(t["entry"]) - 1) * 100 >= float(r.get("arm_pct") or 10):
+            st["arm"] = b
+        if b == st["b"]:
+            st["h"], st["l"], st["c"] = max(st["h"], px), min(st["l"], px), px
+            return None
+        why = None                                        # candle st["b"] has closed
+        prev = st["prev"]
+        if prev is not None and st["arm"] is not None and st["b"] >= st["arm"]:
+            up = str(t.get("side") or "CE").upper() != "PE"
+            if (up and st["c"] < prev[1]) or (not up and st["c"] > prev[0]):
+                why = f"reversal confirmed ({k}-min close)"
+        st.update(prev=None if st["partial"] else (st["h"], st["l"]), partial=False, b=b, h=px, l=px, c=px)
+        return why
 
     def _keeper(self, t: dict, px: float, now: dt.datetime) -> str | None:
         """3.27 profit keeper (an account's bullet, paper cfg "keeper"; Mandeep, 3 Dec 2026: "peak se kam se kam 60% book
@@ -597,6 +631,7 @@ class PaperBook:
 
     def _close(self, t, px, now, reason, und=None):
         self._mem.pop(t.get("id"), None)
+        self._rv.pop(t.get("id"), None)
         d = t.get("dir") or 1
         qty = t["lot"] * t["lots"]
         gross = round(d * (px - t["entry"]) * qty, 2)

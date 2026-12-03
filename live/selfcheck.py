@@ -498,6 +498,17 @@ def static_checks(cfg: dict | None = None) -> list:
                             "System · calm last hour; display and paper only"))
     except Exception as e:
         out.append(_c("zones", "Zones", False, f"could not load: {e}"))
+    try:                                                  # 3.30: Best buy account (model 50+, 55% floor, 5-min reversal)
+        from live import paper as _pp30
+        bb30 = (_bk.cfg().get("books") or {}).get("best_buy") or {}
+        ok30 = (bool(bb30.get("on")) and (bb30.get("pick") or {}).get("min_model_p") == 50
+                and (bb30.get("pick") or {}).get("own_risk") is True and bb30.get("exit_list") == [None, 20, 400, 10, 0.55]
+                and ((bb30.get("paper") or {}).get("reversal") or {}).get("tf_min") == 5
+                and hasattr(_pp30.PaperBook, "_reversal") and '"skip_kinds"' in inspect.getsource(_bk.Books.pick))
+        out.append(_c("best_buy", "Best buy account: model 50+ alerts, keeps 55% of the best gain, exits on a 5-minute reversal (3.30)",
+                      ok30, "one paper account, its own sizing from the capital set in the app; paper only"))
+    except Exception as e:
+        out.append(_c("best_buy", "Best buy account", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)
