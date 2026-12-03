@@ -457,6 +457,7 @@ class LiveEngine:
             self.books.rank_ok = True                # 3.08: Pro v2's ranked signals are opened after each scan (_rider_flush)
             self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
             self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
+            self.books.zones = self._zones_of                      # 3.29: first-hour range / last hour's box gates
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")
@@ -1406,6 +1407,14 @@ class LiveEngine:
         st_ = getattr(self, "status", None)          # 3.13: for the speed guard
         if isinstance(st_, dict):
             st_["ixflow_ms"] = round((time.perf_counter() - t1) * 1000, 1)
+
+    def _zones_of(self, sym: str) -> dict | None:
+        """3.29: today's zones of a symbol from its 1-minute bars (live/zones.py)."""
+        try:
+            from . import zones as _zn
+            return _zn.compute(self.charts.today_bars(sym), sym) if getattr(self, "charts", None) is not None else None
+        except Exception:
+            return None
 
     def opengap_now(self, now=None) -> dict | None:
         """3.28: the opening gap estimate right now (live/opengap.py): GIFT Nifty's move since Nifty's previous close,

@@ -81,6 +81,7 @@ class Books:
         self.rank_ok = False          # 3.08: the engine flushes ranked signals after each scan (Pro v2); else at once
         self.pending: dict = {}       # 3.08: account -> [(rank, order, signal)] waiting for this bar's flush
         self.facts = None             # 3.27: sym -> the engine's live facts (the profit keeper's stall check)
+        self.zones = None             # 3.29: sym -> today's zones (live/zones.py: first-hour range, last hour's box)
         self.load(main_cfg, user_books)
 
     # ------------------------------------------------------------------ loading (each account on its own)
@@ -758,6 +759,13 @@ class Books:
                 spr = (ask_ - bid_) / ((ask_ + bid_) / 2) * 100
                 if spr > float(lim):
                     return f"spread {spr:.2f}% above {float(lim):g}%"
+        if p.get("skip_inside_ib") or p.get("max_hour_range_pct") is not None:   # 3.29: zones (live/zones.py)
+            z = self.zones(t["sym"]) if self.zones else None
+            if p.get("skip_inside_ib") and z and z.get("inside_ib"):
+                return "inside the first-hour range (no-trade zone)"
+            bp = ((z or {}).get("box") or {}).get("pct")
+            if p.get("max_hour_range_pct") is not None and bp is not None and bp > float(p["max_hour_range_pct"]):
+                return f"wild last hour ({bp:.2f}% range, above {float(p['max_hour_range_pct']):g}%)"
         if bk.guard(now)["blocked"]:
             return "account rules"
         return None

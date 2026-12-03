@@ -2206,7 +2206,7 @@ function drawDeskCharts(r) {
 
 /* ---------------- page: Pro chart (TradingView Lightweight Charts) */
 const CH = { chart: null, sym: null, tf: "5m", tfMin: 5, series: {}, lines: [], markers: null, sig: "", data: null, bars: [], more: false, loading: false };
-const CH_TOGGLES = [["smart", "Smart lines (drawn by the app, with their record)"], ["scen", "Move prediction (scenarios)"], ["em", "Expected move (from options)"], ["vol", "Volume"],
+const CH_TOGGLES = [["smart", "Smart lines (drawn by the app, with their record)"], ["zones", "Zones: 1st-hour range (no-trade zone) + last hour's box"], ["scen", "Move prediction (scenarios)"], ["em", "Expected move (from options)"], ["vol", "Volume"],
   ["vwap", "VWAP + bands"], ["ema", "EMA 9/21/50"], ["st", "Supertrend"], ["prev", "Yesterday H/L/C"], ["cpr", "CPR + pivots"],
   ["or", "Opening range"], ["oi", "OI walls + max pain"], ["gamma", "Gamma levels"], ["marks", "Alerts + trades"],
   ["rsi", "RSI"], ["macd", "MACD"], ["pat", "Chart patterns"], ["swing", "Swing labels (HH / HL / LH / LL)"],
@@ -2220,7 +2220,7 @@ const RD_KEYS = ["rd_trend", "rd_bo", "rd_flow", "rd_opt", "rd_ag", "rd_ema", "r
 const PAT_SHORT = { double_top: "DT", double_bottom: "DB", head_shoulders: "H&S", inv_hs: "iH&S", triangle: "Tri", flag: "Flag",
   breakout_retest: "Retest", rsi_divergence: "Div", candle_at_level: "Candle" };
 // 2.29: a clean chart by default (candles + the move prediction); every layer is one click away and remembered
-function chOn(k) { return LS.get("ch2_" + k, ["scen", "em", "smart", "rd_ag", "rd_opt", "rd_conf"].includes(k)); }
+function chOn(k) { return LS.get("ch2_" + k, ["scen", "em", "smart", "zones", "rd_ag", "rd_opt", "rd_conf"].includes(k)); }
 // 2.69 (Mandeep: "main chart par seconds ki timeline bhi"): 5s / 15s / 30s candles from the app's own prices (today only)
 const CH_TFS = ["5s", "15s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "1W", "1M"];
 const CH_MIN = { "5s": 5 / 60, "15s": 0.25, "30s": 0.5, "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1H": 60, "1D": 1440, "1W": 10080, "1M": 43200 };
@@ -2273,7 +2273,7 @@ async function pageChart() {
       <span class="btn-row" style="margin:0"><button class="btn buy" id="ch-buy" title="Paper: buy the at-the-money call, 1 lot">Paper BUY</button><button class="btn sell" id="ch-sell" title="Paper: buy the at-the-money put, 1 lot">Paper SELL</button></span>
     </div>
     <div class="ch-wrap"><div id="ch-chart" class="ch-chart"></div>
-      <aside class="ch-side"><div class="panel tight"><h3>Market read <span class="muted small">every direction read, side by side</span></h3><div id="ch-mread"><p class="muted small">Loading…</p></div></div>
+      <aside class="ch-side"><div class="panel tight"><h3>Market read <span class="muted small">every direction read, side by side</span></h3><div id="ch-mread"><p class="muted small">Loading…</p></div></div><div class="panel tight"><h3>Zones <span class="muted small">no-trade zone, box, targets with their odds</span></h3><div id="ch-zones"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight"><h3>Trend Rider reading <span class="pill p-amber">on trial</span> <span class="muted small">from the sub-charts</span></h3><div id="ch-rider"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight"><h3>Buyer / seller scene <span class="pill p-amber">on trial</span> <span class="muted small">MindGame · 1m, 3m, 5m</span></h3><div id="ch-mind"><p class="muted small">Loading…</p></div></div>
         <div class="panel tight" id="ch-eval"></div><div class="panel tight" id="ch-smart-wrap"><h3>Smart lines <span class="pill p-amber">new</span> <span class="muted small">drawn by the app</span></h3><div id="ch-smart"><p class="muted small">Loading…</p></div></div>
@@ -2998,7 +2998,7 @@ function drawChart(d, first) {
   }
   // price lines for levels (rebuild only when they change)
   const groups = { prev: "prev", cpr: "cpr", or: "or", oi: "oi", gamma: "gamma", em: "em" };
-  const want = d.levels.filter((l) => chOn(groups[l.group] || l.group) && (intra || !["or", "em", "gamma"].includes(l.group)));
+  const want = d.levels.filter((l) => chOn(groups[l.group] || l.group) && (intra || !["or", "em", "gamma", "zones"].includes(l.group)));
   const sig = JSON.stringify(want.map((l) => [l.name, l.price]));
   if (sig !== CH.sig) {
     CH.lines.forEach((pl) => S.candle.removePriceLine(pl));
@@ -3006,6 +3006,7 @@ function drawChart(d, first) {
     CH.sig = sig;
   }
   drawSmartLines(d, S, intra);
+  drawZonesCard(d);
   const mk = [];
   const at = (m) => { const t = chBarTime(m.time); if (t != null) mk.push({ ...m, time: t }); };
   if (chOn("marks") && intra) d.markers.forEach(({ time, position, color, shape, text }) => at({ time, position, color, shape, text }));
@@ -3146,6 +3147,29 @@ async function drawEval(sym) {
     ${up || dn ? `<ul class="small mv-list">${line(up, "up")}${line(dn, "down")}</ul>` : `<p class="small muted">No directional signal on ${esc(sym)} in the last ${v.minutes} minutes.</p>`}
     ${items ? `<details class="lab-adv"><summary class="small">Signals behind it</summary><ul class="small plain">${items}</ul></details>` : ""}
     <p class="note" style="margin-top:6px">From the recorded days the multiverse has replayed; a lower bound above zero is the proof, the average alone is not. Information only.</p>`;
+}
+
+/* 3.29 Zones (live/zones.py): the first-hour range (inside it after 10:15 = no-trade zone), the last hour's box and the
+   targets beyond them, each with what it did on 5 years of Nifty / Bank Nifty and on our own paper trades. Display only. */
+function drawZonesCard(d) {
+  const el = $("#ch-zones"); if (!el) return;
+  const z = d.zones; if (!z) { el.innerHTML = `<p class="small muted">Zones come with today's minute bars.</p>`; return; }
+  const ib = z.ib || {}, bx = z.box || {}, r = z.ib_record, br = z.box_record, lv = z.live || {};
+  const f = (x) => x == null ? "–" : Number(x).toLocaleString("en-IN");
+  const rows = [];
+  if (ib.h) {
+    rows.push(`<p class="small" style="margin:2px 0"><b>1st-hour range</b> ${f(ib.l)}–${f(ib.h)} <span class="muted">(${ib.pct}%)</span>${!ib.done ? ` <span class="muted">· still forming until 10:15</span>` : z.inside_ib ? ` · <b class="down">price inside: no-trade zone</b>` : ` · <b class="up">price outside</b>`}</p>`);
+    if (ib.done && ib.up_half) rows.push(`<p class="small muted" style="margin:2px 0">Targets after a break: +0.5x ${f(ib.up_half)} / ${f(ib.dn_half)}, +1x ${f(ib.up_1x)} / ${f(ib.dn_1x)}</p>`);
+    if (r) rows.push(`<p class="small" style="margin:2px 0">5 years: broken later ${r.broke}% of days (both sides ${r.broke_both}%); after the first break 0.5x further ${r.ext_half}%, 1x ${r.ext_1x}%; closed back inside ${r.closed_inside}%.</p>`);
+    if (lv.inside_ib_n) rows.push(`<p class="small muted" style="margin:2px 0">Our trades after 10:15: inside the range ${rupees(lv.inside_ib_avg)} a trade (${lv.inside_ib_n}) vs outside ${rupees(lv.outside_ib_avg)} (${lv.outside_ib_n}).</p>`);
+  }
+  if (bx.h) {
+    rows.push(`<p class="small" style="margin:6px 0 2px"><b>Last hour's box</b> ${f(bx.l)}–${f(bx.h)} <span class="muted">(${bx.pct}%${bx.kind ? `, ${bx.kind}` : ""})</span>${z.calm ? ` · calm` : ` · <b class="down">wild hour</b>`}</p>`);
+    rows.push(`<p class="small muted" style="margin:2px 0">1x the box beyond it: ${f(bx.up_1x)} / ${f(bx.dn_1x)}</p>`);
+    if (br) rows.push(`<p class="small" style="margin:2px 0">5 years, a ${esc(bx.kind)} box: broke within the hour ${br.break_in_60m}%; after the break reached 1x first ${br.after_break_reached_1x}%, came back to its middle first ${br.after_break_back_to_middle_first}%${bx.kind === "tight" ? " (most tight-box breaks are traps)" : ""}.</p>`);
+  }
+  rows.push(`<p class="note" style="margin-top:4px">Markings with their record, not signals: on 5 years of real option prices, box and squeeze breakouts alone lose for option buyers.</p>`);
+  el.innerHTML = rows.join("");
 }
 
 /* 2.54: smart lines (live/linesmith.py): the lines that matter, each with what it usually does in the situation now,

@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.29: zones on the chart: no-trade zone, last hour's box, targets with their odds (3 Dec 2026, display + paper)
+- **Mandeep (3 Dec):** traders trade with confidence from their markings (consolidation ranges, no-trade zones,
+  retests, how far price can go): "humare system mein agar ye hai toh kitna achha hai ... nahi hai toh kya karna
+  chahiye" → "bana bhai bana".
+- **What we already had:** smart lines (2.54) with each line's record (a plain line holds about as often as a random
+  line; how price comes to it decides), the 11:00 check, Pro v2's targets at support / resistance. Missing: the
+  first-hour range as a no-trade zone, the last hour's box, targets beyond them with their odds.
+- **Checked first:**
+  - Our paper trades (11 recorded days with every symbol's minute bars, 1 lot each): entries after 10:15 inside the
+    first-hour range −₹470 a trade (167) vs −₹252 outside (217); after a calm last hour (≤ ~1% range) −₹7,997 on 260
+    vs −₹1,20,485 on 260 after a wilder one (against each symbol's own usual hourly range: not clean).
+  - Nifty / Bank Nifty 1-minute 2022-26: the first-hour range broke later on 96% / 95% of days (both sides 23% / 21%);
+    after the first break 0.5× further 54% / 51%, 1× 25% / 24%; closed back inside 36% / 42%. Tight last-hour boxes
+    broke within the hour 90% / 88% but came back to the middle before 1× 61% of the time (traps); wide boxes 74% /
+    71%, 1× first 25%, middle first 45% / 44%.
+  - The Lab, 5 years, real option prices: box and squeeze breakouts alone lose for option buyers (no tight-vs-wide
+    difference). So: markings with their record, not signals.
+- **Gun (`live/zones.py`, `rules/zones.json` with the dated record):** `compute` (first-hour range, inside it after
+  10:15, targets 0.5× / 1×, last hour's box with its % and tight / normal / wide for the indices, calm or wild),
+  `levels` (chart lines, group "zones"), `card` (side card facts). `live/chartdata.py` adds them to the chart; chart
+  toggle "Zones" (on by default) and a side card "Zones" with the odds. Engine `_zones_of` → `Books.zones`; follower
+  gates `pick.skip_inside_ib`, `pick.max_hour_range_pct`.
+- **Bullets (paper accounts):** System · not inside the 1st-hour range, System · calm last hour.
+- No alert, Telegram message, main-account trade, existing account or Lab result changes; Lab regression identical.
+
 ## 3.28: opening gap estimate: where Nifty opens, in points (3 Dec 2026, information only)
 - **Mandeep (3 Dec):** "gift nifty or jo bhi reason ho sakte hain. market same level, gap up ya gap down or kitne
   expected points ho sakte hai research karke ye banao".

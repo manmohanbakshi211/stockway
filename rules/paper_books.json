@@ -1,5 +1,5 @@
 {
- "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock). 3.27: paper.keeper = the profit keeper (live/paper.py PaperBook._keeper: arm_costs, keep, stall_min, near); pick.reentry (a follower may take the same option again after its own exit); pick.in_play / pick.kinds / pick.first_per_sym.",
+ "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock). 3.27: paper.keeper = the profit keeper (live/paper.py PaperBook._keeper: arm_costs, keep, stall_min, near); pick.reentry (a follower may take the same option again after its own exit); pick.in_play / pick.kinds / pick.first_per_sym. 3.29: follower pick.skip_inside_ib / pick.max_hour_range_pct (live/zones.py).",
  "valid_from": "2026-11-11",
  "review": {
   "min_days": 20,
@@ -725,6 +725,30 @@
     },
     "max_trades_day": 10
    }
+  },
+  "sys_out_ib": {
+   "name": "System · not inside the 1st-hour range",
+   "short": "The system's trades, except entries after 10:15 while the price is inside the first-hour range (no-trade zone)",
+   "explain": "3.29 (Mandeep, 3 Dec 2026: no-trade zones, consolidation ranges -> 'bana bhai bana'): follows every option the system buys (once per option per day), 1 lot, the same exit, except after 10:15 while the underlying is inside its 09:15-10:15 range. Checked before release on our paper trades with every symbol's minute bars (11 recorded days, 1 lot each, the first account's exit): inside the range -Rs470 a trade (167) vs -Rs252 outside (217). On 5 years of Nifty / Bank Nifty the range breaks later on 95-96% of days, so waiting for the break costs little. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "skip_inside_ib": true
+   },
+   "paper": {}
+  },
+  "sys_calm": {
+   "name": "System · calm last hour",
+   "short": "The system's trades, only when the underlying's last hour moved at most 1% (no chasing a wild hour)",
+   "explain": "3.29: follows every option the system buys (once per option per day), 1 lot, the same exit, only when the underlying's last 60 minutes ranged at most 1% of its price. Checked before release on our paper trades with every symbol's minute bars (11 recorded days, 1 lot each, the first account's exit): calm hour -Rs7,997 on 260 trades vs -Rs1,20,485 on 260 after a wilder hour; measured against each symbol's own usual hourly range the pattern was not clean, so this mostly means 'don't chase a symbol in a wild hour'. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "follow": true,
+    "max_hour_range_pct": 1.0
+   },
+   "paper": {}
   }
  }
 }

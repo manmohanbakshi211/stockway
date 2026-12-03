@@ -1277,6 +1277,17 @@ class ChartData:
         if em:
             add("Expected high", em["up"], "#5E6B78", 3, "em")
             add("Expected low", em["down"], "#5E6B78", 3, "em")
+        zc = None
+        try:                                     # 3.29: the first-hour range (no-trade zone) and the last hour's box
+            from . import zones as _zn
+            if dates and dates[-1] == dt.datetime.now(IST).date() or offline:
+                last_rows = [list(r) for r in a[a[:, 0] >= self._session_start(dates[-1])].tolist()] if len(a) else []
+                z = _zn.compute(last_rows, sym)
+                for nm, px_, col, sty in _zn.levels(z):
+                    add(nm, px_, col, sty, "zones")
+                zc = _zn.card(z, sym)
+        except Exception:
+            zc = None
         # markers: alerts, setups, paper and desk trades
         mk = []
         t_first = float(t[0]) if len(t) else 0
@@ -1377,5 +1388,5 @@ class ChartData:
                            "rsi": line(r), "macd": line(mline), "macd_sig": line(msig),
                            "macd_hist": [{"time": int(a_), "value": round(float(x), 2), "color": "rgba(30,138,90,.6)" if x >= 0 else "rgba(194,59,50,.6)"}
                                          for a_, x in zip(T, mhist) if not math.isnan(x)]},
-                "levels": lv, "smart": smart, "markers": mk, "read": read, "setups": live_setups, "ctx": {k: v for k, v in ctx.items() if k != "cpr"},
+                "levels": lv, "zones": zc, "smart": smart, "markers": mk, "read": read, "setups": live_setups, "ctx": {k: v for k, v in ctx.items() if k != "cpr"},
                 "cpr": ctx.get("cpr"), "regime": e.regimes.get(sym), "updated": time.time()}

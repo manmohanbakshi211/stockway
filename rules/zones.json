@@ -1,0 +1,26 @@
+{
+  "about": "3.29 zones (live/zones.py, gun). ib_end: the first-hour range is 09:15 to this time; after it, a price inside the range is the no-trade zone. box_min: the last hour's box (minutes). calm_pct: a last-hour box at most this % of the price is 'calm' (the System · calm last hour follower). record: dated data shown with the zones (Nifty / Bank Nifty 1-minute, 2022-01-03 to 2026-12-01; our paper trades 30 Oct - 2 Dec 2026). Old dates keep their numbers; a new study adds a new record.",
+  "valid_from": "2026-12-03",
+  "ib_end": "10:15",
+  "box_min": 60,
+  "calm_pct": 1.0,
+  "record": {
+    "span": "Nifty / Bank Nifty 1-minute, 2022-01-03 to 2026-12-01 (about 1,210 days each)",
+    "ib": {
+      "NIFTY": {"days": 1211, "broke": 96, "broke_both": 23, "closed_inside": 36, "ext_half": 54, "ext_1x": 25, "ext_median": 0.54, "ib_median_pct": 0.5},
+      "BANKNIFTY": {"days": 1211, "broke": 95, "broke_both": 21, "closed_inside": 42, "ext_half": 51, "ext_1x": 24, "ext_median": 0.52, "ib_median_pct": 0.65}
+    },
+    "box": {
+      "NIFTY": {"tight_cut_pct": 0.192, "wide_cut_pct": 0.387,
+                "tight": {"n": 1211, "break_in_60m": 90, "after_break_reached_1x": 35, "after_break_back_to_middle_first": 61},
+                "normal": {"n": 2422, "break_in_60m": 81, "after_break_reached_1x": 36, "after_break_back_to_middle_first": 52},
+                "wide": {"n": 1211, "break_in_60m": 74, "after_break_reached_1x": 25, "after_break_back_to_middle_first": 45}},
+      "BANKNIFTY": {"tight_cut_pct": 0.251, "wide_cut_pct": 0.506,
+                "tight": {"n": 1211, "break_in_60m": 88, "after_break_reached_1x": 34, "after_break_back_to_middle_first": 61},
+                "normal": {"n": 2421, "break_in_60m": 79, "after_break_reached_1x": 33, "after_break_back_to_middle_first": 56},
+                "wide": {"n": 1211, "break_in_60m": 71, "after_break_reached_1x": 25, "after_break_back_to_middle_first": 44}}
+    },
+    "live": {"inside_ib_avg": -470, "inside_ib_n": 167, "outside_ib_avg": -252, "outside_ib_n": 217,
+             "calm_net": -7997, "calm_n": 260, "wild_net": -120485, "wild_n": 260}
+  }
+}

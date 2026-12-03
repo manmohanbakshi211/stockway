@@ -486,6 +486,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       "shadow / information only; Lab tests the gap-and-go file once it is uploaded"))
     except Exception as e:
         out.append(_c("nifty_gate_odrive", "Nifty gate and opening drive", False, f"could not load: {e}"))
+    try:                                                  # 3.29: zones on the chart + two follower gates
+        from live import zones as _zn29, chartdata as _cd29
+        bk29 = _bk.cfg().get("books") or {}
+        ok29 = (hasattr(_zn29, "compute") and "_zn.compute(last_rows, sym)" in inspect.getsource(_cd29)
+                and "self.books.zones = self._zones_of" in inspect.getsource(_eng.LiveEngine)
+                and (bk29.get("sys_out_ib") or {}).get("pick", {}).get("skip_inside_ib") is True
+                and bool((_zn29.cfg().get("record") or {}).get("ib")))
+        out.append(_c("zones", "Zones: first-hour range (no-trade zone), last hour's box and targets with their odds on the chart; two follower gates (3.29)",
+                      ok29, "chart: Zones toggle + side card (rules/zones.json); accounts System · not inside the 1st-hour range, "
+                            "System · calm last hour; display and paper only"))
+    except Exception as e:
+        out.append(_c("zones", "Zones", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)
