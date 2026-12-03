@@ -120,6 +120,22 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## Research record, 3 Dec 2026 evening: Best buy's exit on ALL alerts (failed)
+- **Question:** Best buy takes only model 50+ alerts, about one a day. Does its exit, the 2x rule and the chart's
+  reward / risk make money on every directional alert, so there are 3+ trades most days?
+- **Test** (`tools/bigtest_bestbuy_exit.py`, run on the Mac recordings; 16,611 alerts with an option and a chart stop,
+  18 days 2 Nov - 2 Dec; entries at the minute ask, exits at the bid, 0.5% costs): per alert, model score none -0.3% a
+  trade, below 30 -3.5%, 30-50 -6.4%, **50+ +16.1%** (178); chart reward / risk below 2 -2.7%, 2-2.5 -2.9%, 2.5-3
+  -2.3%, 3+ -3.4% (outside the model's 50+ alerts it sorts nothing); before 12:00 -1.8%, after -4.1%; index -1.2%,
+  stocks -3.1%; every alert type negative except day_high +0.8%.
+- **As accounts** (one per stock, first 15 a day, lots by confidence, 10 versions, best-of-10 correction): every
+  version beyond model 50+ made its money in the first half of the days and lost in the second (e.g. rr >= 2: +84.8K a
+  day, then -5.2K; 6 of 18 days green); none passed. Model 50+ alone: 72 trades, +21.2% a trade, positive in both
+  halves, but a median of 1 trade a day and a corrected luck chance of 1.0: not proven.
+- **Verdict:** the scope cannot be widened with today's alerts; the model's 50+ readings are the only part with an
+  edge. Next: more 50+ readings (the model itself), pullback entries, earlier detection. Recorded as failed, nothing
+  built.
+
 ## 3.30.4: Best buy lots by confidence; what the -35% trade was (3 Dec 2026)
 - **Mandeep (3 Dec, 14:30):** "5L ka capital hai toh confidence ke hisab se lots lo agar ek kharab trade 35K tak jaati
   hai toh chart par ya alerts mein kuch toh signal deta hoga system? ... loss kam karna hai bhi".
