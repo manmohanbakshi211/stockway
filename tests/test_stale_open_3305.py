@@ -92,3 +92,21 @@ def test_engine_reads_the_days_recording(tmp_path):
         rec / "upstox_2026-12-03_minutes.parquet")
     assert Engine._recorded_price(e, "O1", "2026-12-03", "15:15", 1) == 12.0         # no bid: last price
     assert Engine._recorded_price(e, "O1", "2026-12-04", "15:15", 1) is None
+
+
+def test_settle_all_accounts_without_a_session(tmp_path):
+    """4 Dec 02:55: after a night restart the 3 Dec trades still showed open (no session, no paper book): the watcher
+    closes every real account's leftovers; practice sources are left alone."""
+    from live.engine import LiveEngine as Engine
+    st = Store(tmp_path / "w.db")
+    for src in ("upstox", "upstox#best_buy", "sim"):
+        pb = PaperBook(st, src, dict(CFG), log=lambda m: None)
+        pb._open(_state(_at("2026-12-03", 10, 0), O1=10.0), _at("2026-12-03", 10, 0), sym="S1", kind="orb", opt=OPT,
+                 entry=10.0, ltp=10.0, lots=1, direction=1, manual=0, und_key="UND")
+    e = SimpleNamespace(store=st, log=lambda m: None, _real_source=lambda: "upstox",
+                        cfg=lambda: {"live": {"paper": dict(CFG)}}, _recorded_price=lambda k, d, hm, dr: 14.0)
+    assert Engine._settle_stale_all(e, _at("2026-12-04", 3, 0)) == 2
+    by = {t["source"]: t for t in st.trades(limit=10)}
+    assert by["upstox"]["status"] == "closed" and by["upstox#best_buy"]["exit"] == 14.0
+    assert by["sim"]["status"] == "open"
+    assert Engine._settle_stale_all(e, _at("2026-12-04", 3, 1)) == 0

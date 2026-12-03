@@ -3369,6 +3369,22 @@ class LiveEngine:
         from . import pro
         return pro.learn(self.store, self._real_source(), self.data_dir, day, log=self.log)
 
+    def _settle_stale_all(self, now: dt.datetime) -> int:
+        """3.30.5: every paper account of the real market (the main one and each "<source>#<account>") with a trade still
+        open from an earlier day: closed as of that day (PaperBook.settle_stale), also when no session runs (4 Dec 02:55:
+        after a night restart the 3 Dec trades still showed open until the next session). Never a practice source."""
+        src = self._real_source()
+        rows = self.store.trades(status="open", limit=100000)
+        today = now.date().isoformat()
+        srcs = sorted({t["source"] for t in rows if str(t.get("day") or "") < today
+                       and (t["source"] == src or str(t["source"]).startswith(src + "#"))})
+        n = 0
+        for s in srcs:
+            pb = PaperBook(self.store, s, self.cfg()["live"].get("paper"), self.log)
+            pb.price_at = self._recorded_price
+            n += pb.settle_stale(now)
+        return n
+
     def _recorded_price(self, key: str, day: str, hm: str, d: int = 1):
         """3.30.5: an option's price in a day's recording at hh:mm (the last minute at or before it): the bid for a buy
         (what closing would get), the ask for a short, else the last traded price. The day's parquet if written, else its
@@ -3537,6 +3553,14 @@ class LiveEngine:
                                          daemon=True, name="excursion-book").start()
                 except Exception as e:
                     self.log(f"Excursion book not started: {e}")
+                try:                                       # 3.30.5: trades left open on an earlier day, also with no session
+                    if ("stale", today) not in self.brief_done and not self.running:
+                        self.brief_done.add(("stale", today))
+                        n_st = self._settle_stale_all(now)
+                        if n_st:
+                            self.log(f"Closed {n_st} paper trade(s) left open on an earlier day, at that day's recorded prices")
+                except Exception as e:
+                    self.log(f"Paper trades left open on an earlier day not closed: {e}")
                 try:                                       # 3.19 / 3.20: today's alert quality score learned before the first alert
                     if now.weekday() < 5 and not self.running and ("quality", today) not in self.brief_done:
                         self.brief_done.add(("quality", today))

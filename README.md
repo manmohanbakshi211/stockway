@@ -131,6 +131,10 @@ Costs: Upstox data is free with an account. Claude uses the plan you already hav
   at the day's recorded price (`LiveEngine._recorded_price`: the minute recording at 15:15, the bid for a buy; else the
   last price the trade saw), reason "closed after its day (...)". It runs for every account when the session starts and
   once a day in each account's update. Self-check `stale_trades`.
+- **3.30.6** (Mandeep, 4 Dec 02:55, screenshot: "positions toh abhi bhi open hai"): outside a session the app makes no
+  paper book, so after a night restart the 3 Dec trades still showed open until the next session. The background
+  watcher now does it too, once a day, with or without a session (`LiveEngine._settle_stale_all`: the real market's
+  main account and every "<source>#<account>"; never sim / replay).
 
 ## Research record, 3 Dec 2026 evening: Best buy's exit on ALL alerts (failed)
 - **Question:** Best buy takes only model 50+ alerts, about one a day. Does its exit, the 2x rule and the chart's
