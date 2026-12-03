@@ -434,13 +434,22 @@ class PaperBook:
         return float(self.cfg.get("capital") or 0) + realised + unreal - used
 
     def size(self, entry, lot) -> int:
-        """Lots so that hitting the stop loses about risk_pct of capital (at least 1 lot)."""
+        """Lots so that hitting the stop loses about risk_pct of capital (at least 1 lot).
+        3.30.3 (an account's bullets; Mandeep, 3 Dec 2026: "minimum 3 lot's par trade karo taaki 5L par minimum 15K ban
+        paaye ... high confidence trades ... vo miss na ho"): min_lots raises it to at least that many lots, and
+        max_trade_pct caps one trade's premium at that % of capital, cutting lots to fit (never below 1: a trade is
+        smaller, not missed). Off unless set."""
         c = self.cfg
         per_lot_risk = entry * lot * float(c["stop_pct"]) / 100
         budget = float(c["capital"]) * float(c["risk_pct"]) / 100
         if per_lot_risk <= 0:
             return int(c["lots"])
-        return max(1, min(int(c["max_lots"]), int(budget // per_lot_risk) or 1))
+        n = max(1, min(int(c["max_lots"]), int(budget // per_lot_risk) or 1))
+        if c.get("min_lots"):
+            n = max(n, int(c["min_lots"]))
+        if c.get("max_trade_pct") and entry * lot > 0:
+            n = max(1, min(n, int(float(c["capital"]) * float(c["max_trade_pct"]) / 100 // (entry * lot))))
+        return n
 
     def guard(self, now) -> dict:
         c = self.cfg

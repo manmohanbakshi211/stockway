@@ -86,7 +86,7 @@ def test_takes_it_with_its_own_sizing_even_when_the_risk_check_blocks(books):
     t = _trade(st)
     assert t["trail"] == "10,0.55" and t["stop"] == pytest.approx(7.0) and t["hold_max"] == 400
     assert json.loads(t["plan"]) == {"style": "lvl", "ustop": 496.0, "tf": 5}
-    assert t["lots"] == 5                                 # 5L x 1.8% = Rs9,000 over a 30% stop on Rs1,000 a lot (max 5)
+    assert t["lots"] == 50                                # 3.30.4: rr 2.4 -> 10% of 5L = Rs50K at Rs1,000 a lot
     tp = _trade(st, "upstox#best_buy_pct")
     assert tp["stop"] == pytest.approx(8.0) and not tp["plan"]                # fixed -20%, no level stop
     assert bs.consider(_alert(2, rr=2.4), _state(_t(10, 5), O1=10.0), _t(10, 5))["best_buy"] == "already traded this stock today"
@@ -196,3 +196,44 @@ def test_reentry_account_takes_the_stock_again_after_its_trade_closed(books):
     bs.books["best_buy_re"].update(_state(_t(10, 2), und=499, O1=6.9), _t(10, 2))                            # stopped out
     out = bs.consider(_alert(3, rr=2.4), _state(_t(10, 3), O1=10.0), _t(10, 3))
     assert out["best_buy_re"] == "taken" and out["best_buy"] == "already traded this stock today"
+
+
+def test_size_min_lots_and_trade_cap_330_3(tmp_path):
+    st = Store(tmp_path / "s.db")
+    c = dict(MAIN, kinds="all", risk_pct=0.1, stop_pct=30, max_lots=50)
+    assert PaperBook(st, "upstox#a", c, log=lambda m: None).size(10.0, 100) == 1          # Rs500 budget: 1 lot
+    assert PaperBook(st, "upstox#b", dict(c, min_lots=3), log=lambda m: None).size(10.0, 100) == 3
+    big = dict(c, min_lots=3, max_trade_pct=10)                                         # Rs50K cap
+    assert PaperBook(st, "upstox#c", big, log=lambda m: None).size(250.0, 100) == 2     # Rs25K a lot: 2 fit, not 3
+    assert PaperBook(st, "upstox#d", big, log=lambda m: None).size(800.0, 100) == 1     # Rs80K a lot: still 1, not skipped
+    bs = json.loads(Path("rules/paper_books.json").read_text())["books"]
+    for k in ("best_buy", "best_buy_pct", "best_buy_re", "best_buy40"):
+        p = bs[k]["paper"]
+        assert (p["min_lots"], p["max_trade_pct"], p["max_daily_loss_pct"], p["max_lots"]) == (3, 15, 6, 50)
+        assert bs[k]["conf_size"]["tiers"] == [[2.5, 15], [2.0, 10], [0, 5]] and bs[k]["conf_size"]["after"] == "12:00"
+
+
+class _Bk:
+    cfg = {"capital": 500000, "min_lots": 3, "max_trade_pct": 15, "max_lots": 50}
+
+
+CS = {"tiers": [[2.5, 15], [2.0, 10], [0, 5]], "after": "12:00", "after_mult": 0.5, "expiry_after_mult": 0.5, "min_lots_from_pct": 10}
+
+
+def _ca(rr, expiry="2026-11-12"):
+    a = _alert(1, rr=rr)
+    a["option"]["expiry"] = expiry
+    return a
+
+
+def test_lots_by_confidence_330_4():
+    st = _state(_t(10, 0), O1=10.0)                                   # Rs1,000 a lot
+    assert B.Books._conf_lots(_Bk, _ca(3.0), st, _t(10, 0), CS) == 50   # 15% = Rs75K -> 75, max_lots 50
+    assert B.Books._conf_lots(_Bk, _ca(2.2), st, _t(10, 0), CS) == 50   # 10% = Rs50K
+    assert B.Books._conf_lots(_Bk, _ca(1.2), st, _t(10, 0), CS) == 25   # 5% = Rs25K
+    assert B.Books._conf_lots(_Bk, _ca(2.2), st, _t(13, 0), CS) == 25   # after 12:00: half
+    assert B.Books._conf_lots(_Bk, _ca(2.2, expiry=DAY), st, _t(13, 0), CS) == 12   # expiring today after 12:00: a quarter
+    big = _state(_t(10, 0), O1=300.0)                                  # Rs30K a lot
+    assert B.Books._conf_lots(_Bk, _ca(2.2), big, _t(10, 0), CS) == 2   # 10%: 1 fits, min 3 within the 15% cap -> 2
+    assert B.Books._conf_lots(_Bk, _ca(1.2), big, _t(10, 0), CS) == 1   # 5%: none fit -> 1, never skipped
+    assert B.Books._conf_lots(_Bk, _ca(2.2), {}, _t(10, 0), CS) is None   # no live price

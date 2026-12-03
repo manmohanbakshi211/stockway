@@ -753,7 +753,7 @@
   "best_buy": {
    "name": "Best buy · model 50+, chart stop, 55% floor + 5-min reversal",
    "short": "Alerts the conviction model gives 50%+, one per stock; stop on a 5-minute close past the chart level (cap -30%); a far stop needs 2x reward; keeps at least 55% of the best gain and exits on a 5-minute reversal",
-   "explain": "3.30 / 3.30.1 (Mandeep, 3 Dec 2026: '1 single best option buying account ... trail exit or agar peak se reversal ho toh confirmation ... minimum 55% of profit ... jo best time frame ho' and 'stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein ... na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki umeed honi chahiye'). Entry: any directional alert with model_p >= 50 (the conviction model, live/learn.py), except the alert types that lost on 22 live days (unusual_options, trend_rider, volume_surge, setup_ema_pullback, order_flow); the alert's chart stop (the named level past which the idea is wrong) must be on the right side of the price; if that stop is 20%+ away on the option (delta 0.5 x the distance / the premium), the chart's reward must be 2x the risk or more, else no trade. One trade per stock a day, at most 15 a day and 15 open; its own sizing (capital set in the app x 1.8% at risk over the 30% cap = about Rs30K a trade on Rs5L), not the main risk check (which blocked 348 of the 381 model 50+ alerts). Exit: out on a 5-minute candle CLOSE past the chart stop (a quick sweep through the level does not count); the premium stop only as the cap, -30%; once +10%, out if the gain falls to 55% of its best; once +10%, out when a 5-minute candle closes below the previous candle's low (call) / above its high (put); else the day's exit time. Checked before release on 11 recorded days (6 Nov - 2 Dec; minute asks / bids, 0.5% costs, Rs30K a trade, the first 15 alerts a day, one per stock, 200 orderings of alerts in the same second): +13.1% a trade, about Rs17.9K a day over the 16 live days (10-90%: Rs15.1K-21.5K; Rs10.9K without 19 Nov), 7 of 11 signal days green; the same without the 2x rule +5.8% (4 of 11 green). The fixed -20% stop with the same rule did +14.4% (account Best buy · fixed -20% stop runs next to it to compare); a stop on a touch of the level instead of a close did slightly worse. Not proven. Paper only.",
+   "explain": "3.30 / 3.30.1 (Mandeep, 3 Dec 2026: '1 single best option buying account ... trail exit or agar peak se reversal ho toh confirmation ... minimum 55% of profit ... jo best time frame ho' and 'stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein ... na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki umeed honi chahiye'). Entry: any directional alert with model_p >= 50 (the conviction model, live/learn.py), except the alert types that lost on 22 live days (unusual_options, trend_rider, volume_surge, setup_ema_pullback, order_flow); the alert's chart stop (the named level past which the idea is wrong) must be on the right side of the price; if that stop is 20%+ away on the option (delta 0.5 x the distance / the premium), the chart's reward must be 2x the risk or more, else no trade. One trade per stock a day, at most 15 a day and 15 open; its own sizing (capital set in the app x 1.8% at risk over the 30% cap = about Rs30K a trade on Rs5L), not the main risk check (which blocked 348 of the 381 model 50+ alerts). Exit: out on a 5-minute candle CLOSE past the chart stop (a quick sweep through the level does not count); the premium stop only as the cap, -30%; once +10%, out if the gain falls to 55% of its best; once +10%, out when a 5-minute candle closes below the previous candle's low (call) / above its high (put); else the day's exit time. Checked before release on 11 recorded days (6 Nov - 2 Dec; minute asks / bids, 0.5% costs, Rs30K a trade, the first 15 alerts a day, one per stock, 200 orderings of alerts in the same second): +13.1% a trade, about Rs17.9K a day over the 16 live days (10-90%: Rs15.1K-21.5K; Rs10.9K without 19 Nov), 7 of 11 signal days green; the same without the 2x rule +5.8% (4 of 11 green). The fixed -20% stop with the same rule did +14.4% (account Best buy · fixed -20% stop runs next to it to compare); a stop on a touch of the level instead of a close did slightly worse. Not proven. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
    "on": true,
    "capital": null,
    "pick": {
@@ -785,19 +785,43 @@
    "paper": {
     "max_open": 15,
     "max_trades_day": 15,
-    "risk_pct": 1.8,
+    "risk_pct": 3,
     "stop_pct": 30,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
-    }
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
    }
   },
   "best_buy_pct": {
    "name": "Best buy · fixed -20% stop (to compare)",
    "short": "Best buy's entries and its 2x rule, with a fixed -20% premium stop instead of the chart-level stop",
-   "explain": "3.30.1: the same alerts, the same chart rule (a stop 20%+ away on the option needs 2x reward) and the same 55% floor + 5-minute reversal as Best buy, but the stop is a fixed -20% on the premium, as Best buy had in 3.30. Runs next to it so live days show which stop works: on 11 recorded days this one did +14.4% a trade vs +13.1% for the chart-level stop (both with the 2x rule; 8 vs 7 of 11 signal days green). Paper only.",
+   "explain": "3.30.1: the same alerts, the same chart rule (a stop 20%+ away on the option needs 2x reward) and the same 55% floor + 5-minute reversal as Best buy, but the stop is a fixed -20% on the premium, as Best buy had in 3.30. Runs next to it so live days show which stop works: on 11 recorded days this one did +14.4% a trade vs +13.1% for the chart-level stop (both with the 2x rule; 8 vs 7 of 11 signal days green). Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
    "on": true,
    "capital": null,
    "pick": {
@@ -829,19 +853,43 @@
    "paper": {
     "max_open": 15,
     "max_trades_day": 15,
-    "risk_pct": 1.2,
+    "risk_pct": 3,
     "stop_pct": 20,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
-    }
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
    }
   },
   "best_buy_re": {
    "name": "Best buy · re-entry",
    "short": "Best buy, and it may take the same stock again after its trade there has closed",
-   "explain": "3.30.2 (Mandeep, 3 Dec 2026: 'humein agar lagega toh baad mein fir same trade le lenge profit booking ke baad agar fir moka mile'): exactly Best buy (model 50+, the chart stop and its 2x rule, 55% floor, 5-minute reversal), but after a trade on a stock has closed a new alert on it may open another (never two open on one stock). Honest replay with the app's own code on the last 5 recorded days (25, 27, 30 Nov, 1, 2 Dec; the alerts as scored live, recorded minute prices): Best buy 3 trades +Rs6,177; this one 9 trades (7 won) +Rs8,928, all NIFTY options, the extra 6 on 1 Dec. Paper only.",
+   "explain": "3.30.2 (Mandeep, 3 Dec 2026: 'humein agar lagega toh baad mein fir same trade le lenge profit booking ke baad agar fir moka mile'): exactly Best buy (model 50+, the chart stop and its 2x rule, 55% floor, 5-minute reversal), but after a trade on a stock has closed a new alert on it may open another (never two open on one stock). Honest replay with the app's own code on the last 5 recorded days (25, 27, 30 Nov, 1, 2 Dec; the alerts as scored live, recorded minute prices): Best buy 3 trades +Rs6,177; this one 9 trades (7 won) +Rs8,928, all NIFTY options, the extra 6 on 1 Dec. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
    "on": true,
    "capital": null,
    "pick": {
@@ -873,19 +921,43 @@
    "paper": {
     "max_open": 15,
     "max_trades_day": 15,
-    "risk_pct": 1.8,
+    "risk_pct": 3,
     "stop_pct": 30,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
-    }
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
    }
   },
   "best_buy40": {
    "name": "Best buy · 40+ and re-entry",
    "short": "Best buy with re-entry, from a model score of 40 instead of 50",
-   "explain": "3.30.2: Best buy · re-entry taking model scores from 40. In the same honest replay of the last 5 recorded days: 13 trades (11 won) +Rs25,856, every one a NIFTY option, none on 25 Nov or 2 Dec. But on the 16-day bracket test (+20% before -20% in 60 min) scores 40-49 were weak (+1.4% a trade after costs vs +4.1% for 50+), so this runs next to Best buy instead of changing it. Paper only.",
+   "explain": "3.30.2: Best buy · re-entry taking model scores from 40. In the same honest replay of the last 5 recorded days: 13 trades (11 won) +Rs25,856, every one a NIFTY option, none on 25 Nov or 2 Dec. But on the 16-day bracket test (+20% before -20% in 60 min) scores 40-49 were weak (+1.4% a trade after costs vs +4.1% for 50+), so this runs next to Best buy instead of changing it. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
    "on": true,
    "capital": null,
    "pick": {
@@ -917,13 +989,37 @@
    "paper": {
     "max_open": 15,
     "max_trades_day": 15,
-    "risk_pct": 1.8,
+    "risk_pct": 3,
     "stop_pct": 30,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
-    }
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
    }
   }
  }

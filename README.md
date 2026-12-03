@@ -120,6 +120,40 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.4: Best buy lots by confidence; what the -35% trade was (3 Dec 2026)
+- **Mandeep (3 Dec, 14:30):** "5L ka capital hai toh confidence ke hisab se lots lo agar ek kharab trade 35K tak jaati
+  hai toh chart par ya alerts mein kuch toh signal deta hoga system? ... loss kam karna hai bhi".
+- **The -35% trade** (1 Dec 13:25 NIFTY 25900 PE, breakout + retest down, model 62, rr exactly 2.0): no alert said the
+  other way (13:02 gamma flip and 13:15 EMA pullback were both down). NIFTY rose only 25 points (25,900 -> 25,925 by
+  13:33), but it was the option's expiry day with two hours left: time decay plus the expiry gamma took 35% of the
+  premium, through the -30% cap inside a minute. Entry was after a 130-point fall, near the day's low, with a chart
+  target below that low.
+- **What sorts Best buy's trades** (186 alerts under the 2x rule, 16 days, Best buy's exit): the chart's reward / risk
+  (levels.rr): up to 1.5 +1.1% a trade, 1.5-2 +1.9%, 2-2.5 +14.8%, 2.5-3 +24.5%, 3+ +20.7%; entries after 12:00 -1.8%
+  (-4.3% on options expiring that day) vs +18.2% (+11.2%) before; the model score above 50 does not sort them (50-55
+  +17.8%, 55-60 +6.5%, 60-70 +1.5%, 70+ +13.4%).
+- **Lots by confidence** (`conf_size`, `Books._conf_lots`, the four Best buy accounts): rr 2.5+ 15% of capital, 2-2.5
+  10%, below 2 5%; from 12:00 half; an option expiring today after 12:00 half again; at least 3 lots only while the
+  share is 10%+ (within the 15% cap); never below 1 lot. 16-day sim (one per stock, first 15 a day, 200 orderings):
+  +Rs33.4K a day vs +29.8K at a flat Rs50K, worst single trade -27K vs -39K, about the same money in use. Replay of the
+  last 5 days with the app's code: Best buy +Rs13,963 (flat 50K: 13,449), re-entry +17,106 (20,603), 40+ re-entry
+  +34,637 (67,583); worst trade -Rs3,914 instead of -17,446 (the 13:25 put got 4 lots instead of 21). The cut also
+  shrinks the afternoon winners (1 Dec 14:25 CE +67.6% got 5 lots).
+
+## 3.30.3: Best buy sizing, at least 3 lots and about Rs50K a trade (3 Dec 2026)
+- **Mandeep (3 Dec, 14:19):** "per day kitne trades or kitne lots same time me? ... minimum 3 lot's par trade karo
+  taaki 5L par minimum 15K ban paaye, index ho ya stock jo bhi high confidence trades hon vo miss na ho".
+- **What the replay showed** (the app's code, last 5 recorded days): only one Best buy trade was ever open at a time,
+  Rs20-30K of premium, so about 95% of Rs5L sat idle; 2-5 lots a trade (NIFTY lots are cheap), so "3 lots minimum"
+  alone changed little (Best buy +Rs6,177 -> +Rs7,031).
+- **Now, on the four Best buy accounts:** at least 3 lots (`min_lots`); 3% of capital at risk over the stop, capped at
+  10% of capital a trade (`max_trade_pct`, about Rs50K on Rs5L); an expensive lot is cut to what fits, never below 1,
+  so a high-confidence trade is smaller, not missed; up to 50 lots; the day stops after a 6% loss (was 3%, which one
+  stop-out at this size would hit). Replay of the 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+
+  with re-entry +Rs67,583 (13.5K a day; 1 Dec alone 43.7K); worst trade -Rs17,446. At ~Rs1L a trade the same days
+  gave +29.1K / +45.1K / +1.43L with a worst trade of -Rs34,845: not taken, the risk is Mandeep's call.
+- `PaperBook.size`: `min_lots` and `max_trade_pct` (off unless an account sets them).
+
 ## 3.30.2: an honest replay of Best buy on the last 5 days, and two re-entry accounts (3 Dec 2026)
 - **Mandeep (3 Dec, 13:54):** "5 pure days par replay karke dekho ek baar honest point par kya alerts lete kaise sab hota".
 - **Replay with the app's own code** (Books / PaperBook 3.30.1 in a throw-away store) on the last 5 recorded days (25,

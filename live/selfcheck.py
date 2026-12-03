@@ -506,10 +506,12 @@ def static_checks(cfg: dict | None = None) -> list:
                 and (bb30.get("chart_rr") or {}).get("level_stop") is True and (bb30.get("chart_rr") or {}).get("min_rr") == 2
                 and ((bb30.get("paper") or {}).get("reversal") or {}).get("tf_min") == 5
                 and all(k in (_bk.cfg().get("books") or {}) for k in ("best_buy_pct", "best_buy_re", "best_buy40"))
+                and (bb30.get("paper") or {}).get("min_lots") == 3 and "min_lots" in inspect.getsource(_pp30.PaperBook.size)
+                and bool((bb30.get("conf_size") or {}).get("tiers")) and hasattr(_bk.Books, "_conf_lots")
                 and hasattr(_pp30.PaperBook, "_reversal") and hasattr(_bk.Books, "_chart_rr")
                 and '"skip_kinds"' in inspect.getsource(_bk.Books.pick))
         out.append(_c("best_buy", "Best buy account: model 50+ alerts, stop on a 5-minute close past the chart level (cap -30%), "
-                                  "a far stop needs 2x reward, keeps 55% of the best gain, exits on a 5-minute reversal (3.30.1)",
+                                  "a far stop needs 2x reward, lots by confidence (the chart's reward / risk), keeps 55% of the best gain, exits on a 5-minute reversal (3.30.4)",
                       ok30, "Best buy + three to compare (fixed -20% stop, re-entry, 40+ with re-entry); own sizing from the capital set in the app; paper only"))
     except Exception as e:
         out.append(_c("best_buy", "Best buy account", False, f"could not load: {e}"))

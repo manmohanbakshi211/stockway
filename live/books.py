@@ -252,7 +252,8 @@ class Books:
                 why = ("the main account did not take it" if not main else None) if mirror else self.pick(bid, a, ds)
                 if why is None:
                     own = bool((sp.get("pick") or {}).get("own_risk"))
-                    risk = {"verdict": "PASS", "own": True} if own else \
+                    risk = {"verdict": "PASS", "own": True, "lots": self._conf_lots(bk, a, state, now, sp["conf_size"])
+                            if sp.get("conf_size") else None} if own else \
                         self.risk_for(a, now, book=bk, capital=ds["start"] if ds else None) if self.risk_for and not mirror \
                         else ((a.get("data") or {}).get("risk") or {})   # 3.30 own_risk: the account's own limits and
                     #                                                     sizing (capital x risk_pct over the stop) decide
@@ -296,6 +297,36 @@ class Books:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an alert: {e}")
         return out
+
+    @staticmethod
+    def _conf_lots(bk, a: dict, state, now: dt.datetime, cs: dict) -> int | None:
+        """3.30.4 lots by confidence (an account's conf_size; Mandeep, 3 Dec 2026: "5L ka capital hai toh confidence ke
+        hisab se lots lo ... loss kam karna hai"). Confidence = the chart's reward / risk (data.levels.rr): on 16 days of
+        Best buy trades rr < 2 made +1-2% a trade, 2-2.5 +14.8%, 2.5+ +20-25%, while the model score above 50 did not
+        sort them (50-55 +17.8%, 60-70 +1.5%). tiers [[min rr, % of capital], ...] (first match); from `after` (12:00)
+        the share is cut by after_mult, and again by expiry_after_mult for an option that expires today (entries after
+        12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). min_lots (paper) only
+        when the share is still min_lots_from_pct or more, within max_trade_pct. None: no live price."""
+        o = a.get("option") or {}
+        inst = state.get(o.get("key")) if (state is not None and o.get("key")) else None
+        P = float((inst.ask or inst.ltp) if inst is not None and inst.ltp else 0)
+        lot = int(o.get("lot") or 0)
+        if P <= 0 or lot <= 0:
+            return None
+        rr = float(((a.get("data") or {}).get("levels") or {}).get("rr") or 0)
+        tiers = cs.get("tiers") or [[0, 10]]
+        pct = next((float(p) for r, p in tiers if rr >= float(r)), float(tiers[-1][1]))
+        if now.strftime("%H:%M") >= str(cs.get("after") or "99:99"):
+            pct *= float(cs.get("after_mult", 0.5))
+            if str(o.get("expiry") or "")[:10] == now.date().isoformat():
+                pct *= float(cs.get("expiry_after_mult", 0.5))
+        c = bk.cfg
+        per = P * lot
+        n = int(float(c["capital"]) * pct / 100 // per)
+        if c.get("min_lots") and pct >= float(cs.get("min_lots_from_pct", 10)):
+            n_cap = int(float(c["capital"]) * float(c.get("max_trade_pct") or pct) / 100 // per)
+            n = max(n, min(int(c["min_lots"]), n_cap))
+        return max(1, min(int(c.get("max_lots") or 5), n))
 
     @staticmethod
     def _chart_rr(a: dict, state, cr: dict) -> tuple:
