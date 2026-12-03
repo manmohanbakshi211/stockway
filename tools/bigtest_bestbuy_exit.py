@@ -17,7 +17,10 @@ if not os.path.exists(EQ):
 eq = dict(pd.read_pickle(EQ).values)
 
 day = sys.argv[1]
-c = sqlite3.connect("file:data/live.db?mode=ro", uri=True)
+DB = sys.argv[2] if len(sys.argv) > 2 else "data/archive/dbcopy/live.db"   # a COPY of live.db (+ -wal), see CLAUDE.md
+if not os.path.exists(DB):
+    sys.exit(f"copy data/live.db and data/live.db-wal to {os.path.dirname(DB)}/ first (never open the live file)")
+c = sqlite3.connect(DB)
 a = pd.read_sql(f"select id, ts, sym, kind, direction, option, data from alerts where day='{day}' and option is not null", c)
 o = pd.read_sql(f"select alert_id, o0, p0 from outcomes where day='{day}' and o0>0", c)
 a = a.merge(o, left_on="id", right_on="alert_id")

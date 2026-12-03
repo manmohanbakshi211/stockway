@@ -24,6 +24,12 @@ me overall. keep making fusions keep checking was the profit came from luck or w
 
 ## Rules
 
+- **Never open the app's live SQLite files from the Cowork VM / any other machine, not even read-only** (3 Dec 2026:
+  live.db's shared WAL index broke at 13:08 while it was being read from the VM over the shared folder; the app saved
+  no alert or paper trade until it was closed and started again, and the copy of the file itself was fine). SQLite's
+  WAL index is shared memory and does not work across a VM or network boundary. To read data/live.db, bench.db or a
+  day's recording sqlite: `cp` the .db and its -wal (never the -shm) into data/archive/<folder>/ and open the copy, or
+  use the app's own API. tools/ scripts take the copy's path.
 - **Never place real orders.** No order, modify or cancel calls to Upstox, Dhan or any broker; no algo trading;
   no access to funds, positions or holdings of a real trading account. Broker APIs are used for market data only.
 - The app's job: clear entry/exit alerts (what, when, why, stop, target) and automatic **paper** trades at the same time.
