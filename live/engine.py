@@ -3369,6 +3369,25 @@ class LiveEngine:
         from . import pro
         return pro.learn(self.store, self._real_source(), self.data_dir, day, log=self.log)
 
+    def _finalize_leftover_recordings(self, today: str) -> int:
+        """3.30.7: a real-market recording of an earlier day still in its sqlite file (3 Dec 2026: the database fault
+        broke the end of the day, so the 3 Dec recording was never saved to Parquet, and the charts, Time Machine and
+        tests that read the Parquet files never saw that day): saved now, the way the close would have (Recorder.finalize).
+        Never today's file, never the one being recorded, never the simulator's."""
+        from .record import Recorder
+        base = Path(self.data_dir) / "recordings"
+        if not base.exists():
+            return 0
+        cur = getattr(getattr(self, "recorder", None), "path", None)
+        n = 0
+        for f in sorted(base.glob("*_????-??-??.sqlite")):
+            src, day = f.stem.rsplit("_", 1)
+            if day >= today or src == "sim" or is_practice(src) or (cur is not None and Path(cur) == f):
+                continue
+            Recorder(self.data_dir, src, day).finalize(log=self.log)
+            n += 1
+        return n
+
     def _settle_stale_all(self, now: dt.datetime) -> int:
         """3.30.5: every paper account of the real market (the main one and each "<source>#<account>") with a trade still
         open from an earlier day: closed as of that day (PaperBook.settle_stale), also when no session runs (4 Dec 02:55:
@@ -3553,6 +3572,14 @@ class LiveEngine:
                                          daemon=True, name="excursion-book").start()
                 except Exception as e:
                     self.log(f"Excursion book not started: {e}")
+                try:                                       # 3.30.7: an earlier day's recording still sqlite (its close failed)
+                    if ("rec_fix", today) not in self.brief_done and not self.running:
+                        self.brief_done.add(("rec_fix", today))
+                        n_rf = self._finalize_leftover_recordings(today)
+                        if n_rf:
+                            self.log(f"Saved {n_rf} earlier day(s) recording that the close had not saved")
+                except Exception as e:
+                    self.log(f"Earlier days' recordings not saved: {e}")
                 try:                                       # 3.30.5: trades left open on an earlier day, also with no session
                     if ("stale", today) not in self.brief_done and not self.running:
                         self.brief_done.add(("stale", today))

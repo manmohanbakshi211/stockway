@@ -192,8 +192,64 @@ class MTF:
             except Exception:
                 one = []
             rows = daily_from(one) if base == "D" else resample(sorted(one, key=lambda r: r[0]), base) if one else []
+        elif rows:
+            rows = self._fill_gap(sym, base, rows)
         self.mem[k] = (time.time(), rows)
         return rows
+
+    def _fill_gap(self, sym, base, rows) -> list:
+        """3.30.7 (Mandeep, 5 Dec 2026: "30th ke baad ka chart nahi hai, charts recover nahi ho rhe"): Dhan's saved bars
+        stop where Dhan last answered (its token had expired; BANKNIFTY's daily bars ended 30 Nov while the app recorded
+        every session after it). Bars after the last saved one come from the app's own 1-minute history (Upstox history
+        with the recorded sessions, else the scenario engine's history / Yahoo). Not written into Dhan's file."""
+        last = rows[-1][0]
+        try:
+            one = (self.e.charts.history(sym) or []) or self.e.charts.offline_rows(sym)
+        except Exception:
+            return rows
+        if not one:
+            return rows
+        one = sorted(one, key=lambda r: r[0])
+        if base == "D":
+            lastd = dt.datetime.fromtimestamp(last, IST).date()
+            extra = [r for r in daily_from(one) if dt.datetime.fromtimestamp(r[0], IST).date() > lastd]
+        else:
+            extra = [r for r in resample([r for r in one if r[0] >= last], base) if r[0] > last]
+        return self._fill_recent(sym, base, rows + extra if extra else rows)
+
+    def _fill_recent(self, sym, base, rows) -> list:
+        """3.30.7: a finished session neither Dhan nor the app has (4 Dec 2026: no Upstox login, the scanner never ran,
+        nothing was recorded) comes from Yahoo's bars, so the chart never stops at a hole."""
+        if not rows or base not in (1, 5, 15, 60, "D"):
+            return rows
+        clk = getattr(self.e, "clock", None)
+        now = clk.now() if clk else dt.datetime.now(IST)
+        try:
+            from . import session as SESSION
+            want, d = None, now.date()
+            for _ in range(10):
+                ses = SESSION.session(d)
+                if ses and (d < now.date() or now >= ses["close"]):
+                    want = d
+                    break
+                d -= dt.timedelta(days=1)
+        except Exception:
+            return rows
+        lastd = dt.datetime.fromtimestamp(rows[-1][0], IST).date()
+        if want is None or lastd >= want:
+            return rows
+        yk = ("yahoo_gap", sym, base)
+        hit = self.mem.get(yk)
+        if not hit or time.time() - hit[0] > REFRESH_S:
+            try:
+                hit = (time.time(), self._yahoo(sym, base))
+            except Exception as ex:
+                self.errors[yk] = str(ex)[:120]
+                hit = (time.time(), [])
+            self.mem[yk] = hit
+        last = rows[-1][0]
+        add = [r for r in hit[1] if (dt.datetime.fromtimestamp(r[0], IST).date() > lastd if base == "D" else r[0] > last)]
+        return rows + add if add else rows
 
     def _merge_save(self, f, rows) -> list:
         old = []

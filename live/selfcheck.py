@@ -498,6 +498,15 @@ def static_checks(cfg: dict | None = None) -> list:
                             "System · calm last hour; display and paper only"))
     except Exception as e:
         out.append(_c("zones", "Zones", False, f"could not load: {e}"))
+    try:                                                  # 3.30.7: the chart never stops at the last Dhan bar
+        from live import mtf as _mtf307
+        from live import engine as _en307
+        ok307 = hasattr(_mtf307.MTF, "_fill_gap") and hasattr(_mtf307.MTF, "_fill_recent") \
+            and hasattr(_en307.LiveEngine, "_finalize_leftover_recordings") and "_fill_gap" in inspect.getsource(_mtf307.MTF.base_rows)
+        out.append(_c("chart_gaps", "Charts fill days after Dhan's last bar from the app's own history, else Yahoo (3.30.7)", ok307,
+                      "and an earlier day's recording left unsaved by a failed close is saved the next day"))
+    except Exception as e:
+        out.append(_c("chart_gaps", "Charts fill days after Dhan's last bar", False, f"could not load: {e}"))
     try:                                                  # 3.30.5: no paper trade carried into a new day
         from live import paper as _pp305
         from live import engine as _en305

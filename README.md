@@ -120,6 +120,21 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.7: charts never stop at the last Dhan bar; an unsaved day's recording is saved (5 Dec 2026)
+- **Mandeep (5 Dec, 00:13, BANKNIFTY 1D):** "30th ke baad ka chart nahi hai, charts recover nahi ho rhe".
+- **Why:** the main chart's bars come from Dhan, saved in data/charts/<SYM>_<base>.json. Dhan's token expired
+  (data/dhan_token_state.json: "Dhan rejected the token (expired)"), so the saved bars stopped (BANKNIFTY daily at 30 Nov,
+  intraday at 1 Dec) and the chart used only that file: the app's own history was used only when the file was empty.
+  On top: 3 Dec's recording was never saved to Parquet (the database fault broke the end of the day), and on 4 Dec
+  the scanner never ran (no Upstox login), so nothing was recorded that day.
+- **Now:** `MTF._fill_gap` adds every bar after the file's last one from the app's own 1-minute history (Upstox history
+  with the recorded sessions, else the scenario engine's history / Yahoo 5-minute); `MTF._fill_recent` takes a
+  finished session nobody recorded from Yahoo's bars. Neither is written into Dhan's file. The watcher saves an
+  earlier day's recording still in its sqlite file (`LiveEngine._finalize_leftover_recordings`, once a day, never
+  today's, the one recording, or the simulator's). Self-check `chart_gaps`.
+- **Still needs Mandeep:** a new Dhan token (web.dhan.co, pasted in Strategy desk -> Dhan keys) for Dhan's own bars
+  and data; the daily Upstox login for the scanner, recordings and paper trades.
+
 ## 3.30.5: no paper trade is carried into a new day (4 Dec 2026)
 - **Mandeep (4 Dec, 02:36):** "there is some bug some open trades did not closed".
 - **What happened:** on 3 Dec the app's database stopped saving at 13:08 (its shared WAL index broke while it was being
