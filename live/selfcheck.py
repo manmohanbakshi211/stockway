@@ -498,6 +498,14 @@ def static_checks(cfg: dict | None = None) -> list:
                             "System · calm last hour; display and paper only"))
     except Exception as e:
         out.append(_c("zones", "Zones", False, f"could not load: {e}"))
+    try:                                                  # 3.30.8: what 3-4 Dec showed
+        from live import engine as _en308, health as _h308, books as _b308
+        ok308 = hasattr(_en308.LiveEngine, "_eod") and hasattr(_h308.Health, "_login") and hasattr(_h308.Health, "_database") \
+            and hasattr(_b308, "once_a_day") and 'self._eod("saving the recording"' in inspect.getsource(_en308.LiveEngine._end_of_day)
+        out.append(_c("robust_close", "End of day keeps going past a failed step; login and database notices (3.30.8)", ok308,
+                      "a notice before the open with no Upstox login, and at once when the database refuses to save"))
+    except Exception as e:
+        out.append(_c("robust_close", "End of day keeps going past a failed step", False, f"could not load: {e}"))
     try:                                                  # 3.30.7: the chart never stops at the last Dhan bar
         from live import mtf as _mtf307
         from live import engine as _en307

@@ -1398,6 +1398,13 @@ def live_paper_total(source: str | None = None):
     tot = {k: round(sum(r[k] for r in ok), 2) for k in ("booked", "open_pnl", "today", "open", "trades", "won")}
     tot["net"] = round(tot["booked"] + tot["open_pnl"], 2)
     tot["won_pct"] = round(tot["won"] / tot["trades"] * 100, 1) if tot["trades"] else None
+    try:                                                 # 3.30.8: the same ideas counted once
+        from live import books as _B
+        clk = getattr(e, "clock", None)
+        o = _B.once_a_day(e.store, src, (clk.now() if clk else dt.datetime.now(IST)).date().isoformat())
+        tot.update(today_once=o["net"], today_once_n=o["n"], today_all_n=o["all_n"])
+    except Exception:
+        pass
     return clean({"source": src, "total": tot, "accounts": rows})
 
 

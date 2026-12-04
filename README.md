@@ -120,6 +120,24 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.30.8: bugs found in the 3-4 Dec logs (5 Dec 2026)
+- **Mandeep (5 Dec, 03:31):** "ab aise or bhi bugs dekho jo better ho sakta hai". From the app's own log and the evening
+  reports of 3-4 Dec:
+- **The close stopped at its first failure.** 3 Dec 15:31 the first end-of-day step (closing the paper trades) raised
+  "database disk image is malformed" and nothing after it ran: the recording was not saved, the model not trained, no
+  post-market review, the feed left open. Every step is now `_eod(...)`: a failure is logged, the next steps run.
+- **The evening report counted the wrong day and the wrong account.** 4 Dec (no scanner, so no source) it reported
+  "Main account: 746 trades, +Rs49,648", which was every account's 3 Dec trades. It now takes that day only, account
+  by account, of the real market, and says "no paper trades" when there were none.
+- **No notice before the open without a login.** 4 Dec the first notice came at 09:19 and the scanner never ran. Now
+  from 45 minutes before the open, every 15 minutes: "log in with Upstox before 09:15".
+- **The database refusing to save was found hours later.** Now three such errors in 5 minutes send at once "Stockway
+  cannot save to its database ... close the app fully and start it again", every 10 minutes while it lasts.
+- **"Today, all accounts" read like a disaster.** 3 Dec it showed -Rs1.13L while the same ideas taken once were
+  -Rs34K. The Paper page's total now also says what today's options came to counted once (1 lot) and how many trades
+  the accounts took between them (`books.once_a_day`).
+- The saved-recording line names its day ("Saved the 2026-12-03 recording"), not "today's".
+
 ## 3.30.7: charts never stop at the last Dhan bar; an unsaved day's recording is saved (5 Dec 2026)
 - **Mandeep (5 Dec, 00:13, BANKNIFTY 1D):** "30th ke baad ka chart nahi hai, charts recover nahi ho rhe".
 - **Why:** the main chart's bars come from Dhan, saved in data/charts/<SYM>_<base>.json. Dhan's token expired

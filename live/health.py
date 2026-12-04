@@ -131,7 +131,7 @@ class Health:
             except Exception:
                 pass
         for fn in (self._scanner, self._recording, self._errors, self._disk, self._battery, self._keep_awake, self._summary,
-                   self._feed_silence):
+                   self._feed_silence, self._login, self._database):
             try:
                 fn(now, t, c, trading, in_mkt)
             except Exception as ex:
@@ -174,6 +174,31 @@ class Health:
             why = (e.status or {}).get("message") or st or "not started"
             hint = "Log in with Upstox in the app (Live page)." if st == "login_needed" else "Open the app: it starts by itself (press Resume on the Live page if you paused it)."
             self.notify("scanner_down", f"⚠️ Stockway: the live scanner is not running ({why}). {hint} Data is not being recorded.")
+
+    def _login(self, now, t, c, trading, in_mkt):
+        """3.30.8: before the open on a trading day with no Upstox login yet, say so (4 Dec 2026: nobody logged in, the
+        first notice came at 09:19 and the scanner never ran that day)."""
+        from . import session as SESSION
+        ses = SESSION.session(now.date())
+        if ses is None or not (ses["open"] - dt.timedelta(minutes=45) <= now < ses["open"]):
+            return
+        lc = self.e.cfg().get("live") or {}
+        if lc.get("source", "upstox") != "upstox" or getattr(self.e, "running", False):
+            return
+        tok = getattr(self.e, "tokens", None)
+        if tok is not None and not tok.load():
+            self.state["login"] = "needed"
+            self.notify("login_premarket", f"🔑 Stockway: log in with Upstox before {ses['open']:%H:%M} (Live page), or "
+                        "today's scanner, recording and paper trades will not start.", every_min=15)
+
+    def _database(self, now, t, c, trading, in_mkt):
+        """3.30.8: the app's database refusing to save (3 Dec 2026: "database disk image is malformed" from 13:08, found
+        hours later; the file was fine and a restart fixed it): a notice at once, every 10 minutes while it lasts."""
+        recent = [x for x in self.errs if t - x[0] <= 300 and ("malformed" in x[1] or "disk I/O error" in x[1])]
+        self.state["database_errors_5min"] = len(recent)
+        if len(recent) >= 3:
+            self.notify("database", "🛑 Stockway cannot save to its database (" + recent[-1][1][:90] + "). Close the app "
+                        "fully and start it again: nothing (alerts, paper trades) is being saved until then.", every_min=10)
 
     def _recording(self, now, t, c, trading, in_mkt):
         e = self.e

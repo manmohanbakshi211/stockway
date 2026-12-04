@@ -1045,6 +1045,28 @@ def keep_on(data_dir, bid: str) -> dict:
     return j
 
 
+def once_a_day(store, source: str, day: str) -> dict:
+    """3.30.8 (3 Dec 2026, "bhai aaj toh bhayakar loss chal rha hai": the Paper page's "Today, all accounts" was
+    -Rs1.13L while the same ideas taken once came to -Rs34K, as 29 accounts copy the same options): the day's paper
+    trades of every account of this market, each option counted once (the first account that took it), 1 lot: booked
+    net when closed, the live mark when still open."""
+    trs = [t for t in store.trades(limit=50000) if t.get("day") == day
+           and (t.get("source") == source or str(t.get("source") or "").startswith(source + "#"))]
+    seen, net = set(), 0.0
+    for t in sorted(trs, key=lambda t: t.get("entry_ts") or 0):
+        k = t.get("opt_key")
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        lots = max(1, int(t.get("lots") or 1))
+        if t.get("status") == "closed" and t.get("net") is not None:
+            net += float(t["net"]) / lots
+        elif t.get("last") and t.get("entry"):
+            q = float(t.get("qty") or (t.get("lot") or 0) * lots)
+            net += (float(t["last"]) - float(t["entry"])) * q / lots * (int(t.get("dir") or 1) or 1)
+    return {"net": round(net, 2), "n": len(seen), "all_n": len(trs)}
+
+
 def compare(store, source: str, main_cfg: dict, books: "Books | None", days: int | None = None) -> list:
     """Main account vs every extra account, on the same days (Mandeep: "after a month check the difference")."""
     rows = []

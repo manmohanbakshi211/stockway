@@ -232,8 +232,8 @@ class Recorder:
                                            merge=self.window is not None)      # a simulator day is replaced, as before
             self.close()
             self.path.unlink(missing_ok=True)
-            log(f"Saved today's recording ({total.get('minutes', 0):,} minute rows for the day)" if total
-                else "Nothing new to save in today's recording")
+            log(f"Saved the {self.day} recording ({total.get('minutes', 0):,} minute rows for the day)" if total
+                else f"Nothing new to save in the {self.day} recording")
         except Exception as e:
             log(f"Compressing the recording failed (kept as is): {e}")
         import datetime as _dt

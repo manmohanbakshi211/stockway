@@ -1210,10 +1210,20 @@ class LiveEngine:
             self._loop_done(time.time() - t0)
             self.stop_evt.wait(max(0.2, 1.0 - (time.time() - t0)))
 
+    def _eod(self, what: str, fn, *a, **k):
+        """3.30.8: one end-of-day step; its failure is logged and the next steps still run (3 Dec 2026: the database fault
+        made the first step, closing the paper trades, raise, and the whole close stopped there: the day's recording was
+        not saved, the model not trained, no post-market review, the feed left open)."""
+        try:
+            return fn(*a, **k)
+        except Exception as e:
+            self.log(f"End of day: {what} failed: {e}")
+            return None
+
     def _end_of_day(self, now, mins):
-        self._scan_wait()                            # 2.81: a 15:25 scan still running finishes first
+        self._eod("waiting for the last scan", self._scan_wait)   # 2.81: a 15:25 scan still running finishes first
         self._run_token = None                       # stops the data-vault chain sweep before the recording is closed
-        self.paper.update(self.state, now, force_close=True)
+        self._eod("closing the paper trades", self.paper.update, self.state, now, force_close=True)
         if getattr(self, "books", None) is not None:
             try:
                 self.books.update(self.state, now, force_close=True)
@@ -1232,15 +1242,15 @@ class LiveEngine:
             self.desk.end_of_day(now)
         except Exception as e:
             self.log(f"Strategy desk close failed: {e}")
-        self._compute_all(now, mins, emit=False)
-        self._market_view()
-        self._save_fp_bg(prune=True)                 # 3.12: the footprint's whole day, older days beyond keep_days removed
+        self._eod("the last scan", self._compute_all, now, mins, emit=False)
+        self._eod("the market view", self._market_view)
+        self._eod("saving the footprint", self._save_fp_bg, prune=True)   # 3.12: the footprint's whole day, older days removed
         if getattr(self, "speed", None) is not None and not is_practice(self.source):
             try:                                     # 3.13: the day's speed numbers
                 self.speed.save(self.data_dir)
             except Exception as e:
                 self.log(f"Saving the speed numbers failed: {e}")
-        self.tracker.update(self.state, self.clock.ts(), force=True)
+        self._eod("grading the alerts", self.tracker.update, self.state, self.clock.ts(), force=True)
         try:
             self.shadow.update(self.state, self.clock.ts(), force=True)
         except Exception:
@@ -1261,13 +1271,13 @@ class LiveEngine:
             self.recorder.snapshot(int(now.timestamp() // 60) * 60, self.state, self.metrics, self.record_view)
         except Exception:
             pass
-        self._save_iv_history()
-        self._refresh_stats()
+        self._eod("saving the IV history", self._save_iv_history)
+        self._eod("refreshing the stats", self._refresh_stats)
         try:
             self._save_bars()
         except Exception:
             pass
-        self.recorder.finalize(int(self.cfg()["live"].get("keep_recordings_days") or 365), self.log)
+        self._eod("saving the recording", self.recorder.finalize, int(self.cfg()["live"].get("keep_recordings_days") or 365), self.log)
         try:
             if self.source != "replay":                  # 2.76: no model learns from a replayed day
                 self.ranker.train(outcomes(self.store, self.source, limit=200000))

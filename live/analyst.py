@@ -54,10 +54,23 @@ def facts(engine, data_dir, day: str) -> dict:
     """The day on one page (numbers only)."""
     data_dir = Path(data_dir)
     out: dict = {"day": day}
-    try:
-        from . import books as B
-        rows = B.compare(engine.store, engine.source, engine.paper.cfg if engine.paper else {}, engine.books, days=1)
+    try:                                                 # 3.30.8: that day only, each account of the real market
+        from . import books as B                          # (4 Dec 2026: the scanner never ran, engine.source was empty and
+        src = engine._real_source() if hasattr(engine, "_real_source") else (engine.source or "upstox")
+        names = {k: (v or {}).get("name") or k for k, v in ((B.cfg().get("books") or {}).items())}
+        by: dict = {}                                     # the report called all of 3 Dec's 746 trades "Main account")
+        for t in engine.store.trades(limit=200000):
+            s_ = str(t.get("source") or "")
+            if t.get("day") == day and (s_ == src or s_.startswith(src + "#")):
+                by.setdefault(s_, []).append(t)
+        cap = float((engine.paper.cfg if engine.paper else {}).get("capital") or 500000)
+        rows = []
+        for s_, tr in sorted(by.items(), key=lambda x: (x[0] != src, x[0])):
+            acct = s_.split("#", 1)[1] if "#" in s_ else None
+            rows.append({"name": "Main account" if acct is None else names.get(acct, acct), **B.stats(tr, cap)})
         out["paper"] = [{k: r.get(k) for k in ("name", "trades", "won_pct", "net", "worst_day")} for r in rows]
+        if not rows:
+            out["paper_note"] = f"no paper trades on {day}"
     except Exception as e:
         out["paper_error"] = str(e)[:120]
     try:

@@ -1327,6 +1327,7 @@ function paperTotal(t) {
       <div class="kpi"><b class="${cls(T.today)}">${rupees(T.today)}</b><span>Today, all accounts</span></div>
       <div class="kpi"><b>${(T.trades || 0).toLocaleString("en-IN")}</b><span>Closed trades${T.won_pct != null ? ` · ${T.won_pct}% won` : ""}</span></div>
       <div class="kpi"><b>${T.open || 0}</b><span>Open now · ${rupees(T.open_pnl)}</span></div></div>
+    ${T.today_once != null && T.today_all_n ? `<p class="small" style="margin:8px 0 0">Today, each option once (the first account that took it, 1 lot): <b class="${cls(T.today_once)}">${rupees(T.today_once)}</b> on ${T.today_once_n} options. The accounts took ${T.today_all_n} trades between them: many copy the same option, so "Today, all accounts" counts one idea several times.</p>` : ""}
     <p class="small muted" style="margin:8px 0 0">${per}</p></div>`;
 }
 
