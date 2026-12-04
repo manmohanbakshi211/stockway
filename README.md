@@ -120,6 +120,24 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## Research record, 5 Dec 2026: stock / sector / index correlations and leader-follower moves (phase 1: failed as a signal)
+- **Mandeep (5 Dec, 05:07):** "agar HDFC Bank gira to ICICI bhi gir rha hoga ... shayad kuch second ya minutes mein hum uska
+  co related ka move pakad lein". Phase 1 of 3 (2: news / event reactions, 3: a "big move coming" model).
+- **Data:** 16 recorded full days (2 Nov - 3 Dec), 1-minute prices of ~220 F&O stocks and the indices (Parquet recordings
+  only). Peers and leads learned on 2-18 Nov, tested on 19 Nov - 3 Dec (`tools/research/leadlag_*.py`).
+- **Who leads:** close peers move in the same minute (median correlation 0.38), the next minute hardly at all (median
+  lag-1 correlation 0.01; 8% of pairs above 0.05). NIFTY -> BANKNIFTY 0.02, HDFCBANK -> ICICIBANK -0.04. NIFTY ->
+  SENSEX 0.155 is most likely the feed's timing (no Sensex option prices recorded to test it).
+- **Catch-up after a leader's big 2-minute move, peer not yet moved** (7,858 cases, 982 a day): +0.5 basis points in 1
+  minute (t 4.2), +0.4 in 5, 0 in 10. Real but tiny: an at-the-money option on it loses about 2.4% after costs; 15-24%
+  of such trades end up.
+- **As confirmation of an alert** (17,960 alerts): when 4-5 of its 5 closest peers moved its way in the last 10 minutes,
+  +20% came first 16.9% of the time vs 12.4-13.5% otherwise; with Nifty up 0.1%+ its way 16.2% vs 11.6% flat. Not
+  enough to make those alerts pay (they lose about 5.7% a trade). For model 50+ alerts it did not help (peers agreeing
+  54.3% hit / 29.6% miss vs 58.3% / 20.8%, 81 and 48 alerts).
+- **Verdict:** no leader-follower alert and no filter. The relationships (peer agreement, Nifty's move) go into the
+  phase 3 model as inputs, where they will be judged with everything else. Recorded as failed, nothing built.
+
 ## 3.30.8: bugs found in the 3-4 Dec logs (5 Dec 2026)
 - **Mandeep (5 Dec, 03:31):** "ab aise or bhi bugs dekho jo better ho sakta hai". From the app's own log and the evening
   reports of 3-4 Dec:
