@@ -975,3 +975,34 @@ details.fold { border: 1px solid var(--rule-soft); border-radius: var(--radius);
 details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
 .pp-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .pp-pick select { max-width: 100%; }
+
+/* 3.34 Activity: one row per process (live / shadow / background / nightly Lab), state dot, progress, numbers */
+.acts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--paper); }
+.act { display: grid; grid-template-columns: 14px minmax(180px, 1.2fr) minmax(160px, 2fr) minmax(90px, auto); gap: 4px 12px;
+  align-items: start; padding: 9px 12px; border-top: 1px solid var(--rule-soft); font-size: 14px; }
+.act:first-child { border-top: 0; }
+.act-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; background: var(--muted); display: inline-block; opacity: .45; }
+.act.st-running .act-dot, .st-running-dot { background: var(--up, #1e8a5a); opacity: 1; animation: actpulse 1.6s ease-in-out infinite; }
+.act.st-ok .act-dot { background: var(--up, #1e8a5a); opacity: .8; }
+.act.st-waiting .act-dot { background: #c98a12; opacity: 1; }
+.act.st-failed .act-dot, .act.st-unknown .act-dot { background: var(--down, #c0392b); opacity: 1; }
+.act.st-never .act-dot { background: transparent; border: 1.5px solid var(--muted); width: 8px; height: 8px; }
+@keyframes actpulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .act.st-running .act-dot, .st-running-dot { animation: none; } }
+.act-kind { font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; }
+.act-kind.k-shadow { border-style: dashed; }
+.act-text { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.act-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.act-bar { display: block; height: 4px; border-radius: 2px; background: var(--rule-soft); margin-top: 6px; overflow: hidden; }
+.act-bar i { display: block; height: 100%; background: var(--signal, #3b5bdb); transition: width .4s; }
+.behind { max-width: 1180px; padding: 0 44px 60px; margin-top: -90px; }
+.behind:empty { display: none; }
+@media (max-width: 900px) { .behind { padding: 0 16px 60px; } }
+.behind-box > summary { font-weight: 500; }
+.behind-box .acts { margin-top: 8px; }
+.rail-act { display: block; font-size: 12px; margin-bottom: 6px; color: var(--muted); text-decoration: none; }
+.rail-act .act-dot { margin: 0 4px 0 0; vertical-align: 1px; }
+@media (max-width: 700px) {
+  .act { grid-template-columns: 14px 1fr; }
+  .act-text, .act-num { grid-column: 2; text-align: left; }
+}

@@ -120,6 +120,23 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.34: Activity: everything the app runs, on the page it belongs to (5 Dec 2026)
+- **Mandeep (5 Dec, 13:57):** "puri app mein jo bhi chal rha hai vo apne sahi category ke page mein dikhe chahe shadow
+  chahe rest in bg sab pata chalna chahiye ... progress baar ya numbers ... par clean uiux ke hisab".
+- **One registry** (`live/activity.py`): 25 live / shadow / background parts and 23 nightly Lab jobs, each with its page
+  (Live, Alerts, Paper trades, Market & news, Strategy Lab, Results, System), its kind, a one-line "what", its state
+  (running, done, waiting for the close, idle, not run yet, off, failed), a number where one means something (alerts
+  today, shadow readings kept on n of m alerts, accounts on, feeds answered, a model's AUC, moments, stocks) and when.
+  Readers only look at what the app already holds; they never call a broker, open the live database or read a token.
+- **Lab jobs report themselves** (`lab/proc.py`): every run's last result (`HISTORY`: when, how long, ok or failed, its
+  last line) and, while running, its latest line and progress from any "k / n" line (`RUNNING`); the big-move
+  extraction now says "big-move moments: 40 / 159 symbols".
+- **Where it shows (clean):** System > **Activity** (filters: All, Running, Shadow, Background, Nightly Lab, Need a
+  look; refreshes every 10 s; a progress bar while a job runs); a folded "Behind this page: 2 running · 6 in shadow"
+  box under every page with only that page's processes (open / closed is remembered); a small "n running" line in the
+  menu that turns red when something needs a look.
+- Self-check `activity`. Tests: `tests/test_activity_334.py`.
+
 ## 3.33: cleaner pages: essentials first, the rest one tap away (5 Dec 2026)
 - **Mandeep (5 Dec, 13:42):** "pages ke andar bhi bhot khichpich ho rahi hai ... app zada clean or achhi readable ho".
   Measured with the simulator before changing anything: an alert card was ~130 words and 9 rows (8-9 chips each), the

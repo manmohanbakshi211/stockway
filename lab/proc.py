@@ -33,6 +33,27 @@ NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
 STATE: dict = {}                  # 2.80: the running automatic job: {job, folder, since, paused, paused_at, paused_s}
+HISTORY: dict = {}                # 3.34: every job's last run {at, secs, ok, how, msg} (live/activity.py, the Activity page)
+RUNNING: dict = {}                # 3.34: jobs running now {job: {since, msg, progress}} (automatic and asked-for alike)
+_PROG = __import__("re").compile(r"(\d[\d,]*)\s*(?:/|of)\s*(\d[\d,]*)")
+
+
+def _track(job: str, log):
+    """3.34: the job's latest line and, when a line says 'k / n' or 'k of n', its progress."""
+    def out(m):
+        try:
+            s = str(m)
+            r = RUNNING.setdefault(job, {"since": time.time()})
+            r["msg"] = s[:200]
+            mm = _PROG.search(s)
+            if mm:
+                k, n = int(mm.group(1).replace(",", "")), int(mm.group(2).replace(",", ""))
+                if 0 < n and 0 <= k <= n:
+                    r["progress"] = round(k / n, 3)
+        except Exception:
+            pass
+        return log(m)
+    return out
 _FROZEN: set = set()              # 2.80: pids frozen right now (woken and ended if the app quits)
 
 
@@ -148,12 +169,15 @@ def run(job: str, data_dir, log=print, should_stop=lambda: False, child: bool = 
     pause (2.80, automatic work only): a check that is true while the market needs the Mac; the job waits / freezes."""
     if job not in JOBS:
         raise ValueError(f"unknown Lab job {job!r}")
+    log = _track(job, log)
+    RUNNING[job] = {"since": time.time(), "msg": "starting"}
     if pause is not None and _safe(pause):           # 2.80: never start automatic work in market hours
         log(f"{job}: waiting for the market to close (automatic Lab work pauses in market hours)")
         STATE.update(job=job, folder=str(data_dir), since=time.time(), paused=True, paused_at=time.time(), waiting=True)
         while _safe(pause):
             if should_stop():
                 STATE.clear()
+                RUNNING.pop(job, None)
                 raise RuntimeError("Stopped while waiting for the market to close.")
             time.sleep(30)
         STATE.clear()
@@ -165,18 +189,26 @@ def run(job: str, data_dir, log=print, should_stop=lambda: False, child: bool = 
                 raise RuntimeError("Stopped while waiting for the other Strategy Lab run.")
     t0 = time.time()
     how = "child process"
+    ok = False
     try:
         if child:
             try:
-                return _child(job, data_dir, log, should_stop, nice, kw, pause)
+                res = _child(job, data_dir, log, should_stop, nice, kw, pause)
+                ok = True
+                return res
             except _NoChild as e:
                 how = "app process"
                 log(f"(Lab running inside the app: a separate process could not start: {e})")
         else:
             how = "app process"
-        return _inproc(job, data_dir, log, should_stop, kw)
+        res = _inproc(job, data_dir, log, should_stop, kw)
+        ok = True
+        return res
     finally:
         LAST.update(job=job, how=how, at=time.time(), secs=round(time.time() - t0, 1), folder=str(data_dir))
+        HISTORY[job] = {"at": time.time(), "secs": round(time.time() - t0, 1), "ok": ok, "how": how,
+                        "msg": (RUNNING.get(job) or {}).get("msg"), "folder": str(data_dir)}
+        RUNNING.pop(job, None)
         if lk is not None:
             lk.release()
 

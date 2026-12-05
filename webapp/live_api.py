@@ -317,6 +317,14 @@ def moves_view():
                             "today": PE.today_breaks(net, moves) if net and moves else [], "note": pv.get("note")}})
 
 
+@router.get("/api/activity")
+def activity_view(page: str | None = None):
+    """3.34 Activity (live/activity.py): every process with its page, kind (live / shadow / background / nightly),
+    state, progress and numbers. page=<route> limits it to that page's category."""
+    from live import activity as AC
+    return clean(AC.view(engine(), page))
+
+
 @router.get("/api/temperature")
 def temperature_view():
     """3.32 Market temperature (live/temperature.py): red / green side and heat now, with today's readings."""

@@ -755,7 +755,7 @@ const TABS = {
   market: { label: "Market & news", tabs: [["context", "Market context"], ["moves", "Moves & news"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
   radar: { label: "Daily radar", tabs: [["grand", "All indices"], ["tomorrow", "Tomorrow"], ["history", "History"], ["biggest", "Biggest days"], ["drivers", "What drives moves"], ["check", "Model check"]] },
   results: { label: "Results", tabs: [["scoreboard", "Trials scoreboard"], ["calendar", "Day calendar"], ["board", "Strategy board"], ["strict", "Strict track"], ["quality", "Alert quality"], ["scorecard", "Scorecard"], ["desk", "Strategy desk"]] },
-  system: { label: "System & settings", tabs: [["system", "System & logins"], ["connect", "Live setup"], ["data", "Data & settings"]] },
+  system: { label: "System & settings", tabs: [["system", "System & logins"], ["activity", "Activity"], ["connect", "Live setup"], ["data", "Data & settings"]] },
 };
 function groupOf(page) { return Object.keys(TABS).find((g) => TABS[g].tabs.some((t) => t[0] === page)) || null; }
 function renderTabs(page) {
@@ -778,6 +778,7 @@ async function route() {
   if (state.page !== page) { main.innerHTML = `<p class="muted">Loading…</p>`; window.scrollTo(0, 0); }
   state.page = page;
   try { await fn(); } catch (e) { main.innerHTML = `<div class="empty"><h2>This page couldn't load</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Reload</button></div>`; }
+  if (typeof loadBehind === "function") loadBehind(page);          // 3.34: what runs behind this page
 }
 window.addEventListener("hashchange", () => { route(); main.focus({ preventScroll: true }); });
 document.addEventListener("DOMContentLoaded", async () => { await Promise.all([loadStatus(), loadIndices()]); loadVersion(); await route(); setInterval(loadStatus, 30000); setInterval(loadVersion, 15 * 60000); });

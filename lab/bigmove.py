@@ -203,9 +203,12 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
     cache = Path(data_dir) / CACHE
     cache.mkdir(parents=True, exist_ok=True)
     parts, made = [], 0
-    for sym, files in sources(data_dir).items():
+    src = sources(data_dir)
+    for i, (sym, files) in enumerate(src.items()):
         if should_stop():
             break
+        if i % 10 == 0:
+            log(f"big-move moments: {i} / {len(src)} symbols")
         for f in files:
             if f.stem[4:] < since[:7]:
                 continue

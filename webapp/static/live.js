@@ -3506,6 +3506,63 @@ async function pageMoves() {
   L.pageTimer = setTimeout(() => state.page === "moves" && pageMoves(), 120000);
 }
 
+/* 3.34 Activity: every process on the page it belongs to (live/activity.py): live, shadow, background, nightly; state,
+   progress and numbers. One row component for the Activity page and the "behind this page" box. */
+const ACT_KIND = { live: "live", shadow: "shadow", background: "background", nightly: "nightly Lab" };
+const ACT_STATE = { running: "Running", ok: "Done", waiting: "Waiting", idle: "Idle", never: "Not run yet", off: "Off", failed: "Failed", unknown: "Unknown" };
+function actRow(r) {
+  const p = r.progress != null ? Math.round(r.progress * 100) : null;
+  return `<li class="act st-${esc(r.state || "unknown")}">
+    <span class="act-dot" title="${esc(ACT_STATE[r.state] || r.state || "")}"></span>
+    <span class="act-name"><b>${esc(r.name)}</b> <span class="act-kind k-${esc(r.kind)}">${esc(ACT_KIND[r.kind] || r.kind)}</span><br><small class="muted">${esc(r.what || "")}</small></span>
+    <span class="act-text">${esc(ACT_STATE[r.state] || r.state || "")}${r.text ? ` · ${esc(r.text)}` : ""}${p != null ? `<span class="act-bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></span>` : ""}</span>
+    <span class="act-num">${r.num ? esc(r.num) : ""}${r.at ? `<br><small class="muted">${esc(r.at)}</small>` : ""}${r.next ? `<br><small class="muted">next: ${esc(r.next)}</small>` : ""}</span></li>`;
+}
+function actSummary(v) {
+  const bits = [];
+  if (v.running) bits.push(`<b>${v.running}</b> running`);
+  if (v.problems) bits.push(`<b class="down">${v.problems}</b> need a look`);
+  const sh = v.groups.reduce((n, g) => n + g.items.filter((r) => r.kind === "shadow").length, 0);
+  if (sh) bits.push(`${sh} in shadow`);
+  return bits.join(" · ") || "all quiet";
+}
+async function pageActivity() {
+  stopPageTimer();
+  const v = await api("/api/activity");
+  const f = LS.get("act_f", "all");
+  const keep = (r) => f === "all" ? true : f === "running" ? r.state === "running" || r.state === "waiting"
+    : f === "problems" ? ["failed", "unknown"].includes(r.state) : r.kind === f;
+  const groups = v.groups.map((g) => ({ ...g, items: g.items.filter(keep) })).filter((g) => g.items.length);
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Activity</h1><p class="lede" style="margin-bottom:0">Everything the app runs, on the page it belongs to: live parts, shadow models (they record, nothing trades on them), background jobs and the Lab's nightly work. ${actSummary(v)}.</p></div></div>
+    <div class="seg" style="margin:8px 0 14px;flex-wrap:wrap">${[["all", "All"], ["running", "Running"], ["shadow", "Shadow"], ["background", "Background"], ["nightly", "Nightly Lab"], ["problems", "Need a look"]].map(([k, l]) => `<button data-af="${k}" aria-pressed="${f === k}">${l}</button>`).join("")}</div>
+    ${groups.map((g) => `<h2><a href="${g.href}">${esc(g.label)}</a> <small class="muted">${g.items.length}</small></h2><ul class="acts">${g.items.map(actRow).join("")}</ul>`).join("") || `<p class="muted">Nothing here right now.</p>`}
+    <p class="note">Updates every 10 seconds. A Lab job's progress bar appears while it runs; automatic Lab work waits for the market to close.</p>`;
+  main.querySelectorAll("[data-af]").forEach((b) => b.onclick = () => { LS.set("act_f", b.dataset.af); pageActivity(); });
+  L.pageTimer = setTimeout(() => state.page === "activity" && pageActivity(), 10000);
+}
+async function loadBehind(page) {
+  const el = document.getElementById("behind");
+  if (!el) return;
+  clearTimeout(L.behindTimer);
+  if (page === "activity") { el.innerHTML = ""; return; }
+  let v; try { v = await api(`/api/activity?page=${encodeURIComponent(page)}`); } catch (_) { el.innerHTML = ""; return; }
+  if (state.page !== page) return;
+  const rows = v.groups.flatMap((g) => g.items);
+  if (!rows.length) { el.innerHTML = ""; return; }
+  const open = LS.get("behind_open", false);
+  el.innerHTML = `<details class="fold behind-box" ${open ? "open" : ""}><summary>Behind this page: ${actSummary(v)} <small class="muted">(${rows.length} processes)</small></summary>
+    <ul class="acts">${rows.map(actRow).join("")}</ul><p class="small muted" style="margin:6px 0 0"><a href="#/activity">Everything the app runs →</a></p></details>`;
+  const d = el.querySelector("details"); if (d) d.ontoggle = () => LS.set("behind_open", d.open);
+  L.behindTimer = setTimeout(() => state.page === page && loadBehind(page), 20000);
+}
+async function loadActBadge() {
+  const a = document.getElementById("rail-act"); if (!a) return;
+  let v; try { v = await api("/api/activity"); } catch (_) { return; }
+  a.hidden = !(v.running || v.problems);
+  a.innerHTML = `${v.running ? `<span class="act-dot st-running-dot"></span> ${v.running} running` : ""}${v.problems ? ` <span class="down">· ${v.problems} need a look</span>` : ""}`;
+}
+document.addEventListener("DOMContentLoaded", () => { loadActBadge(); setInterval(loadActBadge, 30000); });
+
 function companyCard(c) {
   const r = c.results || {};
   if (r.error) return `<p class="muted small">${esc(r.error)}</p>`;
@@ -4538,7 +4595,7 @@ function drawGhanshyam(d, first) {
 
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
-  context: pageContext, moves: pageMoves, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
+  context: pageContext, moves: pageMoves, activity: pageActivity, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
   timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality, scoreboard: pageScoreboard });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();

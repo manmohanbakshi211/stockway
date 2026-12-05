@@ -580,6 +580,16 @@ def static_checks(cfg: dict | None = None) -> list:
                       "opening map from data/nextopen.json, both rebuilt nightly; 🎯 chip on alerts; information only"))
     except Exception as e:
         out.append(_c("temperature_map", "Market temperature and buyer's map", False, f"could not load: {e}"))
+    try:                                                  # 3.34: every process on its page (live/activity.py)
+        from live import activity as _ac34
+        from lab import proc as _pr34
+        ok34 = (len(_ac34.LIVE) >= 20 and set(_ac34.JOBS) <= set(_pr34.JOBS) and hasattr(_pr34, "HISTORY")
+                and "_track(job, log)" in inspect.getsource(_pr34.run))
+        out.append(_c("activity", "Activity: every process on its page, with state, progress and numbers (3.34)", ok34,
+                      f"{len(_ac34.LIVE)} live / shadow / background parts and {len(_ac34.JOBS)} Lab jobs; System > Activity, "
+                      "a 'behind this page' box on every page, a running count in the menu; read-only"))
+    except Exception as e:
+        out.append(_c("activity", "Activity", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)
