@@ -297,7 +297,17 @@ def moves_view():
             continue
     bm = BM.view(e.data_dir)
     nr = NR.view(e.data_dir)
-    return clean({"expmove": {"now": em, "model": EM.view(e.data_dir), "live": EM.live_view(e.data_dir)},
+    no = {}
+    try:                                                 # 3.32: the next-day opening map
+        no = e.nextopen_now() or {}
+    except Exception as ex:
+        no = {"ok": False, "why": str(ex)[:120]}
+    from lab import reach as RC
+    rv = RC.view(e.data_dir)
+    h = getattr(e, "_temp_hist", None) or {}
+    return clean({"temperature": {"now": getattr(e, "temperature", None), "today": h.get("pts") or []},
+                  "nextopen": no, "reach": {k: rv.get(k) for k in ("ok", "why", "rows", "days", "test_from", "check")},
+                  "expmove": {"now": em, "model": EM.view(e.data_dir), "live": EM.live_view(e.data_dir)},
                   "bigmove": {k: bm.get(k) for k in ("ok", "why", "trusted", "as_of", "rows", "symbols", "days", "first", "last",
                                                       "test_from", "test", "note")},
                   "news": {k: nr.get(k) for k in ("ok", "why", "as_of", "items", "matched", "first", "last", "base_market",
@@ -305,6 +315,26 @@ def moves_view():
                   "peers": {"ok": pv.get("ok"), "why": pv.get("why"), "as_of": pv.get("as_of"), "stocks": pv.get("stocks"),
                             "top_pairs": pv.get("top_pairs"), "breaks": pv.get("breaks"), "median_peer_corr": pv.get("median_peer_corr"),
                             "today": PE.today_breaks(net, moves) if net and moves else [], "note": pv.get("note")}})
+
+
+@router.get("/api/temperature")
+def temperature_view():
+    """3.32 Market temperature (live/temperature.py): red / green side and heat now, with today's readings."""
+    from live import temperature as TP
+    e = engine()
+    h = getattr(e, "_temp_hist", None) or {}
+    return clean({"now": getattr(e, "temperature", None), "today": h.get("pts") or [], "rules": TP.cfg()})
+
+
+@router.get("/api/moves/map/{sym}")
+def moves_map(sym: str):
+    """3.32 Option buyer's map (live/optmap.py) for one index or stock."""
+    from live import optmap as OM
+    e = engine()
+    s = sym.upper()
+    if s not in (getattr(e, "metrics", {}) or {}):
+        return clean({"sym": s, "why": "not live right now (the scanner is not running or it is not an F&O symbol)"})
+    return clean(OM.build(e, s))
 
 
 @router.get("/api/moves/peers/{sym}")

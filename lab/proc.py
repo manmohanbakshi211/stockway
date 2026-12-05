@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "echo")
+        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "reach", "nextopen", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -78,6 +78,12 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "bigmove":                                 # 3.31: big move ahead, size of the next hour's move (lab/bigmove.py)
         from . import bigmove
         return bigmove.learn(data_dir, log=log, should_stop=should_stop)
+    if job == "reach":                                   # 3.32: how far it can go in an hour, day's high / low in (lab/reach.py)
+        from . import reach
+        return reach.learn(data_dir, log=log, should_stop=should_stop)
+    if job == "nextopen":                                # 3.32: the next-day opening map (lab/nextopen.py)
+        from . import nextopen
+        return nextopen.run(data_dir, log=log, should_stop=should_stop)
     if job == "peers":                                   # 3.31: the correlation map (lab/peers.py)
         from . import peers
         return peers.run(data_dir, log=log, should_stop=should_stop)

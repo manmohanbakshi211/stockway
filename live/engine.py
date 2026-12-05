@@ -258,6 +258,7 @@ class LiveEngine:
         self.next_chains = {}
         self.chain_cache = {}
         self.gex = {}
+        self.temperature = None                      # 3.32: market temperature (live/temperature.py)
         self.regimes = {}
         self.open_marks = collections.defaultdict(dict)
         self.avg_vol = {}
@@ -964,6 +965,12 @@ class LiveEngine:
                     out["expmove"] = proc.run("expmove", self.data_dir, log=lambda m: self.log(f"Expected move: {m}")) or {}
             except Exception as e:
                 self.log(f"Expected move first learning failed: {e}")
+            for job32, out32 in (("reach", "reach.json"), ("nextopen", "nextopen.json")):   # 3.32, once
+                try:
+                    if not (Path(self.data_dir) / out32).exists() and (Path(self.data_dir) / "bigmove.json").exists():
+                        out[job32] = proc.run(job32, self.data_dir, log=lambda m: self.log(f"{job32}: {m}")) or {}
+                except Exception as e:
+                    self.log(f"{job32} first run failed: {e}")
             try:                                     # 3.31: the correlation map, once
                 from lab import peers as _pe31
                 if not (Path(self.data_dir) / _pe31.OUT).exists() and (Path(self.data_dir) / "bigmove.json").exists():
@@ -1135,6 +1142,7 @@ class LiveEngine:
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
+            self._temperature_tick(now)              # 3.32: which side has the heat, and how hot (live/temperature.py)
             if open_ and self._scan_in_background():
                 self._scan_bg(now, lc)                       # 2.81: its own thread (it held the loop 5-8 s every 5 minutes)
                 self._scan_drain()                           # its alerts are raised here, in the loop, as before
@@ -1543,6 +1551,58 @@ class LiveEngine:
             out[sym] = {**_em.predict(obj, f, med20, prev), "prev": prev, "gap_known": og is not None}
         if out:
             self._em_cache = {"day": day.isoformat(), "at": time.time(), "out": out}
+        return out
+
+    def _temperature_tick(self, now):
+        """3.32: the market's temperature (red / green side, heat) every minute, with today's readings kept for the chart."""
+        from . import temperature as _tp
+        c = _tp.cfg()
+        if not self._every("temperature", float(c.get("every_s", 60))):
+            return
+        try:
+            r = _tp.compute(self.metrics, self.market, self.state.bars if self.state else {}, self.daily,
+                            (self._vix() or {}).get("chg_pct"), self.context.sector_of if self.context else None, c)
+            if not r:
+                return
+            day = now.date().isoformat()
+            h = getattr(self, "_temp_hist", None)
+            if not h or h.get("day") != day:
+                h = self._temp_hist = {"day": day, "pts": []}
+            h["pts"].append([now.strftime("%H:%M"), r["temp"], r["heat"]])
+            h["pts"] = h["pts"][-int(c.get("keep_points", 400)):]
+            self.temperature = r
+        except Exception as e:
+            if self._every("temperature_err", 600, clock_time=False):
+                self.log(f"Market temperature skipped: {e}")
+
+    def nextopen_now(self, now=None) -> dict:
+        """3.32: where each F&O stock and sector should open (lab/nextopen.py): Nifty's estimated gap x the stock's beta,
+        with the evening's company news flagged (lab/newsreact.py history)."""
+        from lab import nextopen as _no
+        v = _no.view(self.data_dir)
+        if not v.get("ok"):
+            return {"ok": False, "why": v.get("why")}
+        og = None
+        try:
+            og = self.opengap_now(now) or {}
+        except Exception:
+            og = {}
+        news = {}
+        try:                                       # official items since yesterday's close, matched to a stock
+            prevd = ((self.daily or {}).get("NIFTY") or {}).get("prev") or {}
+            since = dt.datetime.fromisoformat(str(prevd.get("date")) + "T15:30:00").replace(tzinfo=IST).timestamp() \
+                if prevd.get("date") else time.time() - 18 * 3600
+            for x in list(getattr(self.events, "items", []) or [])[:300] if getattr(self, "events", None) is not None else []:
+                if x.get("ts", 0) >= since and x.get("kind") and x.get("syms"):
+                    for s in x["syms"]:
+                        if s not in news:
+                            hist = (x.get("history") or {}).get("word")
+                            news[s] = f"{x['kind'].replace('_', ' ')}" + (f": {hist}" if hist else "")
+        except Exception:
+            news = {}
+        out = _no.map_now(v, og.get("gap_pct") if og else None, {}, news,
+                          self.context.sector_of if getattr(self, "context", None) else None)
+        out.update(ok=True, src=(og or {}).get("src"), at=(og or {}).get("at"), test=v.get("test"))
         return out
 
     def _expmove_tick(self, now):
@@ -2812,6 +2872,15 @@ class LiveEngine:
         except Exception as e:
             if self._every("peers_err", 600, clock_time=False):
                 self.log(f"Peer agreement skipped: {e}")
+        try:                                         # 3.32: target / stop within the hour, day's high / low already in
+            if a.get("direction") in ("up", "down") and self.source != "sim":
+                from .optmap import target_odds
+                rr = target_odds(self, a, now)
+                if rr:
+                    a["data"]["reach"] = rr
+        except Exception as e:
+            if self._every("reach_err", 600, clock_time=False):
+                self.log(f"Target odds skipped: {e}")
         _t = self._ep("Big move ahead", _t)
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
@@ -3885,6 +3954,11 @@ class LiveEngine:
                 proc.run("bigmove", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"Big move model failed: {e}")
+            for job32 in ("reach", "nextopen"):           # 3.32: target odds / day's high-low in, the next-day opening map
+                try:
+                    proc.run(job32, self.data_dir, log=log, pause=self.lab_paused)
+                except Exception as e:
+                    log(f"{job32} failed: {e}")
             try:                                          # 3.31: the correlation map (which stocks move together)
                 proc.run("peers", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:

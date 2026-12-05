@@ -1,0 +1,9 @@
+{
+  "_note": "Market temperature (live/temperature.py). temp: -100 (red, the down side has the heat) to +100 (green, the up side); it says what the market is doing NOW. Checked before building (515 days of 5-minute moments): breadth and momentum do NOT tell the next hour's Nifty direction (right 50.6-53%), so temp is a description, not a forecast. heat: how active the stocks are vs their own normal (median 30-minute range / typical day); it DOES tell the next hour's size: Nifty's next-hour range was 0.30 typical days in the coolest fifth of moments and 0.54 in the hottest (rank correlation 0.39).",
+  "weights": {"breadth": 1.0, "vwap": 1.0, "last30": 1.0, "nifty_vwap": 1.0, "bank_vwap": 0.6, "vix": 0.6, "highs_lows": 0.6},
+  "scale": {"nifty_vwap_pct": 0.25, "bank_vwap_pct": 0.3, "vix_chg_pct": 5},
+  "words": {"hot_from": 75, "warm_from": 55, "cool_below": 35, "cold_below": 15, "green_from": 35, "red_below": -35},
+  "act_cuts": [0.171, 0.24, 0.323, 0.46],
+  "every_s": 60,
+  "keep_points": 400
+}

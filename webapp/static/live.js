@@ -414,6 +414,8 @@ function alertItem(a, full = false, extra = "") {
     cx.news_n ? `<span class="ev ${cx.news_al > 0 ? "yes" : cx.news_al < 0 ? "no" : ""}">📰 ${cx.news_n} news</span>` : ""].join("");
   const mr = d.morning && d.morning.read ? d.morning.read : null;     // 3.14: the index's 11:00 check when the alert came
   const xChip = mr ? `<span class="ev" title="When this alert came: today's ${mr.kind === "low_in" ? "low" : "high"} was already in by ${esc(d.morning.at)} on ${mr.odds}% of such days (${mr.n} days). Information only.">🕚 ${mr.kind === "low_in" ? "low" : "high"} ${fk(Math.round(mr.level))} likely in (${mr.odds}%)</span>` : "";
+  const rc = d.reach;                                  // 3.32: target / stop within the hour, day's high / low in (lab/reach.py)
+  const reachChip = rc && (rc.target_1h != null || rc.end_in != null) ? `<span class="ev" title="From our own history (same time of day, same activity): the chance the target / stop is touched within an hour, and that the day's ${a.direction === "up" ? "high" : "low"} is already in. Information only.">🎯 ${rc.target_1h != null ? `target ${rc.target_1h}% in 1h` : ""}${rc.stop_1h != null ? ` · stop ${rc.stop_1h}%` : ""}${rc.end_in != null ? ` · day's ${a.direction === "up" ? "high" : "low"} in ${rc.end_in}%` : ""}</span>` : "";
   const strictP = d.strict ? `<a class="pill p-up" href="#/strict" title="This alert type passed the strict test: profit after every real cost on days it was never tuned on, beyond luck and beyond coin flips">✅ Strict</a>` : "";
   const conv = d.conviction != null ? `<span class="pill ${d.conviction >= 85 ? "p-up" : ""}" title="Conviction: where this alert ranks among all graded alerts by the learned model (90 = top 10%)">Conviction ${d.conviction}</span>` : "";
   const fits = "";                                  // 2.48: no ₹40K pill; the risk check sizes every idea for your capital
@@ -422,7 +424,7 @@ function alertItem(a, full = false, extra = "") {
     <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a></div>
       <p>${esc(a.detail)}${link} <span class="muted small">${esc(KIND[a.kind] || a.kind)}</span> ${track}</p>${live ? `<p class="small" style="margin:2px 0 6px">${live}</p>` : ""}
       ${d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : ""}${bigLine(d.bigger)}${eventLine(d.event_risk)}
-      ${ev || ctxChips || conv || fits || strictP || xChip ? `<div class="evs">${strictP}${conv}${fits}${ev}${xChip}${ctxChips}</div>` : ""}${plan}${pro}${mvLine(d.mv)}${trade}${riskLine(d.risk)}
+      ${ev || ctxChips || conv || fits || strictP || xChip || reachChip ? `<div class="evs">${strictP}${conv}${fits}${ev}${xChip}${reachChip}${ctxChips}</div>` : ""}${plan}${pro}${mvLine(d.mv)}${trade}${riskLine(d.risk)}
       ${a.ai ? `<div class="ai-text">${fmtAI(a.ai)}</div>` : ""}${extra}</div></li>`;
 }
 
@@ -626,12 +628,12 @@ async function pageLive() {
   if (!L.snap) await pollSnapshot();
   main.innerHTML = `<div class="live-head"><div><h1 class="page-title">Live market</h1>
       <p class="lede" style="margin-bottom:14px">Nifty, Bank Nifty and every F&amp;O stock with its options, checked every second.</p></div></div>
-    <div id="lv-bar"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-gap" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-inplay" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-body"></div>`;
+    <div id="lv-bar"></div><div id="lv-temp" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-mread" class="panel tight" style="margin-bottom:12px"></div><div id="lv-gap" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-inplay" class="panel tight" style="margin-bottom:12px;display:none"></div><div id="lv-body"></div>`;
   renderLive(true);
-  loadMreadMini(); loadInplayMini(); loadGapMini();
+  loadTempMini(); loadMreadMini(); loadInplayMini(); loadGapMini();
   loadWorldBoard(); loadBoardMini(); loadEventsMini();
   let k = 0;
-  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadMreadMini(); loadInplayMini(); loadGapMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
+  const tick = () => { if (state.page !== "live") return; loadWorldBoard(); loadTempMini(); loadMreadMini(); loadInplayMini(); loadGapMini(); if (++k % 2 === 0) { loadBoardMini(); loadEventsMini(); } L.pageTimer = setTimeout(tick, 30000); };
   L.pageTimer = setTimeout(tick, 30000);
 }
 
@@ -643,6 +645,27 @@ async function loadMreadMini() {
     catch (_) { /* keep the page quiet */ }
   }
   if ($("#lv-mread")) $("#lv-mread").innerHTML = out.length ? `<h3 style="margin:0 0 4px">Market read <span class="muted small">every direction read, counted (chart page: each one with its record)</span></h3>${out.join("")}` : "";
+}
+
+/* 3.32 Market temperature: which side has the heat now (red / green) and how hot (live/temperature.py) */
+function tempHtml(t, small) {
+  if (!t || t.temp == null) return "";
+  const pos = Math.max(0, Math.min(100, 50 + t.temp / 2));
+  const col = t.side === "green" ? "up" : t.side === "red" ? "down" : "muted";
+  const bar = `<div title="−100 red (sellers) … +100 green (buyers)" style="position:relative;height:8px;border-radius:4px;margin:6px 0;background:linear-gradient(90deg,var(--down,#d64545),var(--line,#8888) 50%,var(--up,#1f9d55))"><i style="position:absolute;left:calc(${pos}% - 5px);top:-3px;width:10px;height:14px;border-radius:3px;background:var(--fg,#222);border:2px solid var(--bg,#fff)"></i></div>`;
+  const parts = t.parts ? Object.entries({ breadth: "stocks up", vwap: "above VWAP", last30: "up in 30 min", nifty_vwap: "Nifty vs VWAP", bank_vwap: "Bank Nifty vs VWAP", vix: "VIX", highs_lows: "at highs vs lows" })
+    .filter(([k]) => t.parts[k] != null).map(([k, l]) => `<span class="nw" style="display:inline-block;margin-right:10px"><span class="${t.parts[k] > 0 ? "up" : t.parts[k] < 0 ? "down" : "muted"}">${t.parts[k] > 0 ? "+" : ""}${t.parts[k]}</span> ${l}</span>`).join(" ") : "";
+  return `<p style="margin:0"><b class="${col}" style="font-size:1.25em">${t.temp > 0 ? "+" : ""}${t.temp}</b> <b>${esc(t.text || "")}</b> · heat <b>${t.heat ?? "–"}</b>/100${t.heat_word ? ` (${esc(t.heat_word)})` : ""}</p>${bar}
+    ${small ? "" : `<p class="small" style="margin:2px 0">${parts}</p>`}${t.tip ? `<p class="small muted" style="margin:2px 0">${esc(t.tip)}</p>` : ""}`;
+}
+async function loadTempMini() {
+  const el = $("#lv-temp"); if (!el) return;
+  let d; try { d = await api("/api/temperature"); } catch (_) { return; }
+  if (!d.now || d.now.temp == null) { el.style.display = "none"; return; }
+  el.style.display = "";
+  const sec = (d.now.sectors || []);
+  const chips = sec.length ? `<p class="small" style="margin:4px 0 0">${sec.slice(0, 4).map((x) => `<span class="nw up" style="display:inline-block;margin-right:10px">▲ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")} ${sec.slice(-4).reverse().map((x) => `<span class="nw down" style="display:inline-block;margin-right:10px">▼ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")}</p>` : "";
+  el.innerHTML = `<h3 style="margin:0 0 4px">Market temperature <span class="muted small">${d.now.stocks} F&amp;O stocks, now · <a href="#/moves">details</a></span></h3>${tempHtml(d.now)}${chips}`;
 }
 
 /* 3.31 Expected move today: how big the index's day should be (lab/expmove.py), from the facts known before the open */
@@ -3338,6 +3361,26 @@ async function pageInsiders() {
   L.pageTimer = setTimeout(() => state.page === "insiders" && pageInsiders(), v.running ? 10000 : 120000);
 }
 
+/* 3.32 Option buyer's map for one symbol (live/optmap.py): levels with odds, fast / no-trade / trap zones, day's high / low */
+async function loadMap(sym) {
+  const el = $("#map-body"); if (!el) return;
+  let m; try { m = await api(`/api/moves/map/${encodeURIComponent(sym)}`); } catch (e) { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!m.spot) { el.innerHTML = `<p class="muted">${esc(m.why || "No live price right now.")}</p>`; return; }
+  const ease = (z) => z.reach_1h == null ? "" : ` · <b class="${z.ease === "easy" ? "up" : z.ease === "hard" ? "down" : ""}">${z.reach_1h}% within 1h</b> (${esc(z.ease)})`;
+  const lvl = (z, up) => `<li><b>${fk(z.price)}</b> <span class="${up ? "up" : "down"}">${up ? "+" : "−"}${z.dist_pct}%</span>${ease(z)} <small class="muted">${esc((z.names || []).join(", "))}</small></li>`;
+  const d = m.day || {}, bm = m.bigmove, ed = m.expected_day;
+  el.innerHTML = `<p class="small" style="margin:0 0 6px"><b>${esc(m.sym)}</b> ${fk(m.spot)} at ${esc(m.at)}${m.typical_day_pct ? ` · a typical day ${m.typical_day_pct}%` : ""}${m.heat_here != null ? ` · last 30 min ${m.heat_here}x a typical day's pace` : ""}${bm ? ` · big-move chance ${bm.p}% (${esc(bm.band)})` : ""}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+      <div><h3 style="margin:4px 0">Up: levels to cross</h3><ul class="plain small">${(m.up || []).map((z) => lvl(z, true)).join("") || `<li class="muted">none near</li>`}</ul></div>
+      <div><h3 style="margin:4px 0">Down: levels to cross</h3><ul class="plain small">${(m.down || []).map((z) => lvl(z, false)).join("") || `<li class="muted">none near</li>`}</ul></div></div>
+    ${d.says ? `<p class="small"><b>Day's high / low:</b> high already in ${d.high_in}%, low already in ${d.low_in}% (same time of day, same move since the open) → ${esc(d.says)}.</p>` : ""}
+    ${(m.fast || []).length ? `<p class="small"><b>Where moves speed up:</b> ${m.fast.map((f) => `${esc(f.says)} <span class="muted">(now: ${esc(f.now)})</span>`).join("; ")}.</p>` : ""}
+    ${(m.no_trade || []).length ? `<p class="small"><b class="down">No-trade:</b> ${esc(m.no_trade.join("; "))}.</p>` : `<p class="small muted">No no-trade zone right now.</p>`}
+    ${(m.traps || []).length ? `<p class="small"><b class="down">Trap:</b> ${esc(m.traps.join("; "))}.</p>` : ""}
+    ${ed ? `<p class="small"><b>Today's expected size:</b> ~${ed.pct}% (${fk(ed.pts)} pts), ${esc(ed.word)}.</p>` : ""}
+    <p class="note">Odds of reaching a level within the hour come from 4.1 million moments of our own history (same time of day, same activity); older and newest days agreed within 2 points. Information only.</p>`;
+}
+
 /* 3.31 Moves & news: how big today's index day should be, the big-move model, how company news moved stocks, and
    which stocks move together (lab/expmove.py, lab/bigmove.py, lab/newsreact.py, lab/peers.py). Information only. */
 async function pageMoves() {
@@ -3368,7 +3411,26 @@ async function pageMoves() {
   const br = pr.breaks || {};
   const pairs = (pr.top_pairs || []).slice(0, 12).map((x) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0"><b>${esc(x[0])}</b> ↔ <b>${esc(x[1])}</b> <small class="muted">${x[2]}</small></span>`).join("");
   const today = (pr.today || []).map((x) => `<tr class="click" data-sym="${esc(x.sym)}"><td><b>${esc(x.sym)}</b></td><td class="r ${x.move >= 0 ? "up" : "down"}">${x.move >= 0 ? "+" : ""}${x.move}%</td><td class="r">${x.peers_move >= 0 ? "+" : ""}${x.peers_move}%</td><td class="r"><b>${x.gap >= 0 ? "+" : ""}${x.gap}%</b></td><td class="small muted">${esc((x.peers || []).join(", "))}</td></tr>`).join("");
+  const tp = (v.temperature || {}).now, no = v.nextopen || {};
+  const tToday = ((v.temperature || {}).today || []);
+  const tLine = tToday.length > 1 ? `<p class="small muted" style="margin:2px 0">Today: ${tToday.filter((_, i) => i % Math.max(1, Math.floor(tToday.length / 8)) === 0).map((x) => `${esc(x[0])} <span class="${x[1] > 0 ? "up" : x[1] < 0 ? "down" : ""}">${x[1] > 0 ? "+" : ""}${x[1]}</span>/${x[2] ?? "–"}`).join(" · ")} <small>(temp / heat)</small></p>` : "";
+  const sectorRow = (x) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0"><span class="${x.temp > 20 ? "up" : x.temp < -20 ? "down" : "muted"}">${x.temp > 0 ? "+" : ""}${x.temp}</span> ${esc(x.sector)} <small class="muted">${x.chg >= 0 ? "+" : ""}${x.chg}%</small></span>`;
+  const gapRow = (r) => `<tr class="click" data-sym="${esc(r.sym)}"><td><b>${esc(r.sym)}</b>${r.sector ? ` <small class="muted">${esc(r.sector)}</small>` : ""}</td><td class="r ${r.gap_pct >= 0 ? "up" : "down"}">${r.gap_pct >= 0 ? "+" : ""}${r.gap_pct}%</td><td class="r small">${r.normal_pct}%</td><td class="small">${esc(r.news || "")}</td></tr>`;
+  const noHtml = no.ok ? `<p class="small">Nifty's gap ${no.nifty_gap_pct != null ? `<b>${no.nifty_gap_pct >= 0 ? "+" : ""}${no.nifty_gap_pct}%</b> (${esc(no.src || "")}${no.at ? " at " + esc(no.at) : ""})` : "not known yet (GIFT Nifty / pre-open)"}; each stock = Nifty's gap × its own beta (last 120 days). ${(no.test || {}).dir_right_nifty_x_beta ? `On unseen days this got the stock's opening direction right ${Math.round(no.test.dir_right_nifty_x_beta * 100)}% of the time when Nifty gapped 0.2%+; world markets on their own added nothing (already in GIFT Nifty).` : ""}</p>
+      ${(no.news || []).length ? `<h3>Company news since yesterday's close <span class="muted small">opens further than usual, direction rarely known</span></h3><div class="table-wrap"><table><thead><tr><th>Stock</th><th class="r">From Nifty</th><th class="r">Normal gap</th><th>News</th></tr></thead><tbody>${no.news.map(gapRow).join("")}</tbody></table></div>` : ""}
+      ${no.nifty_gap_pct != null ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px"><div><h3>Expected to open highest</h3><div class="table-wrap"><table><thead><tr><th>Stock</th><th class="r">Open</th><th class="r">Normal</th><th></th></tr></thead><tbody>${(no.up || []).slice(0, 8).map(gapRow).join("")}</tbody></table></div></div>
+        <div><h3>Expected to open lowest</h3><div class="table-wrap"><table><thead><tr><th>Stock</th><th class="r">Open</th><th class="r">Normal</th><th></th></tr></thead><tbody>${(no.down || []).slice(0, 8).map(gapRow).join("")}</tbody></table></div></div></div>
+        ${(no.sectors || []).length ? `<p class="small">Sectors: ${no.sectors.map((x) => `<span class="nw" style="display:inline-block;margin-right:10px">${esc(x.sector)} <span class="${x.gap_pct >= 0 ? "up" : "down"}">${x.gap_pct >= 0 ? "+" : ""}${x.gap_pct}%</span></span>`).join("")}</p>` : ""}` : ""}`
+    : `<p class="muted">${esc(no.why || "Builds itself after the big-move model.")}</p>`;
+  const mapSym = (LS.get("map_sym", "NIFTY") || "NIFTY").toUpperCase();
   main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Moves &amp; news</h1><p class="lede" style="margin-bottom:0">How big a move is coming, not which way: today's expected index range, the chance of a 20% option move in the next hour, how each kind of company news moved stocks, and which stocks move together. Built from the 1-minute option history and NSE's announcements; information only.</p></div></div>
+    <h2>Market temperature</h2>
+    ${tp && tp.temp != null ? `${tempHtml(tp)}${tLine}${(tp.sectors || []).length ? `<p class="small">${tp.sectors.map(sectorRow).join("")}</p>` : ""}<p class="note">Red / green says who is in charge now; it does not tell the next hour's direction (checked on 515 days: right 50.6-53%). Heat does tell the next hour's size: Nifty moved 0.30 of a typical day in the coolest fifth of moments, 0.54 in the hottest.</p>` : `<p class="muted">Shows while the scanner runs (market hours).</p>`}
+    <h2>Option buyer's map</h2>
+    <div class="toolbar" style="margin:0 0 8px"><div class="seg">${["NIFTY", "BANKNIFTY"].map((x) => `<button data-map="${x}" aria-pressed="${x === mapSym}">${x === "NIFTY" ? "Nifty" : "Bank Nifty"}</button>`).join("")}</div>
+      <form id="map-form" style="display:flex;gap:6px"><input id="map-sym" placeholder="Any F&amp;O stock" value="${["NIFTY", "BANKNIFTY"].includes(mapSym) ? "" : esc(mapSym)}" style="width:150px" aria-label="Symbol"><button class="btn">Show</button></form></div>
+    <div id="map-body"><p class="muted">Loading…</p></div>
+    <h2>Next opening map</h2>${noHtml}
     <h2>Today's expected move</h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${emCards}</div>
     ${mt.years ? `<p class="small muted">Tested year by year on years the model never saw (${mt.years.map((y) => y.year).join(", ")}): days it called biggest moved <b>${mt.top_fifth_x}x</b> a normal day, days it called quietest <b>${mt.bottom_fifth_x}x</b>; average miss ${mt.mae} vs ${mt.mae_naive} for "a normal day" (a small improvement). Scheduled days use their own history${(mt.events || {}).ev_budget ? `: Budget days moved ${mt.events.ev_budget.x}x normal (${mt.events.ev_budget.n} days), RBI policy days ${((mt.events || {}).ev_rbi || {}).x}x` : ""}.</p>` : ""}
@@ -3390,6 +3452,9 @@ async function pageMoves() {
       <p class="note">${esc(pr.note || "")}</p>`
       : `<p class="muted">${esc(pr.why || "Builds itself after the big-move model.")}</p>`}`;
   main.querySelectorAll("tr[data-sym]").forEach((r) => r.onclick = () => { location.hash = `#/chart?s=${encodeURIComponent(r.dataset.sym)}`; });
+  main.querySelectorAll("[data-map]").forEach((b) => b.onclick = () => { LS.set("map_sym", b.dataset.map); pageMoves(); });
+  $("#map-form").onsubmit = (ev) => { ev.preventDefault(); const x = ($("#map-sym").value || "").trim().toUpperCase(); if (x) { LS.set("map_sym", x); pageMoves(); } };
+  loadMap(mapSym);
   L.pageTimer = setTimeout(() => state.page === "moves" && pageMoves(), 120000);
 }
 
@@ -5526,7 +5591,7 @@ function eventsMini(v) {
   const col = (l) => l === "high" ? "down" : l === "medium" ? "amber" : "muted";
   return `<div id="lv-events" class="panel tight"><h3 style="margin:0 0 4px">Events today <span class="muted small">information only</span> ${asOf(v.fetched)}</h3>
     ${items.length ? `<ul class="plain small" style="margin:0">${items.map((i) => `<li><span class="${col(i.level)}">●</span> ${esc(i.what)}</li>`).join("")}</ul>` : ""}
-    ${fresh.length ? `<p class="small muted" style="margin:6px 0 2px">Latest official news</p><ul class="plain small" style="margin:0">${fresh.map((x) => `<li><span class="${col(x.impact)}">●</span> <b>${esc(x.who)}</b> ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)} <span class="muted">${x.ago_min < 60 ? x.ago_min + " min" : Math.round(x.ago_min / 60) + " h"} ago${(x.syms || []).length ? " · " + x.syms.map(esc).join(", ") : ""}</span></li>`).join("")}</ul>` : ""}</div>`;
+    ${fresh.length ? `<p class="small muted" style="margin:6px 0 2px">Latest official news</p><ul class="plain small" style="margin:0">${fresh.map((x) => `<li><span class="${col(x.impact)}">●</span> <b>${esc(x.who)}</b> ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)} <span class="muted">${x.ago_min < 60 ? x.ago_min + " min" : Math.round(x.ago_min / 60) + " h"} ago${(x.syms || []).length ? " · " + x.syms.map(esc).join(", ") : ""}</span>${x.history && x.history.word ? `<br><small class="muted">History (${esc(String(x.kind || "").replace(/_/g, " "))}): ${esc(x.history.word)}</small>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
 }
 
 /* Live page: what works today (top of the Strategy board) */

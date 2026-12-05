@@ -568,6 +568,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       "the expected move on the opening card; peer agreement kept on stock alerts; information only"))
     except Exception as e:
         out.append(_c("moves_news", "Moves & news", False, f"could not load: {e}"))
+    try:                                                  # 3.32: temperature, buyer's map, reach odds, opening map
+        from lab import reach as _rc32, nextopen as _no32, proc as _pr32
+        from live import temperature as _tp32, optmap as _om32
+        es32 = inspect.getsource(_eng.LiveEngine)
+        ok32 = ("self._temperature_tick(now)" in es32 and 'a["data"]["reach"] = rr' in es32 and "def nextopen_now" in es32
+                and all(j in _pr32.JOBS for j in ("reach", "nextopen")) and len(_tp32.cfg().get("act_cuts") or []) == 4
+                and hasattr(_om32, "build") and hasattr(_rc32, "odds") and hasattr(_no32, "map_now"))
+        out.append(_c("temperature_map", "Market temperature, option buyer's map, target odds, next opening map (3.32)", ok32,
+                      "temperature every minute in market hours (Live page, Moves & news); odds from data/reach.json and the "
+                      "opening map from data/nextopen.json, both rebuilt nightly; 🎯 chip on alerts; information only"))
+    except Exception as e:
+        out.append(_c("temperature_map", "Market temperature and buyer's map", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)

@@ -120,6 +120,37 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.32: market temperature, the option buyer's map, target odds, the next opening map (5 Dec 2026)
+- **Mandeep (5 Dec, 13:07):** "ek baar puri app dekho ... koi inter connection missing hai ... market mein red down side
+  heat hai ya cool green up side temperature ... next day opening har stock, index, sector ki ... kis level par tez move,
+  range / no-trade / trap zones, day ka high ya low lag gaya ya nahi, target tak jaana kitna aasaan, reversals".
+- **What the review found:** the pieces existed but did not talk to each other. Breadth, VWAP, sectors, buildups and the
+  VIX sat in separate panels; the gamma flip was only fed to the AI note; the first-hour range lived on the chart only;
+  "has the day's low / high been made" existed for Nifty and Bank Nifty at fixed times only; levels had no odds of being
+  reached; the opening estimate was Nifty's alone; the news history did not reach the opening view. Joined now (all
+  information only; the levels that set alert stops are unchanged).
+- **Market temperature** (`live/temperature.py`, Live page and Moves & news): -100 red to +100 green from F&O stocks up,
+  above VWAP, up over 30 minutes, Nifty / Bank Nifty vs VWAP, India VIX and stocks at highs vs lows, plus each sector;
+  and heat 0-100 from how fast the stocks moved in the last 30 minutes vs their own typical day. Checked first on 515 days:
+  red / green does not tell the next hour's direction (right 50.6-53%), so it is shown as "now"; heat does tell the next
+  hour's size (Nifty 0.30 of a typical day in the coolest fifth, 0.54 in the hottest; rank correlation 0.39).
+- **How far it can go** (`lab/reach.py`): odds of travelling a distance within the next hour by time of day and activity,
+  and odds that the day's high / low is already in, for every stock and index, from 4.1 million moments. Older days vs
+  the 6 newest months: 1.7 points apart (reach), 1.4 (day's high in). Every alert now carries 🎯 target / stop within the
+  hour and "day's high (low) in" (`data.reach`).
+- **Option buyer's map** (`live/optmap.py`, Moves & news, any symbol): the nearest levels up and down with how many
+  sources agree and "easy / possible / hard" within the hour; where moves speed up (below the gamma flip; outside the
+  first-hour range); no-trade (inside the first-hour range, a tight last-hour box, a cold market); traps (a sweep of
+  yesterday's high / low that came back); the day's high / low in; the big-move chance; today's expected size.
+- **Next opening map** (`lab/nextopen.py`): each F&O stock = Nifty's GIFT / pre-open gap x its beta (120 days, shrunk);
+  sectors averaged; stocks with company news since the close flagged with that kind's history. On 120 unseen days: R2
+  0.17 for the stock's gap, direction right 72% when Nifty gapped 0.2%+. Each stock's own world markets (Nasdaq, crude,
+  rupee ...) added nothing on top (residual R2 about 0, direction 52-56%): GIFT Nifty already carries them. Recorded
+  as failed; not used.
+- The news history line now also shows in the Live page's "Latest official news".
+- Nightly Lab: reach, nextopen (also once on the first start). Self-check `temperature_map`. Tests:
+  `tests/test_temperature_map_332.py`.
+
 ## 3.31: big move ahead, expected move today, the news reaction book, the correlation map (5 Dec 2026)
 - **Mandeep (5 Dec, 05:27):** "sab kuch banana hai moves wala banana tha or jo ye 3 models hain sab banana hai. Saare
   banao bina puch". Phases 2 and 3 of the 5 Dec plan, idea 3 built as facts, and the three small changes left open.

@@ -39,6 +39,7 @@ CFG_FILE = ROOT / "rules" / "bigmove.json"
 MODEL = "bigmove.joblib"
 OUT = "bigmove.json"
 CACHE = Path("lab") / "bigmove"
+CACHE_V = "v2"
 INDEX = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
 FEATS = ["m", "r5d", "r10d", "r30d", "rng10d", "rng30d", "dayrng_n", "daymove_n", "gap_n", "pos", "iv", "iv_chg30",
          "prem_ce", "prem_pe", "med_dr", "is_index", "dow", "dte", "nf_r30d", "nf_rng30d", "nf_daymove_n", "br30", "act",
@@ -124,6 +125,10 @@ def _day_rows(g: pd.DataFrame, c: dict) -> list:
              "dayhi": spot[:w1].max() / spot[t] - 1, "daylo": spot[:w1].min() / spot[t] - 1,
              "daymove": spot[t] / o - 1, "iv": iv[t], "iv_chg30": iv[t] - iv[max(0, t - 30)]}
         e1 = min(374, t + H)
+        fs = spot[t + 1:e1 + 1]                         # 3.32: the underlying's furthest move up / down in the window
+        r["fx_up"] = float(fs.max() / spot[t] - 1) if len(fs) else np.nan
+        r["fx_dn"] = float(fs.min() / spot[t] - 1) if len(fs) else np.nan
+        r["day_hi"], r["day_lo"] = float(spot.max()), float(spot.min())
         for s in ("CE", "PE"):
             k = atm[s][t]
             if k < 0 or not np.isfinite(Cc[k, t]) or Cc[k, t] <= 0:
@@ -204,7 +209,7 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
         for f in files:
             if f.stem[4:] < since[:7]:
                 continue
-            cf = cache / f"{sym}__{f.stem}.parquet"
+            cf = cache / f"{sym}__{f.stem}__{CACHE_V}.parquet"     # 3.32: v2 adds fx_up / fx_dn / day_hi / day_lo
             try:
                 fresh = cf.exists() and cf.stat().st_mtime >= f.stat().st_mtime
             except OSError:
