@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 import html
 import math
 import re
@@ -315,6 +316,21 @@ def moves_view():
                   "peers": {"ok": pv.get("ok"), "why": pv.get("why"), "as_of": pv.get("as_of"), "stocks": pv.get("stocks"),
                             "top_pairs": pv.get("top_pairs"), "breaks": pv.get("breaks"), "median_peer_corr": pv.get("median_peer_corr"),
                             "today": PE.today_breaks(net, moves) if net and moves else [], "note": pv.get("note")}})
+
+
+@router.get("/api/fusion")
+def fusion_view():
+    """3.35 Fusion Lab (lab/fusionlab.py): the latest run (leaderboard, passes, AI record), the AI's ideas, every run."""
+    from lab import fusionlab as FL
+    e = engine()
+    v = FL.view(e.data_dir)
+    mdir = Path(e.data_dir) / "moments"
+    try:
+        mdays = sorted(p.stem.split("_", 1)[1] for p in mdir.glob("upstox_*.parquet"))
+    except Exception:
+        mdays = []
+    return clean({"run": v, "ideas": FL.load_ideas(e.data_dir)[-20:][::-1], "runs": FL.runs(e.data_dir)[::-1],
+                  "moments_days": len(mdays), "moments_first": mdays[0] if mdays else None, "rules": FL.cfg()})
 
 
 @router.get("/api/activity")

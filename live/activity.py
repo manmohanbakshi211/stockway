@@ -26,7 +26,7 @@ PAGES = {"live": ("Live", "#/live"), "alerts": ("Alerts", "#/alerts"), "paper": 
 ROUTE_PAGE = {"live": "live", "pro": "live", "chart": "live", "sym": "live", "lens": "live", "scanner": "live",
               "watchlist": "live", "alerts": "alerts", "paper": "paper", "ghanshyam": "paper",
               "context": "market", "moves": "market", "world": "market", "insiders": "market", "briefs": "market",
-              "lab": "lab", "timemachine": "lab", "scoreboard": "results", "calendar": "results", "board": "results",
+              "lab": "lab", "timemachine": "lab", "fusion": "results", "scoreboard": "results", "calendar": "results", "board": "results",
               "strict": "results", "quality": "results", "scorecard": "results", "desk": "results",
               "system": "system", "connect": "system", "data": "system", "activity": "system"}
 
@@ -38,6 +38,7 @@ JOBS = {
     "peers": ("market", "Stocks that move together", "the correlation map", "peers.json"),
     "expmove": ("market", "Expected move today (model)", "size of the index's day from pre-open facts", "expmove.json"),
     "newsreact": ("market", "News reaction book", "NSE announcements x price and options", "newsreact.json"),
+    "fusion": ("results", "Fusion Lab", "every combination on every recorded day; the AI's ideas", "fusion.json"),
     "daytype": ("lab", "Day-type forecaster", "trend / range / quiet day at 09:45", "daytype.json"),
     "disha": ("lab", "Disha direction read", "will the index close above here", "disha.json"),
     "disha_data": ("lab", "Disha data sources", "participant OI, global markets, bhavcopy", None),
@@ -131,6 +132,8 @@ def _job_num(job: str, v: dict | None) -> str | None:
             return f"{v.get('stocks')} stocks"
         if job == "expmove":
             return f"{v.get('days')} index-days"
+        if job == "fusion":
+            return f"{v.get('setups'):,} setups, {v.get('passes')} passed"
         if job == "newsreact":
             return f"{v.get('matched'):,} announcements"
     except Exception:

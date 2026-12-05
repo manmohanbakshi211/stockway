@@ -371,6 +371,12 @@ class Books:
         the strict rule's picks (shadow until now: a day counts once and most days must be green)."""
         if not self.data_dir:
             return []
+        if which == "fusion":                          # 3.35: the Fusion Lab's passes (data/fusion.json)
+            try:
+                from lab import fusionlab as _fl
+                return (_fl.view(self.data_dir) or {}).get("live_picks") or []
+            except Exception:
+                return []
         f = self.data_dir / "multiverse.json"
         try:
             mt = f.stat().st_mtime
@@ -395,9 +401,14 @@ class Books:
             if not (sp.get("pick") or {}).get("multiverse"):
                 continue
             try:
-                picks = self.mv_picks("strict" if (sp.get("pick") or {}).get("multiverse") == "strict" else "usual")
+                which = (sp.get("pick") or {}).get("multiverse")
+                picks = self.mv_picks(which if which in ("strict", "fusion") else "usual")
                 kinds = facts.get("_kinds") or [a.get("kind")]
-                p = next((x for x in picks if matches(x.get("filter") or {}, kinds, facts)), None)
+                if which == "fusion":
+                    from lab.fusionlab import matches as _fmatch
+                    p = next((x for x in picks if _fmatch(x.get("filter") or {}, kinds, facts)), None)
+                else:
+                    p = next((x for x in picks if matches(x.get("filter") or {}, kinds, facts)), None)
                 if p is None:
                     why = "no live pick matches" if picks else "no live pick yet (multiverse not proven)"
                 else:

@@ -1143,6 +1143,7 @@ class LiveEngine:
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
             self._temperature_tick(now)              # 3.32: which side has the heat, and how hot (live/temperature.py)
+            self._moments_tick(now)                  # 3.35: every 5 minutes, every read kept (live/moments.py)
             if open_ and self._scan_in_background():
                 self._scan_bg(now, lc)                       # 2.81: its own thread (it held the loop 5-8 s every 5 minutes)
                 self._scan_drain()                           # its alerts are raised here, in the loop, as before
@@ -1257,6 +1258,8 @@ class LiveEngine:
         self._eod("waiting for the last scan", self._scan_wait)   # 2.81: a 15:25 scan still running finishes first
         self._run_token = None                       # stops the data-vault chain sweep before the recording is closed
         self._eod("closing the paper trades", self.paper.update, self.state, now, force_close=True)
+        if getattr(self, "_moments", None) is not None:
+            self._eod("saving the moment record", self._moments.flush)
         if getattr(self, "books", None) is not None:
             try:
                 self.books.update(self.state, now, force_close=True)
@@ -1552,6 +1555,18 @@ class LiveEngine:
         if out:
             self._em_cache = {"day": day.isoformat(), "at": time.time(), "out": out}
         return out
+
+    def _moments_tick(self, now):
+        if self.source == "sim":
+            return
+        try:
+            if getattr(self, "_moments", None) is None:
+                from .moments import Moments
+                self._moments = Moments(self)
+            self._moments.tick(now)
+        except Exception as e:
+            if self._every("moments_err", 600, clock_time=False):
+                self.log(f"Moment record skipped: {e}")
 
     def _temperature_tick(self, now):
         """3.32: the market's temperature (red / green side, heat) every minute, with today's readings kept for the chart."""
@@ -2384,6 +2399,14 @@ class LiveEngine:
                 tag = {"sev": a.get("severity"), "score": ad.get("score"), "conv": ad.get("conviction"), "focus": ad.get("focus")}
                 facts = _facts_of(self.signal_facts(a["sym"], a["direction"], now),
                                   {k: v for k, v in tag.items() if v is not None}, a)
+                try:                                 # 3.35: the Fusion Lab's fact families, made the same way as in the Lab
+                    from lab import fusionlab as _fl
+                    from .moments import live_facts as _mlf
+                    facts.update(_fl.metric_facts(self.metrics, a["sym"], a["direction"]))
+                    facts.update(_fl.alert_facts(ad))
+                    facts.update(_mlf(self, a["sym"], a["direction"], now))
+                except Exception:
+                    pass
                 bs.offer_multiverse(a, self.state, now, facts,
                                     lambda strike, a=a: self._suggest(a["sym"], a["direction"], None if strike == "atm" else strike))
             except Exception as e:
@@ -3959,6 +3982,14 @@ class LiveEngine:
                     proc.run(job32, self.data_dir, log=log, pause=self.lab_paused)
                 except Exception as e:
                     log(f"{job32} failed: {e}")
+            try:                                          # 3.35: Fusion Lab: the AI's new combos (training days only), then every combo
+                from lab import fusionlab as _fl35
+                if self.ai.enabled() and (Path(self.data_dir) / _fl35.OUT).exists():
+                    q35 = _fl35.ask_ideas(self.data_dir, self.ai)
+                    log(f"Fusion Lab: the AI proposed {q35.get('queued', 0)} new combos")
+                proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Fusion Lab failed: {e}")
             try:                                          # 3.31: the correlation map (which stocks move together)
                 proc.run("peers", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:

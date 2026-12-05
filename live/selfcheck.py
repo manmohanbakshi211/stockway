@@ -590,6 +590,20 @@ def static_checks(cfg: dict | None = None) -> list:
                       "a 'behind this page' box on every page, a running count in the menu; read-only"))
     except Exception as e:
         out.append(_c("activity", "Activity", False, f"could not load: {e}"))
+    try:                                                  # 3.35: Fusion Lab + moment record
+        from lab import fusionlab as _fl35, proc as _pr35
+        from live import moments as _mo35
+        es35 = inspect.getsource(_eng.LiveEngine)
+        c35 = _fl35.cfg()
+        ok35 = ("fusion" in _pr35.JOBS and "self._moments_tick(now)" in es35 and "_fl.metric_facts(" in es35
+                and 'proc.run("fusion"' in es35 and "fusion_pick" in (_bk.cfg().get("books") or {})
+                and hasattr(_mo35, "facts_at") and 0 < float(c35["train_share"]) < 1 and int(c35["top_k"]) > 0)
+        out.append(_c("fusion_lab", "Fusion Lab: every combination on every recorded day, the AI's ideas, the moment record (3.35)", ok35,
+                      f"nightly; picked on the first {int(100 * float(c35['train_share']))}% of the days, judged on the rest "
+                      f"(top {c35['top_k']}, Bonferroni); moment record every 5 minutes in data/moments; passes go to the "
+                      "paper account Fusion pick; paper only"))
+    except Exception as e:
+        out.append(_c("fusion_lab", "Fusion Lab", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)

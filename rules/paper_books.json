@@ -1035,6 +1035,20 @@
     "max_open": 3,
     "max_trades_day": 6
    }
+  },
+  "fusion_pick": {
+   "name": "Fusion pick",
+   "short": "Takes only setups the Fusion Lab passed on days it never saw",
+   "explain": "3.35 (Mandeep, 5 Dec 2026: 'fusion engine ... alag alag combos ... alag alag fusions ke trade setups ... replay karke ... ek tab mein'): every night the Fusion Lab (lab/fusionlab.py) tries every alert type and every fact (the signal's own, the market and the stock at that minute, the alert's reads and transcript votes, news, the moment record) alone and in pairs, plus the AI's 2-3 fact ideas, under each entry delay and exit, on the recorded days' real bid / ask. A setup is picked on the first 60% of the days only and must then make money on the later days it never saw (Bonferroni for how many were judged, every day counted once). This account takes a live signal only when it matches one of those passes, with that setup's entry and exit, 1 lot, its own rules. When nothing has passed it takes nothing. Paper only, on trial.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "multiverse": "fusion"
+   },
+   "paper": {
+    "max_open": 3,
+    "max_trades_day": 6
+   }
   }
  }
 }

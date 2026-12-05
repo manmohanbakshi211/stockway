@@ -120,6 +120,40 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.35: Fusion Lab: every combination, every recorded day, an AI that designs new ones (5 Dec 2026)
+- **Mandeep (5 Dec):** "fusion engine ... alag alag possibility ke alerts, trades, combos, fusions ke trade setups ...
+  live recorded day par replay ... saraa data ek tab mein"; "transcript ka kaam kahi le rhe ho?"; "ai lagana chahiye jo
+  naye combs design kare"; "saare combinations note bhi karna alerts ke, market, news, chart analysis ke, trades ke taaki
+  har month starting se latest tak sab fusions test kar sakein ... everymoment sharp record".
+- **Gun vs bullet split:** gun = `lab/fusionlab.py` (fact loader, combo screen, train/test judge, Bonferroni, by-day
+  record) and `live/moments.py` (the moment record); bullets = the facts, the exits and the thresholds in
+  `rules/fusion.json`, and the AI's combos in `data/fusion_ideas.json`.
+- **Facts it combines (5 families):** the alert's own kind and signal facts (as in Multiverse); market / chart facts
+  from the day's recorded metrics at that minute (`m_`); the alert's reads, including the transcript-course votes from
+  Pro (`a_vote_*`, `a_model_p` and the rest); news in the last hour (`news_`, Lab only, not live); and the moment record
+  (`t_`: temperature, heat, expected-move use, how active the stock is, whether the day's high / low is already in).
+- **How a setup is judged:** each fact is split at its training quartiles; single facts and strong pairs are screened
+  on the first 60% of recorded days; the AI's combos are added; the top 25 by a cautious training score are judged
+  ONCE on the later 40% of days they never saw, on real bid / ask with costs, at the money, entry at once or 2 min
+  later, 6 exits. A setup passes only if its unseen-day average is above zero, p < 0.05 after multiplying by 25
+  (Bonferroni), on 3+ unseen days. Every day counts once. Every run is appended to `data/fusion_runs.jsonl`
+  (never overwritten), so each month every fusion can be retested from the first recorded day to the latest.
+- **The AI combo designer:** each night (AI on) it is shown the training days' facts and results only and proposes
+  10 combos with a reason; they are judged exactly like the grid's, and the page says how many of the AI's passed vs
+  the grid's.
+- **Moment record** (`data/moments/<day>.parquet`): every 5 minutes from 09:15 to 15:30 a market row (temperature,
+  heat, expected-move use, parts) and one row per watched stock; flushed every 15 min and at the close. Past days get
+  `m_` / `a_` / `news_` facts from their recordings; `t_` facts exist from the first day 3.35 runs.
+- **Paper account "Fusion pick"** (`fusion_pick`, max 3 open, 6 a day): takes only alerts that match a setup that
+  passed on unseen days, with that setup's exit. Paper only; empty until something passes.
+- **Where it shows:** Results > **Fusion Lab** (KPIs, facts used by family, the leaderboard with passed / not proven /
+  failed and an AI badge, tap a row for its day-by-day record, the AI's ideas, every run); System > Activity
+  ("Fusion Lab" nightly row); Paper trades > Fusion pick; System & logins self-check "fusion_lab".
+- **Honest note:** only synthetic tests have run here; the first real result comes from tonight's nightly run on the
+  Mac. With ~20 recorded days most setups will fail the unseen-day test; that is expected and recorded as failed.
+- Tests: 952 passed (5 new in `tests/test_fusionlab_335.py`); Lab regression 3862 / 3862 identical; headless check of
+  Fusion Lab, Results and Activity at 1280 and 390 px, no console errors, no sideways scroll.
+
 ## 3.34: Activity: everything the app runs, on the page it belongs to (5 Dec 2026)
 - **Mandeep (5 Dec, 13:57):** "puri app mein jo bhi chal rha hai vo apne sahi category ke page mein dikhe chahe shadow
   chahe rest in bg sab pata chalna chahiye ... progress baar ya numbers ... par clean uiux ke hisab".

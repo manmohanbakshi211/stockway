@@ -3506,6 +3506,44 @@ async function pageMoves() {
   L.pageTimer = setTimeout(() => state.page === "moves" && pageMoves(), 120000);
 }
 
+/* 3.35 Fusion Lab: every combination of what the app knows, tested on every recorded day (lab/fusionlab.py) */
+async function pageFusion() {
+  stopPageTimer();
+  const v = await api("/api/fusion");
+  const r = v.run || {};
+  const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(1)}%</span>`;
+  if (!r.ok) {
+    main.innerHTML = `<h1 class="page-title">Fusion Lab</h1><p class="lede">Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask.</p>
+      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || "It runs every night after the close; the first run after this update builds it.")}</p></div>`;
+    return;
+  }
+  const fam = Object.entries(r.families || {}).filter(([, n]) => n).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ");
+  const ai = r.ai_record || {};
+  const row = (x, i) => `<tr class="click" data-fi="${i}"><td>${x.pass ? `<span class="pill p-up">passed</span>` : x.test && x.test.avg != null && x.test.avg > 0 ? `<span class="pill">not proven</span>` : `<span class="pill p-down">failed</span>`}${x.ai ? ` <span class="pill p-amber">AI</span>` : ""}</td>
+      <td><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}</small></td>
+      <td class="r">${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small></td>
+      <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
+  const ideas = (v.ideas || []).map((x) => `<li><b>${esc((x.atoms || []).join(" + "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
+  const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td>${new Date(x.as_of * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw. Paper only.</p></div></div>
+    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>recorded days · ${fk(r.signals)} signals</span></div>
+      <div class="kpi"><b>${fk(r.setups)}</b><span>setups tried (${fk(r.combos)} combos × ${r.ways} entries / exits)</span></div>
+      <div class="kpi"><b class="${r.passes ? "up" : ""}">${r.passes}</b><span>passed on the unseen days · ${(r.live_picks || []).length} in the paper account</span></div>
+      <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
+    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).</p>
+    <h2>Best setups on the training days, judged on the unseen days</h2>
+    <div class="table-wrap"><table><thead><tr><th></th><th>Setup</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${(r.top || []).map(row).join("") || `<tr><td colspan="4" class="muted">Nothing had enough trades.</td></tr>`}</tbody></table></div>
+    <div id="fu-detail"></div>
+    ${ideas ? `<details class="fold"><summary>The AI's ideas (${v.ideas.length})</summary><ul class="plain small">${ideas}</ul><p class="small muted">The AI sees the training days only, never the unseen ones; its combos face the same test.</p></details>` : ""}
+    ${runs ? `<details class="fold"><summary>Every run (${v.runs.length})</summary><div class="table-wrap"><table><thead><tr><th>Night</th><th class="r">Days</th><th class="r">Signals</th><th class="r">Setups</th><th class="r">Passed</th><th>Best on training</th></tr></thead><tbody>${runs}</tbody></table></div></details>` : ""}
+    <p class="note">${esc(r.note || "")} With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month.</p>`;
+  main.querySelectorAll("tr[data-fi]").forEach((t) => t.onclick = () => {
+    const x = r.top[Number(t.dataset.fi)];
+    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, day by day: ${days}</p></div>`;
+  });
+}
+
 /* 3.34 Activity: every process on the page it belongs to (live/activity.py): live, shadow, background, nightly; state,
    progress and numbers. One row component for the Activity page and the "behind this page" box. */
 const ACT_KIND = { live: "live", shadow: "shadow", background: "background", nightly: "nightly Lab" };
@@ -4595,7 +4633,7 @@ function drawGhanshyam(d, first) {
 
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
-  context: pageContext, moves: pageMoves, activity: pageActivity, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
+  context: pageContext, moves: pageMoves, activity: pageActivity, fusion: pageFusion, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
   timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality, scoreboard: pageScoreboard });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();

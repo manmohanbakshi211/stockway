@@ -1,0 +1,19 @@
+{
+  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only.",
+  "source": "upstox",
+  "strike": "atm",
+  "delays": [0, 2],
+  "exits": [["tsh", 20, null, 20, 60], ["tsh", 30, null, 20, 60], ["tsh", 50, null, 25, 120], ["trail", 10, 0.55, 25, null], ["trail", 20, 0.5, 30, 120], ["tsh", null, null, null, 60]],
+  "quantiles": [0.25, 0.75],
+  "min_support": 40,
+  "max_atoms": 140,
+  "pair_atoms": 70,
+  "train_share": 0.6,
+  "min_train_trades": 25,
+  "min_train_days": 4,
+  "top_k": 25,
+  "z": 2.0,
+  "ai_ideas": 10,
+  "live_picks": 3,
+  "min_days": 8
+}
