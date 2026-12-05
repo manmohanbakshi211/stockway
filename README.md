@@ -120,6 +120,18 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.40: a Dhan token marked "expired" while the data plan lapsed comes back by itself (6 Dec 2026)
+- **Mandeep (6 Dec, 01:54):** "the dhan subscription was over now it is renewd check if it is working now".
+- **Checked** (the app's own Test Dhan, on the Mac): Dhan answers, Data API plan Active till 6 Jan 2027, token valid till
+  7 Dec 01:20. But the app still had that token marked expired: TOTP made it at 01:20 while the plan was off, Dhan
+  refused it, the app marked it dead, and everything that skips a dead token (5-year download, order book, news and
+  movers, chart candles) stayed off; the app would only have made a new token an hour later.
+- **Fix** (`lab/dhan_token.py`): a token marked dead that has not expired is asked once every 10 minutes (one /profile
+  call through `lab/dhan.py`, the shared speed limit); when Dhan accepts it and the data plan is Active, the mark is
+  cleared (`clear_dead`) and everything resumes with the same token. "Test Dhan" clears it at once when it works. An
+  expired token is never asked.
+- Tests: 971 passed (2 new in `tests/test_dhan_token.py`); Lab regression 3862 / 3862 identical.
+
 ## 3.39: correction: 23 Nov 2026 was a real sell-off, not broken data; each signal's entry spread is a fact (5 Dec 2026)
 - **Mandeep (5 Dec, 18:23):** "Toh jo paper accounts mein profits wali trade hain vo kaise ho rhe hain". Checking the
   paper winners against the recordings showed the 3.36 call on 23 Nov was wrong: Nifty fell 2.2% that day, 36% of stocks

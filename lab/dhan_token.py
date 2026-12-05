@@ -60,6 +60,48 @@ def mark_dead(token: str | None = None):
             pass
 
 
+def clear_dead(token: str | None = None) -> bool:
+    """3.40: Dhan answered with this token after all (e.g. the Data API plan lapsed, the token was marked dead, then the
+    plan was renewed): forget the mark so everything that skips a dead token resumes, without making a new token."""
+    tok = token or latest()
+    st = state()
+    if not tok or st.get("dead") != _id(tok):
+        return False
+    st.pop("dead", None)
+    st.pop("dead_at", None)
+    st.update({"error": None, "revived": dt.datetime.now().strftime("%d %b %H:%M")})
+    _write(st)
+    return True
+
+
+PROBE_EVERY_S = 600           # 3.40: a "dead" token that has not expired is asked once every 10 minutes if it works again
+_last_probe = 0.0
+
+
+def plan_active(profile: dict) -> bool:
+    """Dhan's /profile says the Data API plan is on (no plan field at all counts as on)."""
+    v = profile.get("dataPlan")
+    return v is None or str(v).strip().lower() == "active"
+
+
+def _revive(cid: str, tok: str, now: float, log=print) -> bool:
+    """A token marked dead that has not expired: one /profile call (through lab/dhan.py, the shared speed limit) every
+    PROBE_EVERY_S; when Dhan accepts it and the data plan is active, clear the mark."""
+    global _last_probe
+    if now - _last_probe < PROBE_EVERY_S:
+        return False
+    _last_probe = now
+    try:
+        from .dhan import Dhan
+        p = Dhan(cid, tok).profile()
+    except Exception:
+        return False
+    if plan_active(p) and clear_dead(tok):
+        log("Dhan accepts the token again (the Data API plan is active): resumed without a new token")
+        return True
+    return False
+
+
 def is_dead(token: str | None = None) -> bool:
     tok = token or latest()
     return bool(tok) and state().get("dead") == _id(tok)
@@ -171,6 +213,8 @@ def _maybe_renew(now: float | None = None, force: bool = False, log=print) -> st
         return None
     cid, tok = provider()
     gone = cid and (not tok or is_dead(tok) or ((expiry(tok) or now + 1) <= now))
+    if gone and tok and is_dead(tok) and (expiry(tok) or now + 1) > now and _revive(cid, tok, now, log):
+        return "revived"                              # 3.40: the plan came back; the same token works
     if gone:                                          # no throttle here: dhan_auto keeps its own 5-minute gap
         r = _auto(cid, log, tok)
         if r:

@@ -1615,6 +1615,7 @@ def lab_edge():
 @app.post("/api/lab/dhan/test")
 def lab_dhan_test():
     from lab.dhan import Dhan
+    from lab import dhan_token
     c = _lab_cfg()
     if not (c.get("dhan_client_id") and c.get("dhan_token")):
         raise HTTPException(400, "Add your Dhan client ID and access token first.")
@@ -1624,6 +1625,8 @@ def lab_dhan_test():
         raise HTTPException(401, str(e))
     except Exception as e:
         raise HTTPException(502, f"Dhan did not answer: {e}")
+    if dhan_token.plan_active(p):                      # 3.40: it works: a stale "expired" mark (plan lapsed, then renewed) goes
+        dhan_token.clear_dead(c["dhan_token"])
     return {"ok": True, "profile": {k: p.get(k) for k in ("dhanClientId", "tokenValidity", "activeSegment", "dataPlan", "dataValidity")},
             "token": _dhan_token_status()}
 

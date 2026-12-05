@@ -190,3 +190,35 @@ def test_no_token_churn_when_dhan_refuses_a_fresh_token(box, monkeypatch, tmp_pa
     monkeypatch.setattr(A, "_last_try", 0.0)
     assert T.maybe_renew() == "expired" and len(made) == 1     # no second login
     assert "Data API" in A.status()["last_error"]
+
+
+def test_a_token_marked_dead_while_the_plan_lapsed_comes_back(box, monkeypatch):
+    """3.40 (6 Dec 2026): the Data API plan lapsed, TOTP's fresh token was refused and marked dead; the plan was renewed
+    and the same token works again. One /profile call every 10 minutes clears the mark; no new token is made."""
+    now = time.time()
+    tok = jwt(now + 20 * 3600)
+    box["tok"] = tok
+    T.mark_dead(tok)
+    assert T.is_dead(tok)
+    calls = []
+    monkeypatch.setattr(T, "_last_probe", 0.0)
+    monkeypatch.setattr(dhan.Dhan, "profile", lambda self: calls.append(1) or {"dataPlan": "Inactive"})
+    monkeypatch.setattr(T, "_auto", lambda *a, **k: None)
+    assert T.maybe_renew(now=now) == "expired" and T.is_dead(tok)          # plan still off: stays marked
+    assert T.maybe_renew(now=now + 60) == "expired" and len(calls) == 1      # asked at most once in 10 minutes
+    monkeypatch.setattr(dhan.Dhan, "profile", lambda self: calls.append(1) or {"dataPlan": "Active"})
+    assert T.maybe_renew(now=now + 700) == "revived" and not T.is_dead(tok) and box["tok"] == tok
+    assert T.status()["dead"] is False and T.state().get("revived")
+    assert not T.clear_dead(tok)                                             # nothing left to clear
+
+
+def test_an_expired_token_is_never_revived(box, monkeypatch):
+    now = time.time()
+    tok = jwt(now - 60)
+    box["tok"] = tok
+    T.mark_dead(tok)
+    monkeypatch.setattr(T, "_last_probe", 0.0)
+    monkeypatch.setattr(dhan.Dhan, "profile", lambda self: pytest.fail("an expired token is not asked"))
+    monkeypatch.setattr(T, "_auto", lambda *a, **k: None)
+    assert T.maybe_renew(now=now) == "expired" and T.is_dead(tok)
+    assert T.plan_active({}) and T.plan_active({"dataPlan": "Active"}) and not T.plan_active({"dataPlan": "Inactive"})
