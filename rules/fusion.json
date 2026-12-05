@@ -1,12 +1,61 @@
 {
-  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only.",
+  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only. 3.36 seeds: hand-written combos, written down before any result, each with ONE exit and entry delay (from the lists above); atoms by name without the threshold (the threshold comes from the training days); judged once on the unseen days, Bonferroni over the seeds; a seed whose fact is not recorded yet waits. max_day_spread: a recorded day whose median option spread (ask - bid over mid) is above this is left out and listed (normal days are 1-3%; 23 Nov 2026 was 9.4% with 43% of minutes unchanged: broken quotes).",
   "source": "upstox",
   "strike": "atm",
-  "delays": [0, 2],
-  "exits": [["tsh", 20, null, 20, 60], ["tsh", 30, null, 20, 60], ["tsh", 50, null, 25, 120], ["trail", 10, 0.55, 25, null], ["trail", 20, 0.5, 30, 120], ["tsh", null, null, null, 60]],
-  "quantiles": [0.25, 0.75],
+  "delays": [
+    0,
+    2
+  ],
+  "exits": [
+    [
+      "tsh",
+      20,
+      null,
+      20,
+      60
+    ],
+    [
+      "tsh",
+      30,
+      null,
+      20,
+      60
+    ],
+    [
+      "tsh",
+      50,
+      null,
+      25,
+      120
+    ],
+    [
+      "trail",
+      10,
+      0.55,
+      25,
+      null
+    ],
+    [
+      "trail",
+      20,
+      0.5,
+      30,
+      120
+    ],
+    [
+      "tsh",
+      null,
+      null,
+      null,
+      60
+    ]
+  ],
+  "quantiles": [
+    0.25,
+    0.75
+  ],
   "min_support": 40,
-  "max_atoms": 140,
+  "max_atoms": 400,
   "pair_atoms": 70,
   "train_share": 0.6,
   "min_train_trades": 25,
@@ -15,5 +64,93 @@
   "z": 2.0,
   "ai_ideas": 10,
   "live_picks": 3,
-  "min_days": 8
+  "min_days": 8,
+  "seeds": [
+    {
+      "id": "model_nifty",
+      "name": "Model haan + Nifty saath",
+      "atoms": [
+        "a_model_p > 50",
+        "nifty_vwap_al high"
+      ],
+      "delay": 0,
+      "exit": [
+        "trail",
+        20,
+        0.5,
+        30,
+        120
+      ],
+      "why": "The 3 Dec lead exactly (model_p above 50: +20% before -20% in 65% of 359 alerts) plus Nifty well beyond its VWAP the trade's way: an index tailwind gives the fast move a buyer needs."
+    },
+    {
+      "id": "vol_cheap",
+      "name": "Volume jaga, option sasta",
+      "atoms": [
+        "rel_vol high",
+        "iv_hv low"
+      ],
+      "delay": 0,
+      "exit": [
+        "tsh",
+        30,
+        null,
+        20,
+        60
+      ],
+      "why": "Heavy volume starts a move while implied vol is low against realised vol: the buyer pays little for time value and gains from both the move and the IV catching up."
+    },
+    {
+      "id": "ghanshyam_morning",
+      "name": "Ghanshyam: subah ki chaal ke saath, lambi daud ke baad nahi",
+      "atoms": [
+        "v_gh_with_morning yes",
+        "v_gh_longrun no"
+      ],
+      "delay": 0,
+      "exit": [
+        "tsh",
+        20,
+        null,
+        20,
+        60
+      ],
+      "why": "Two of Ghanshyam's rules together: trade with the day's move since the open (full size with the trend), and skip after a long run into the level (1.5+ ATR in 3 bars)."
+    },
+    {
+      "id": "breadth_nochase",
+      "name": "Poora market saath, late entry nahi",
+      "atoms": [
+        "breadth_al high",
+        "v_as_vwap2_stretch no"
+      ],
+      "delay": 0,
+      "exit": [
+        "trail",
+        10,
+        0.55,
+        25,
+        null
+      ],
+      "why": "Most stocks move the trade's way (breadth) and the stock is not yet beyond VWAP +/- 2 sigma (Aseem 2.3's late-entry warning): the move is broad and not already spent."
+    },
+    {
+      "id": "room_to_run",
+      "name": "Aage khula raasta, move abhi chhota",
+      "atoms": [
+        "htf_room_atr high",
+        "chg_al low"
+      ],
+      "delay": 0,
+      "exit": [
+        "trail",
+        20,
+        0.5,
+        30,
+        120
+      ],
+      "why": "Lots of room to the next daily / weekly level (in ATRs) and the stock has moved little the trade's way so far today: a fresh move with space, not a spent one."
+    }
+  ],
+  "max_day_spread": 0.06
 }

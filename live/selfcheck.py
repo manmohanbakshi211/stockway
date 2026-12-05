@@ -600,7 +600,8 @@ def static_checks(cfg: dict | None = None) -> list:
                 and hasattr(_mo35, "facts_at") and 0 < float(c35["train_share"]) < 1 and int(c35["top_k"]) > 0)
         out.append(_c("fusion_lab", "Fusion Lab: every combination on every recorded day, the AI's ideas, the moment record (3.35)", ok35,
                       f"nightly; picked on the first {int(100 * float(c35['train_share']))}% of the days, judged on the rest "
-                      f"(top {c35['top_k']}, Bonferroni); moment record every 5 minutes in data/moments; passes go to the "
+                      f"(top {c35['top_k']}, Bonferroni); {len(c35.get('seeds') or [])} combos written before the test; transcript votes "
+                      "from the recorded bars; broken-quote days left out; moment record every 5 minutes in data/moments; passes go to the "
                       "paper account Fusion pick; paper only"))
     except Exception as e:
         out.append(_c("fusion_lab", "Fusion Lab", False, f"could not load: {e}"))

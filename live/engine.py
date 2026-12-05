@@ -2405,6 +2405,11 @@ class LiveEngine:
                     facts.update(_fl.metric_facts(self.metrics, a["sym"], a["direction"]))
                     facts.update(_fl.alert_facts(ad))
                     facts.update(_mlf(self, a["sym"], a["direction"], now))
+                    with self.state.lock:            # 3.36: transcript votes from today's 1-minute bars (as in the Lab)
+                        _b = self.state.bars.get(a["sym"])
+                        _rows = [list(x) for x in tuple(_b.bars)] if _b and _b.bars else []
+                    _prv = ((getattr(self, "daily", None) or {}).get(a["sym"]) or {}).get("prev")
+                    facts.update(_fl.vote_facts(_rows, a["direction"], now.timestamp(), _prv))
                 except Exception:
                     pass
                 bs.offer_multiverse(a, self.state, now, facts,

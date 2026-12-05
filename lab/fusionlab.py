@@ -121,6 +121,74 @@ def news_facts(items: list, sym: str, t: float) -> dict:
     return f
 
 
+def vote_facts(rows: list, direction: str, t: float, prev: dict | None = None) -> dict:
+    """3.36: the Vote Lab's transcript votes (live/provotes.py: EMA videos, Ghanshyam, Aseem 51, candles) on ANY signal,
+    from today's 1-minute bars [[minute_epoch, o, h, l, c, v], ...] closed before t, made into 5-minute bars, and
+    yesterday's {"h","l","c"}. Today's bars only (no earlier days), so the Lab and the live account compute the same
+    thing; votes that need a breakout level (gh_pause, gh_3touch, as_retest) are left out. Facts "v_<vote>"."""
+    from live import provotes as PV
+    from lab.rider import atr as _atr
+    if rows is None or len(rows) == 0:
+        return {}
+    a = np.asarray([r[:6] for r in rows if float(r[0]) + 60 <= t], float)
+    if len(a) < 10:
+        return {}
+    slot = (a[:, 0] // 300).astype(np.int64)
+    last = int(t // 300)                                    # only 5-minute bars already closed at t
+    keep = slot < last
+    a, slot = a[keep], slot[keep]
+    if len(a) < 10:
+        return {}
+    cut = np.r_[0, np.flatnonzero(np.diff(slot)) + 1]
+    ends = np.r_[cut[1:], len(a)]
+    b = {"o": a[cut, 1], "h": np.maximum.reduceat(a[:, 2], cut), "l": np.minimum.reduceat(a[:, 3], cut),
+         "c": a[ends - 1, 4], "v": np.add.reduceat(a[:, 5], cut)}
+    if len(b["c"]) < 2:
+        return {}
+    at = _atr(b["h"], b["l"], b["c"])
+    v = PV.compute(b, 1 if direction == "up" else -1, None, at, prev, None)
+    return {"v_" + k: float(x) for k, x in v.items() if not k.startswith("_")}
+
+
+def _day_spread(data_dir, day: str, source: str) -> float | None:
+    """The day's median (ask - bid) / mid over every recorded option minute: a normal day is ~1-3%; a day far above
+    that (stale or half-empty quotes) would charge every setup a spread the market never had."""
+    import pandas as pd
+    f = Path(data_dir) / "recordings" / f"{source}_{day}_minutes.parquet"
+    try:
+        m = pd.read_parquet(f, columns=["bid", "ask"])
+    except Exception:
+        return None
+    m = m[(m["bid"] > 0) & (m["ask"] > 0)]
+    if not len(m):
+        return None
+    return float(((m["ask"] - m["bid"]) / ((m["ask"] + m["bid"]) / 2)).median())
+
+
+def _bars_of(data_dir, day: str, source: str) -> dict:
+    """sym -> today's 1-minute rows from the day's recording (the same rows the live state holds)."""
+    import pandas as pd
+    f = Path(data_dir) / "recordings" / f"{source}_{day}_bars.parquet"
+    if not f.exists():
+        return {}
+    df = pd.read_parquet(f, columns=["sym", "t", "o", "h", "l", "c", "v"]).sort_values(["sym", "t"])
+    return {s: g[["t", "o", "h", "l", "c", "v"]].to_numpy(float) for s, g in df.groupby("sym")}
+
+
+def _prev_daily(data_dir, day: str, source: str) -> dict:
+    """sym -> the previous recorded session's {"h","l","c"} (only when it is within 5 calendar days)."""
+    import datetime as _dt
+    import pandas as pd
+    rec = Path(data_dir) / "recordings"
+    days = sorted(p.name[len(source) + 1: len(source) + 11] for p in rec.glob(f"{source}_*_bars.parquet"))
+    prior = [d for d in days if d < day]
+    if not prior or (_dt.date.fromisoformat(day) - _dt.date.fromisoformat(prior[-1])).days > 5:
+        return {}
+    df = pd.read_parquet(rec / f"{source}_{prior[-1]}_bars.parquet", columns=["sym", "t", "h", "l", "c"]).sort_values(["sym", "t"])
+    g = df.groupby("sym")
+    return {s: {"h": float(h), "l": float(l), "c": float(c)} for s, h, l, c in zip(g["h"].max().index, g["h"].max(), g["l"].min(), g["c"].last())}
+
+
 # ------------------------------------------------------------------ the universe
 def _alert_index(data_dir, day: str, source: str) -> dict:
     """(sym, direction, minute) -> alert data, read-only from the app's own store (same machine)."""
@@ -195,6 +263,11 @@ def load(data_dir, day: str, c: dict) -> dict | None:
     news = _news(data_dir, day, src)
     from live import moments as _mo                         # 3.35 moment record ("t_" facts), from the day it exists
     mo = _mo.read(data_dir, src, day)
+    try:                                                    # 3.36 transcript votes from the recorded 1-minute bars
+        bars, prev = _bars_of(data_dir, day, src), _prev_daily(data_dir, day, src)
+    except Exception:
+        bars, prev = {}, {}
+    vcache: dict = {}
     dirs = ["up" if f.get("dir", 1) > 0 else "down" for f in D["facts"]]
     for i, f in enumerate(D["facts"]):
         t = float(D["t0"][i])
@@ -208,6 +281,14 @@ def load(data_dir, day: str, c: dict) -> dict | None:
             f.update(alert_facts(a))
         f.update(news_facts(news, sym, t))
         f.update(_mo.facts_at(mo, sym, t, dirs[i]))
+        if sym in bars:
+            key = (sym, dirs[i], int(t // 300))
+            if key not in vcache:
+                try:
+                    vcache[key] = vote_facts(bars[sym], dirs[i], t, prev.get(sym))
+                except Exception:
+                    vcache[key] = {}
+            f.update(vcache[key])
     return D
 
 
@@ -223,6 +304,16 @@ def atoms(facts: list, kinds: list, c: dict) -> list:
         if len(x) < c["min_support"]:
             continue
         u = np.unique(x)
+        if len(u) <= 3 and np.all(u == np.round(u)) and u.min() >= -1 and u.max() <= 1:   # 3.36: flags and votes
+            if u.max() > 0:
+                out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": 0.5 if u.min() >= 0 else 0.0})
+            if u.min() < 0:
+                out.append({"name": f"{k} against", "fact": k, "op": "<", "v": -0.5 if u.max() <= 0 else 0.0})
+            if u.min() == 0 and u.max() > 0:                # a 0/1 flag: "no" = not set
+                out.append({"name": f"{k} no", "fact": k, "op": "<", "v": 0.5})
+            elif u.max() == 0 and u.min() < 0:              # a 0/-1 warning (e.g. stretched): "no" = not warned
+                out.append({"name": f"{k} no", "fact": k, "op": ">", "v": -0.5})
+            continue
         if len(u) <= 2:
             out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": float(u.min()) + (float(u.max()) - float(u.min())) / 2})
             continue
@@ -237,7 +328,12 @@ def atoms(facts: list, kinds: list, c: dict) -> list:
     for k, n in sorted(ks.items(), key=lambda kv: -kv[1]):
         if n >= c["min_support"]:
             out.append({"name": f"type {MV.kind_label(k)}", "kind": k})
-    return out[: int(c.get("max_atoms", 140))]
+    return out[: int(c.get("max_atoms", 140))] if c.get("max_atoms") is not None else out
+
+
+def stem(name: str) -> str:
+    """'a_model_p high (>0.62)' -> 'a_model_p high': a combo written before the data names its atoms this way."""
+    return str(name).split(" (", 1)[0].strip()
 
 
 def atom_mask(a: dict, facts: list, kinds: list) -> np.ndarray:
@@ -339,6 +435,17 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     days = days or MV.days_available(data_dir, c.get("source", "upstox"))
     if len(days) < int(c.get("min_days", 8)):
         return _save(data_dir, {"ok": False, "why": f"{len(days)} recorded days (needs {c.get('min_days', 8)})", "as_of": time.time()})
+    bad = []                                                # 3.36: a day whose recorded option quotes look broken
+    lim = c.get("max_day_spread")
+    if lim:
+        ok_days = []
+        for d in days:
+            sp = _day_spread(data_dir, d, c.get("source", "upstox"))
+            (bad.append({"day": d, "spread": round(sp, 4)}) if sp is not None and sp > float(lim) else ok_days.append(d))
+        days = ok_days
+        if len(days) < int(c.get("min_days", 8)):
+            return _save(data_dir, {"ok": False, "why": f"{len(days)} usable recorded days (needs {c.get('min_days', 8)})",
+                                    "bad_days": bad, "as_of": time.time()})
     n_train = max(2, int(round(len(days) * float(c["train_share"]))))
     train_days, test_days = days[:n_train], days[n_train:]
     # pass 1: atoms from the training days' facts only
@@ -386,6 +493,16 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
             names.add(json.dumps(cb, sort_keys=True))
             ai_n += 1
     is_ai = np.array([False] * (len(combos) - ai_n) + [True] * ai_n)
+    seeds = seed_combos(c, atoms(facts_tr, kinds_tr, {**c, "max_atoms": None}))
+    seed_idx = {}
+    for sd in seeds:
+        if sd["combo"]:
+            key = json.dumps(sd["combo"], sort_keys=True)
+            if key not in names:
+                combos.append(sd["combo"])
+                names.add(key)
+                is_ai = np.append(is_ai, False)
+            seed_idx[sd["id"]] = [json.dumps(cb, sort_keys=True) for cb in combos].index(key)
     log(f"fusion: {len(A)} atoms, {len(combos):,} combos ({ai_n} from the AI) x {E} ways on {len(loaded)} days")
     # day-level results for every combo x way
     K = len(combos)
@@ -447,11 +564,17 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
         rows.append(r)
     passes = [r for r in rows if r["pass"]]
     ai_rows = [r for r in rows if r["ai"]]
+    seed_rows = _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, exits)
     picks = [{"filter": {"all": r["combo"]}, "words": r["words"], "how": r["how"], "strike": "atm", "delay": r["delay"],
-              "exit": r["exit"]} for r in passes if r["live_ready"]][: int(c["live_picks"])]
+              "exit": r["exit"]} for r in passes if r["live_ready"]]
+    have = {json.dumps(p["filter"], sort_keys=True) for p in picks}
+    picks += [{"filter": {"all": r["combo"]}, "words": r["words"], "how": r["how"], "strike": "atm", "delay": r["delay"],
+               "exit": r["exit"], "seed": r["id"]} for r in seed_rows
+              if r.get("pass") and r.get("live_ready") and json.dumps({"all": r["combo"]}, sort_keys=True) not in have]
+    picks = picks[: int(c["live_picks"])]
     res = {"ok": True, "as_of": time.time(), "secs": round(time.time() - t0), "days": days, "train_days": train_days,
            "test_days": test_days, "signals": int(sum(D["n"] for D in loaded.values())), "atoms": len(A), "combos": K,
-           "ways": E, "setups": int(K * E), "ai_combos": ai_n, "top": rows, "atom_names": [a["name"] for a in A], "passes": len(passes), "live_picks": picks,
+           "ways": E, "setups": int(K * E), "ai_combos": ai_n, "top": rows, "seeds": seed_rows, "bad_days": bad, "atom_names": [a["name"] for a in A], "passes": len(passes), "live_picks": picks,
            "ai_record": {"in_top": len(ai_rows), "passed": sum(1 for r in ai_rows if r["pass"]),
                          "grid_in_top": len(rows) - len(ai_rows), "grid_passed": len(passes) - sum(1 for r in ai_rows if r["pass"])},
            "families": _families(A),
@@ -468,6 +591,43 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     return res
 
 
+def _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, exits) -> list:
+    """Each hand-written combo is judged once, on its own written-down way (or, without one, the best way on the
+    training days); its unseen-day p is multiplied by how many seeds were judged (Bonferroni)."""
+    out = []
+    judged = sum(1 for sd in seeds if sd["id"] in seed_idx)
+    for sd in seeds:
+        r = {"id": sd["id"], "name": sd["name"], "why": sd["why"], "atoms": sd["atoms"], "how": sd["how"]}
+        if sd["id"] not in seed_idx:
+            r.update(status="waiting", note="not on enough training signals yet: " + ", ".join(sd["missing"]))
+            out.append(r)
+            continue
+        k = seed_idx[sd["id"]]
+        e = sd["way"] if sd["way"] is not None else int(np.argmax(tr["lcb"][k]))
+        delay = c["delays"][e // len(exits)]
+        ex = exits[e % len(exits)]
+        r.update(combo=sd["combo"], words=combo_words(sd["combo"]), how=setup_words(delay, ex), delay=delay, exit=list(ex),
+                 live_ready=live_ready({"all": sd["combo"]}),
+                 train={"days": int(tr["days"][k, e]), "trades": int(tr["trades"][k, e]),
+                        "avg": round(float(tr["mean"][k, e]), 2) if tr["days"][k, e] else None,
+                        "green_days": int(tr["green"][k, e])},
+                 by_day={d: (round(float(per_day[d][0][k, e] / per_day[d][1][k, e]), 2), int(per_day[d][1][k, e]))
+                         for d in days if d in per_day and per_day[d][1][k, e] > 0})
+        ys = [per_day[d][0][k, e] / per_day[d][1][k, e] for d in test_days if d in per_day and per_day[d][1][k, e] > 0]
+        if te is not None and ys:
+            p = _p_one_sided(np.array(ys)) if len(ys) >= 2 else 1.0
+            m = float(np.mean(ys))
+            r["test"] = {"days": len(ys), "trades": int(te["trades"][k, e]), "avg": round(m, 2),
+                         "green_days": int(sum(1 for y in ys if y > 0)), "p": round(min(1.0, p * max(judged, 1)), 4)}
+            r["pass"] = bool(m > 0 and r["test"]["p"] < 0.05 and len(ys) >= 3)
+            r["status"] = "passed" if r["pass"] else ("not proven" if m > 0 else "failed")
+        else:
+            r["test"], r["pass"], r["status"] = None, False, "waiting"
+            r["note"] = "no trades on the unseen days yet"
+        out.append(r)
+    return out
+
+
 def _families(A: list) -> dict:
     out = {"alert types": 0, "signal facts": 0, "market / chart (m_)": 0, "alert reads (a_)": 0, "transcript votes": 0, "news": 0,
            "moment record (t_)": 0}
@@ -475,7 +635,7 @@ def _families(A: list) -> dict:
         f = a.get("fact") or ""
         if "kind" in a:
             out["alert types"] += 1
-        elif f.startswith("a_vote_"):
+        elif f.startswith("a_vote_") or f.startswith("v_"):
             out["transcript votes"] += 1
         elif f.startswith("a_"):
             out["alert reads (a_)"] += 1
@@ -511,10 +671,46 @@ def load_ideas(data_dir) -> list:
 
 
 def idea_atoms(idea: dict, A: list) -> list | None:
-    """An AI idea names 2-3 atoms by name; unknown names are dropped (and the idea with them)."""
+    """An AI idea names 2-3 atoms by name (with or without the threshold); unknown names drop the idea."""
     by = {a["name"]: a for a in A}
-    cb = [by[n] for n in idea.get("atoms") or [] if n in by]
+    by_stem = {}
+    for a in A:
+        by_stem.setdefault(stem(a["name"]), a)
+    cb = [by.get(n) or by_stem.get(stem(n)) for n in idea.get("atoms") or []]
+    cb = [a for a in cb if a]
     return cb if 2 <= len(cb) <= 3 and len(cb) == len(idea.get("atoms") or []) else None
+
+
+def seed_combos(c: dict, A_all: list) -> list:
+    """3.36: hand-written combos (rules/fusion.json "seeds"), written down before any result: their atoms (by stem;
+    the threshold comes from the training days like every other atom), their one exit and entry delay. A seed whose
+    fact is not on enough training signals yet is kept as 'waiting for data', never dropped."""
+    import re
+    by_stem = {}
+    for a in A_all:
+        by_stem.setdefault(stem(a["name"]), a)
+    known = {a.get("fact") for a in A_all if a.get("fact")}
+
+    def one(n):                                   # "a_model_p high" (training quartile) or "a_model_p > 50" (written)
+        m = re.match(r"^\s*([A-Za-z0-9_]+)\s*([<>])\s*(-?[0-9.]+)\s*$", str(n))
+        if m:
+            return {"name": f"{m[1]} {m[2]} {m[3]}", "fact": m[1], "op": m[2], "v": float(m[3])} if m[1] in known else None
+        return by_stem.get(stem(n))
+    exits = [tuple(e) for e in _exits(c)]
+    out = []
+    for sd in c.get("seeds") or []:
+        if not sd.get("on", True):
+            continue
+        cb = [one(n) for n in sd.get("atoms") or []]
+        miss = [n for n, a in zip(sd.get("atoms") or [], cb) if a is None]
+        ex = tuple(sd.get("exit") or ())
+        way = None
+        if ex in exits and sd.get("delay", 0) in c["delays"]:
+            way = c["delays"].index(sd.get("delay", 0)) * len(exits) + exits.index(ex)
+        out.append({"id": sd.get("id"), "name": sd.get("name"), "why": sd.get("why"), "atoms": list(sd.get("atoms") or []),
+                    "combo": None if miss else cb, "missing": miss, "way": way,
+                    "how": setup_words(sd.get("delay", 0), ex) if way is not None else "best of the 12 ways on the training days"})
+    return out
 
 
 def ask_ideas(data_dir, ai, n: int | None = None, log=print) -> dict:

@@ -120,6 +120,28 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.36: five combos written before the test, transcript votes on every signal, broken-quote days left out (5 Dec 2026)
+- **Mandeep (5 Dec, 15:54):** "ab 5 combo banao aur explain karo as example".
+- **Gun:** `rules/fusion.json` "seeds": a combo written down BEFORE any result: its facts (by name without the threshold,
+  e.g. "rel_vol high" = above the training days' upper quartile, or a written threshold, e.g. "a_model_p > 50"), its ONE
+  exit and entry delay. Judged once on the unseen days, p multiplied by the number of seeds judged; a seed whose fact is
+  not recorded yet shows "waiting for data", never vanishes. Passes go to the Fusion pick paper account like the grid's.
+- **Transcript votes on every signal** (`fusionlab.vote_facts`, facts `v_<vote>`): the Vote Lab's EMA-video, Ghanshyam,
+  Aseem 51 and candle votes rebuilt from the day's recorded 1-minute bars (5-minute bars closed before the signal,
+  yesterday's high / low / close); the live account computes the same from the app's own 1-minute bars. Votes that
+  need a breakout level (gh_pause, gh_3touch, as_retest) are left out. Before this the votes lived only on Trend Rider
+  readings, which never reached the alerts table, so the Fusion Lab had none.
+- **Flags and votes** get "yes" / "no" / "against" atoms instead of quartiles; `max_atoms` 400 so no fact family is cut.
+- **Broken-quote days left out** (`max_day_spread` 0.06): 23 Nov 2026's option minutes had a median spread of 9.4%
+  (normal days 1-3%) and 43% of minutes with an unchanged bid and ask; every setup lost 20-46% a trade that day. The day
+  is listed on the page as left out.
+- **First real run** (cloud, on copies: 16 usable recorded days 5 Nov - 3 Dec, 80,049 signals, 30,852 setups, 10 days
+  to pick, 6 unseen): **0 passed.** The five written combos, unseen-day average net a signal: Model haan + Nifty saath
+  -11.4% (only 12 signals), Volume jaga option sasta -4.0%, Ghanshyam morning -1.9%, Poora market saath late entry nahi
+  -4.3%, Aage khula raasta -1.6%. The grid's best on the training days (ORB + score high: +13.8%, 8 of 8 days green)
+  made -4.6% on the unseen days: luck, caught by the split. Recorded as failed.
+- Tests: 957 passed (5 new in `tests/test_fusion_seeds_336.py`); Lab regression 3862 / 3862 identical; headless Fusion Lab 1280 / 390 clean.
+
 ## 3.35: Fusion Lab: every combination, every recorded day, an AI that designs new ones (5 Dec 2026)
 - **Mandeep (5 Dec):** "fusion engine ... alag alag possibility ke alerts, trades, combos, fusions ke trade setups ...
   live recorded day par replay ... saraa data ek tab mein"; "transcript ka kaam kahi le rhe ho?"; "ai lagana chahiye jo

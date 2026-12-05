@@ -3512,9 +3512,19 @@ async function pageFusion() {
   const v = await api("/api/fusion");
   const r = v.run || {};
   const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(1)}%</span>`;
+  // 3.36: hand-written combos (rules/fusion.json "seeds"): written before any result, one exit each, judged once
+  const SEED_PILL = { passed: `<span class="pill p-up">passed</span>`, "not proven": `<span class="pill">not proven</span>`, failed: `<span class="pill p-down">failed</span>`, waiting: `<span class="pill p-amber">waiting for data</span>` };
+  const seedRows = (r.ok && r.seeds ? r.seeds : ((v.rules || {}).seeds || []).map((x) => ({ ...x, status: "waiting", note: "first run tonight" })));
+  const seedRow = (x, i) => `<tr class="click" data-si="${i}"><td>${SEED_PILL[x.status] || SEED_PILL.waiting}</td>
+      <td><b>${esc(x.name || x.id)}</b><br><small>${esc((x.atoms || []).join(" + "))}</small><br><small class="muted">${esc(x.why || "")}</small><br><small class="muted">${esc(x.how || "")}${x.note ? ` · ${esc(x.note)}` : ""}</small></td>
+      <td class="r">${x.train && x.train.days ? `${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small>` : "–"}</td>
+      <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
+  const seedsHtml = seedRows.length ? `<h2>Combos written before the test <small class="muted">${seedRows.length}</small></h2>
+    <p class="small muted" style="margin-top:-4px">Each one names its facts and its one exit before any result; judged once on the unseen days, the p multiplied by how many were judged.</p>
+    <div class="table-wrap"><table><thead><tr><th></th><th>Combo</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${seedRows.map(seedRow).join("")}</tbody></table></div><div id="fu-sdetail"></div>` : "";
   if (!r.ok) {
     main.innerHTML = `<h1 class="page-title">Fusion Lab</h1><p class="lede">Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask.</p>
-      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || "It runs every night after the close; the first run after this update builds it.")}</p></div>`;
+      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || "It runs every night after the close; the first run after this update builds it.")}</p></div>${seedsHtml}`;
     return;
   }
   const fam = Object.entries(r.families || {}).filter(([, n]) => n).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ");
@@ -3530,7 +3540,8 @@ async function pageFusion() {
       <div class="kpi"><b>${fk(r.setups)}</b><span>setups tried (${fk(r.combos)} combos × ${r.ways} entries / exits)</span></div>
       <div class="kpi"><b class="${r.passes ? "up" : ""}">${r.passes}</b><span>passed on the unseen days · ${(r.live_picks || []).length} in the paper account</span></div>
       <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
-    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).</p>
+    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
+    ${seedsHtml}
     <h2>Best setups on the training days, judged on the unseen days</h2>
     <div class="table-wrap"><table><thead><tr><th></th><th>Setup</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${(r.top || []).map(row).join("") || `<tr><td colspan="4" class="muted">Nothing had enough trades.</td></tr>`}</tbody></table></div>
     <div id="fu-detail"></div>
@@ -3541,6 +3552,11 @@ async function pageFusion() {
     const x = r.top[Number(t.dataset.fi)];
     const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
     $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, day by day: ${days}</p></div>`;
+  });
+  main.querySelectorAll("tr[data-si]").forEach((t) => t.onclick = () => {
+    const x = seedRows[Number(t.dataset.si)];
+    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${(r.test_days || []).includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    $("#fu-sdetail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.name || x.id)}</b><br><small class="muted">${esc(x.words || (x.atoms || []).join(" + "))} · ${esc(x.how || "")}</small><p class="small" style="margin:6px 0 0">${days ? `Average net a trade, day by day: ${days}` : esc(x.note || "No trades yet.")}</p></div>`;
   });
 }
 
