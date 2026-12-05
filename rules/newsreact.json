@@ -1,0 +1,27 @@
+{
+  "_note": "News reaction book (lab/newsreact.py). Each kind: NSE announcement categories (desc) and/or words in the text; first match wins, in this order. 'noise' kinds are kept out of the tables. Reactions are measured on the stock's own price, in units of its typical day (median range of the 20 days before), and on its at-the-money options (20% before -20% within 60 minutes), next to the same stocks' ordinary moments. Information only: nothing trades on it.",
+  "since": "2024-09-01",
+  "window_days": 360,
+  "pace_s": 0.4,
+  "min_n": 30,
+  "kinds": [
+    {"kind": "results", "desc": ["Financial Result Updates", "Integrated Filing- Financial", "Outcome of Board Meeting"], "words": ["financial result", "audited result", "unaudited", "quarter ended", "results for the quarter"]},
+    {"kind": "order_win", "desc": ["Bagging/Receiving of orders/contracts"], "words": ["bagging", "receipt of order", "order received", "orders received", "secured an order", "letter of award", "letter of acceptance", "order worth", "wins order", "bags order"]},
+    {"kind": "rating_down", "desc": ["Credit Rating", "Credit Rating- Revision", "Credit Rating- Others"], "words": ["downgrade", "revised downward", "negative watch", "outlook to negative"], "need_words": true},
+    {"kind": "rating_up", "desc": ["Credit Rating", "Credit Rating- Revision", "Credit Rating- Others"], "words": ["upgrade", "revised upward", "outlook to positive", "positive watch"], "need_words": true},
+    {"kind": "regulator_action", "desc": ["Action(s) taken or orders passed", "Action(s) initiated or orders passed"], "words": ["penalty", "show cause", "demand order", "gst demand", "tax demand", "income tax", "search", "raid", "fine of"]},
+    {"kind": "usfda", "words": ["usfda", "us fda", "warning letter", "form 483", "form-483", "establishment inspection report", "import alert"]},
+    {"kind": "top_exit", "desc": ["Resignation", "Cessation", "Change in Management", "Change in Director(s)"], "words": ["chief executive", "ceo", "managing director", "chief financial officer", "cfo"], "need_words": true},
+    {"kind": "acquisition", "desc": ["Acquisition", "Amalgamation/Merger", "Scheme of Arrangement"], "words": ["acquisition", "acquire", "merger", "amalgamation", "demerger"]},
+    {"kind": "fund_raise", "desc": ["Issue of Securities"], "words": ["qualified institutions placement", "qip", "preferential issue", "rights issue", "fund raising", "raising of funds"]},
+    {"kind": "buyback", "words": ["buyback", "buy-back", "buy back"]},
+    {"kind": "dividend", "desc": ["Dividend"], "words": ["interim dividend", "final dividend", "special dividend"]},
+    {"kind": "monthly_business", "desc": ["Monthly Business Updates"], "words": ["sales for the month", "monthly business update", "production volumes", "auto sales"]},
+    {"kind": "rumour_check", "desc": ["News Verification", "Rumour Verification - Regulation 30(11)", "Clarification - Price movement", "Clarification sought from"], "words": ["clarification", "news verification", "rumour"]},
+    {"kind": "litigation", "desc": ["Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company"]},
+    {"kind": "takeover_pledge", "desc": ["Disclosure under SEBI Takeover Regulations"], "words": ["pledge", "encumbrance"]},
+    {"kind": "press_release", "desc": ["Press Release"]},
+    {"kind": "investor_meet", "desc": ["Analysts/Institutional Investor Meet/Con. Call Updates", "Investor Presentation"]},
+    {"kind": "noise", "desc": ["Copy of Newspaper Publication", "Trading Window", "Loss of Share Certificates", "Certificate under SEBI (Depositories and Participants) Regulations, 2018", "ESOP/ESOS/ESPS", "Shareholders meeting", "Record Date", "Monitoring Agency Report", "Statement of deviation(s) or variation(s) under Reg. 32", "Allotment of Securities", "Appointment", "Change in Auditors"]}
+  ]
+}

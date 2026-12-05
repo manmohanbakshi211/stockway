@@ -19,6 +19,7 @@ from .store import reading                # 2.99: reads off the writer lock
 
 import datetime as dt
 import json
+import math
 import threading
 import time
 from pathlib import Path
@@ -696,11 +697,20 @@ class Book:
                 d = out.setdefault(key, {"n": 0, "right": 0, "wrong": 0, "flat": 0})
                 d["n"] += k
                 d[res] = d.get(res, 0) + k
+        nb = max(1, sum(1 for k in out if not isinstance(k, tuple)))
         for d in out.values():
             dec = d["right"] + d["wrong"]
             d["right_pct"] = round(d["right"] / dec * 100) if dec else 0
             d["status"] = ("trusted" if d["n"] >= tw["min_n"] and d["right_pct"] >= tw["min_right_pct"] else
                            "weak" if d["n"] >= tw["min_n"] and d["right_pct"] < 45 else "on trial")
+            # 3.31 the inverse (grading only, Mandeep 5 Dec: "ulta kardein toh"): how often the opposite was right, with a
+            # two-sided coin-flip test corrected for the number of behaviours looked at (best of N)
+            if dec:
+                z = (d["wrong"] - dec / 2) / math.sqrt(dec / 4)
+                p = math.erfc(abs(z) / math.sqrt(2))
+                d["inverse_pct"] = 100 - d["right_pct"]
+                d["p_inverse"] = round(min(1.0, p * nb), 4)
+                d["inverse"] = bool(dec >= tw["min_n"] and d["inverse_pct"] >= 55 and d["p_inverse"] < 0.05)
         return out
 
     def table(self, days: int = 60) -> list:

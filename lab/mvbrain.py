@@ -109,8 +109,19 @@ def learn(days: list, data_dir, cfg: dict, log=print) -> dict:
     pin = model.predict(Xall)
     wins = sum(1 for w in walk if w["top_avg"] > w["all_avg"])
     trusted = len(walk) >= int(bc.get("trust_days", 5)) and wins >= math.ceil(len(walk) * float(bc.get("trust_share", 0.7)))
+    # 3.31 (5 Dec research: "trusted" with a mean unseen-day AUC of 0.491 and its top 10% losing -3.28%): also needs a
+    # real ranking (mean AUC on the unseen days) and its top picks making money there
+    aucs = [w["auc"] for w in walk if w.get("auc") is not None]
+    tn = sum(w["top_n"] for w in walk)
+    top_avg = sum(w["top_avg"] * w["top_n"] for w in walk) / tn if tn else None
+    mean_auc = sum(aucs) / len(aucs) if aucs else None
+    if bc.get("trust_auc") is not None and (mean_auc is None or mean_auc < float(bc["trust_auc"])):
+        trusted = False
+    if bc.get("trust_top_positive") and (top_avg is None or top_avg <= 0):
+        trusted = False
     info = {"rows": int(len(yall)), "days": len(days), "features": len(names), "kinds": kind_list, "walk": walk,
             "walk_wins": wins, "trusted": bool(trusted), "exit": bc.get("exit"),
+            "walk_mean_auc": round(mean_auc, 3) if mean_auc is not None else None,
             "quantiles": [round(float(q), 3) for q in np.quantile(pin, np.linspace(0, 1, 21))]}
     if walk:
         tn = sum(w["top_n"] for w in walk)

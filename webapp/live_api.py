@@ -263,9 +263,54 @@ def opengap_view():
     import datetime as _dtm
     today = _dtm.datetime.now(IST).date().isoformat()
     graded = next((x for x in reversed((e.store.get("opengap:record") or {}).get("days") or []) if x.get("day") == today), None)
-    return clean({"est": est, "after_open": row, "today": graded, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
+    em = {}
+    try:                                                 # 3.31: expected size of today's day (lab/expmove.py)
+        em = e.expmove_now() or {}
+    except Exception:
+        em = {}
+    return clean({"est": est, "after_open": row, "today": graded, "expmove": em, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
                   "stats_span": [st.get("from"), st.get("to")] if st else None, "record": OG.record(e.store),
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
+
+
+@router.get("/api/moves")
+def moves_view():
+    """3.31 Moves & news (Phase 2 / 3 of the 5 Dec plan): the expected size of today's index day and its record, the
+    big-move model's honest numbers, how each kind of company news moved stocks, and the correlation map with today's
+    stocks that broke away from their group. Information only."""
+    from lab import bigmove as BM, expmove as EM, newsreact as NR, peers as PE
+    e = engine()
+    em = {}
+    try:
+        em = e.expmove_now() or {}
+    except Exception:
+        em = {}
+    pv = PE.view(e.data_dir)
+    net = pv.get("net") or {}
+    moves = {}
+    for sym, m in (getattr(e, "metrics", {}) or {}).items():
+        try:
+            o, sp = m.get("day_o"), m.get("spot")
+            if o and sp:
+                moves[sym] = (float(sp) / float(o) - 1) * 100
+        except Exception:
+            continue
+    bm = BM.view(e.data_dir)
+    nr = NR.view(e.data_dir)
+    return clean({"expmove": {"now": em, "model": EM.view(e.data_dir), "live": EM.live_view(e.data_dir)},
+                  "bigmove": {k: bm.get(k) for k in ("ok", "why", "trusted", "as_of", "rows", "symbols", "days", "first", "last",
+                                                      "test_from", "test", "note")},
+                  "news": {k: nr.get(k) for k in ("ok", "why", "as_of", "items", "matched", "first", "last", "base_market",
+                                                   "base_closed", "rows")},
+                  "peers": {"ok": pv.get("ok"), "why": pv.get("why"), "as_of": pv.get("as_of"), "stocks": pv.get("stocks"),
+                            "top_pairs": pv.get("top_pairs"), "breaks": pv.get("breaks"), "median_peer_corr": pv.get("median_peer_corr"),
+                            "today": PE.today_breaks(net, moves) if net and moves else [], "note": pv.get("note")}})
+
+
+@router.get("/api/moves/peers/{sym}")
+def moves_peers(sym: str):
+    from lab import peers as PE
+    return clean({"sym": sym.upper(), **((PE.view(engine().data_dir).get("net") or {}).get(sym.upper()) or {})})
 
 
 @router.get("/api/inplay")

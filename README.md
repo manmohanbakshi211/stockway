@@ -120,6 +120,59 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.31: big move ahead, expected move today, the news reaction book, the correlation map (5 Dec 2026)
+- **Mandeep (5 Dec, 05:27):** "sab kuch banana hai moves wala banana tha or jo ye 3 models hain sab banana hai. Saare
+  banao bina puch". Phases 2 and 3 of the 5 Dec plan, idea 3 built as facts, and the three small changes left open.
+- **Big move ahead** (`lab/bigmove.py`, `live/bigmove.py`, shadow). Will the at-the-money call or put go +20% before
+  -20% in the next 60 minutes? 157 F&O stocks + Nifty + Bank Nifty, every 5 minutes 09:30-14:30, Sep 2024 - Dec 2026,
+  4.04 million moments from the 1-minute option history. On the 120 newest days the model never saw: AUC 0.81; the
+  highest fifth of scores moved 66% of the time (17% flat), the lowest fifth 6% (94% flat). It is size, not direction:
+  a high score brings big losses as often as big wins (loss AUC as high as win AUC).
+  - Money test (8 unseen months, bought at the next minute's open, only options that traded, Best-buy-like exit, costs):
+    -0.8% to -4% a trade at the top scores. A 60-minute straddle at the highest scores made +6.7% on traded prices, but
+    the recorded bid / ask of 23 Nov turned the same 56 entries from +6.9% into **-7.6%** (median -9.6%; 5.5% half-spread
+    at entry: most high scores fall on expiry days in cheap options). **Failed as a buy signal.**
+  - As a filter (19 live days, model trained before 1 Oct): from the lowest to the highest fifth, flat alerts fall from
+    92% to 24%, but hit minus miss only rises from +3 to +6 points; for the conviction model's 50+ alerts the bottom third
+    did as well as the rest (day-level p 0.74). **Failed as a filter.** Kept: every alert records `data.bigmove`
+    (p, call, put, band); learnt by itself the first time and nightly; the account filter `pick.min_bigmove` exists but
+    no account uses it.
+- **Expected move today** (`lab/expmove.py`). The size of Nifty's and Bank Nifty's day from what is known before 09:15
+  (the GIFT / pre-open gap, the last days' ranges, India VIX and its change, the previous US / Asia / oil / dollar /
+  rupee session, RBI / Budget / election days, expiry, a break). 2,406 index-days since 2022, each year judged by a model
+  of the years before it (2023-2026): correlation 0.30 with the real day; the days it called biggest moved 1.22x a normal
+  day, the quietest 0.86x; average miss 0.334 vs 0.345 for "a normal day" (small). Budget days 2.4x normal (10 days)
+  and RBI days 1.16x (44) are taken from their own history. Shown on the opening card from 08:30 ("big / normal /
+  quiet day", the range in points, the usual band, why) and on Market & news > Moves & news; each forecast is graded
+  the next morning (`data/expmove_live.json`).
+- **How company news moved stocks** (`lab/newsreact.py`). 48,321 NSE announcements of 156 F&O stocks (Sep 2024 - Dec
+  2026, fetched by the app from NSE, only new days after the first time), sorted into kinds (`rules/newsreact.json`),
+  16,815 matched to the stock's price and options:
+  - Results in market hours (523): the stock moves 3.5x a normal hour; options flat 17% vs 65% normally; call +20% 37%,
+    put 38% (14-15% normally). Results after the close (1,574): the next open's gap 2.9x normal, the day's range 1.4x.
+  - Direction, against the same stocks' other days: order wins after the close went up at the next open 71% vs 54%
+    (p 0.0002, holds after correcting for ~30 tests), press releases 58% (p 0.0004); USFDA items 37% up and
+    takeover / pledge disclosures 63% do not survive the correction. After the gap, the first hour's calls and puts did
+    equally (order wins: 21% / 22%): the open already prices it. **News says size, rarely direction; no buying edge.**
+  - Live: an official item matched to a stock carries its kind's history (event feed; a line on the Telegram notice).
+- **Stocks that move together** (`lab/peers.py`). 5-minute correlations over 60 days, 156 stocks: median closest peer
+  0.40 (INFY-TCS 0.69, CANBK-PNB 0.67, the Adani group, the oil marketers ...). What breaks the link: on the 707
+  stock-days that moved far from their peers, there was company news that day or the evening before 41% of the time
+  vs 22.5% on other days. Each stock alert keeps how many of its 5 closest peers and Nifty moved its way in the last
+  10 minutes (`data.peers`, graded with the alerts; phase 1 showed it does not pay alone); the page lists today's
+  stocks furthest from their group.
+- **The three open items, done:** the Multiverse brain is "trusted" only with a mean unseen-day AUC of 0.55+ and its
+  top picks making money there (it was trusted at 0.491 and -3.28%); a new paper account "Multiverse pick · strict"
+  takes the strict rule's picks next to the usual one (the usual one lost -Rs9,134 on 30 trades; strict did -0.5% a
+  trade); MindGame shows when the opposite of a behaviour was right 55%+ with a corrected p < 0.05 (grading only;
+  nothing trades it).
+- **Against the target (Rs15K a day on Rs5L by buying):** none of today's work adds buying money. What it gives: the
+  size of the coming move (the hour, the day, after news) is forecastable; its direction is not. Best buy remains the
+  only candidate; its live record decides.
+- New page: Market & news > **Moves & news**. Nightly Lab: bigmove, peers, expmove, newsreact (each its own
+  low-priority process; the first run builds the option-moment cache, about 25 minutes). Self-checks `bigmove`,
+  `moves_news`. Tests: `tests/test_bigmove_331.py`, `tests/test_moves_news_331.py`. Research scripts in `tools/research/`.
+
 ## Research record, 5 Dec 2026: stock / sector / index correlations and leader-follower moves (phase 1: failed as a signal)
 - **Mandeep (5 Dec, 05:07):** "agar HDFC Bank gira to ICICI bhi gir rha hoga ... shayad kuch second ya minutes mein hum uska
   co related ka move pakad lein". Phase 1 of 3 (2: news / event reactions, 3: a "big move coming" model).

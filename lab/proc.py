@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "echo")
+        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -75,6 +75,18 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "daytype":                                 # 2.66: the 09:45 day-type forecaster (lab/daytype.py)
         from . import daytype
         return daytype.learn(data_dir, log=log)
+    if job == "bigmove":                                 # 3.31: big move ahead, size of the next hour's move (lab/bigmove.py)
+        from . import bigmove
+        return bigmove.learn(data_dir, log=log, should_stop=should_stop)
+    if job == "peers":                                   # 3.31: the correlation map (lab/peers.py)
+        from . import peers
+        return peers.run(data_dir, log=log, should_stop=should_stop)
+    if job == "expmove":                                 # 3.31: expected size of today's index day (lab/expmove.py)
+        from . import expmove
+        return expmove.learn(data_dir, log=log, should_stop=should_stop)
+    if job == "newsreact":                               # 3.31: how each kind of company news moved stocks (lab/newsreact.py)
+        from . import newsreact
+        return newsreact.run(data_dir, log=log, should_stop=should_stop)
     if job == "situation":                               # 2.73: the market situation picker (lab/situation.py)
         from . import situation
         return situation.learn(data_dir, log=log, should_stop=should_stop)

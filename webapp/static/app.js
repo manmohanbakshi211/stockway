@@ -752,7 +752,7 @@ const PAGES = { tomorrow: pageTomorrow, history: pageHistory, biggest: pageBigge
    menu entry and a row of tabs on top; every page, link and bookmark stays as it was. */
 const TABS = {
   chain: { label: "Option chain", tabs: [["sym", "Option chain"], ["lens", "Options lens"]] },
-  market: { label: "Market & news", tabs: [["context", "Market context"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
+  market: { label: "Market & news", tabs: [["context", "Market context"], ["moves", "Moves & news"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
   radar: { label: "Daily radar", tabs: [["grand", "All indices"], ["tomorrow", "Tomorrow"], ["history", "History"], ["biggest", "Biggest days"], ["drivers", "What drives moves"], ["check", "Model check"]] },
   results: { label: "Results", tabs: [["scoreboard", "Trials scoreboard"], ["calendar", "Day calendar"], ["board", "Strategy board"], ["strict", "Strict track"], ["quality", "Alert quality"], ["scorecard", "Scorecard"], ["desk", "Strategy desk"]] },
   system: { label: "System & settings", tabs: [["system", "System & logins"], ["connect", "Live setup"], ["data", "Data & settings"]] },

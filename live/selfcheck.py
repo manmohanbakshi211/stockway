@@ -542,6 +542,32 @@ def static_checks(cfg: dict | None = None) -> list:
                       ok30, "Best buy + three to compare (fixed -20% stop, re-entry, 40+ with re-entry); own sizing from the capital set in the app; paper only"))
     except Exception as e:
         out.append(_c("best_buy", "Best buy account", False, f"could not load: {e}"))
+    try:                                                  # 3.31: big move ahead (shadow reading on every alert)
+        from lab import bigmove as _bm31, proc as _pr31
+        from live import bigmove as _lbm31
+        es31 = inspect.getsource(_eng.LiveEngine)
+        c31 = _bm31.cfg()
+        ok31 = ('a["data"]["bigmove"] = bm' in es31 and 'proc.run("bigmove"' in es31 and "bigmove" in _pr31.JOBS
+                and int(c31.get("horizon_min") or 0) > 0 and float(c31.get("move_pct") or 0) > 0
+                and hasattr(_lbm31.BigMove, "score") and '"min_bigmove"' in inspect.getsource(_bk.Books.pick))
+        out.append(_c("bigmove", "Big move ahead: chance of a 20% option move in the next hour, kept on every alert (3.31, shadow)", ok31,
+                      f"learnt nightly from the 1-minute option history (data/bigmove.json); {c31.get('move_pct')}% in "
+                      f"{c31.get('horizon_min')} min; size only, not direction; no account trades on it"))
+    except Exception as e:
+        out.append(_c("bigmove", "Big move ahead", False, f"could not load: {e}"))
+    try:                                                  # 3.31: expected move, news reactions, correlation map
+        from lab import expmove as _em31, newsreact as _nr31, peers as _pe31, proc as _pr31b
+        from live import events as _ev31
+        es31b = inspect.getsource(_eng.LiveEngine)
+        ok31b = (all(j in _pr31b.JOBS for j in ("expmove", "newsreact", "peers")) and "self._expmove_tick(now)" in es31b
+                 and 'a["data"]["peers"] = pa' in es31b and "_nr.classify(None" in inspect.getsource(_ev31)
+                 and bool(_nr31.cfg().get("kinds")) and len(_em31.FEATS) >= 10 and hasattr(_pe31, "agree"))
+        out.append(_c("moves_news", "Moves & news: expected size of today's index day, how company news moved stocks, "
+                                    "stocks that move together (3.31)", ok31b,
+                      "learnt nightly (1-minute history, NSE announcements, the option history); Market & news > Moves & news; "
+                      "the expected move on the opening card; peer agreement kept on stock alerts; information only"))
+    except Exception as e:
+        out.append(_c("moves_news", "Moves & news", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)

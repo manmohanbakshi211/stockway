@@ -1021,6 +1021,20 @@
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
    }
+  },
+  "mvpick_strict": {
+   "name": "Multiverse pick · strict",
+   "short": "Takes only the multiverse's strict picks (a day counts once, most days green)",
+   "explain": "3.31 (5 Dec 2026 research, Mandeep: 'saare banao'): the Multiverse pick account lost (30 trades, -Rs9,134) and its best pick traded on only 5 of 14 days, the gain coming from 19 and 23 Nov; the strict rule's picks (lab/multiverse.py 2.83: every day counts once, most of a pick's days must be green before it counts) did -0.5% a trade in the same check, close to flat. This runs the strict picks next to the usual ones instead of replacing them: same strike and exit as the pick, 1 lot, its own rules. When nothing passes the strict rule it takes nothing. Paper only, on trial.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "multiverse": "strict"
+   },
+   "paper": {
+    "max_open": 3,
+    "max_trades_day": 6
+   }
   }
  }
 }

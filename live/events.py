@@ -142,6 +142,14 @@ class EventEngine:
                 for x in fresh:
                     x["seen"] = now
                     x["syms"] = self._match(x["title"])
+                    try:                                  # 3.31: how this kind of news moved stocks before (lab/newsreact.py)
+                        from lab import newsreact as _nr
+                        k = _nr.classify(None, x["title"])
+                        if k and k != "noise" and x["syms"]:
+                            at = dt.datetime.fromtimestamp(x["ts"], IST).replace(tzinfo=None)
+                            x["kind"], x["history"] = k, _nr.lookup(self.e.data_dir, k, _nr.when_of(at))
+                    except Exception:
+                        pass
                     d = dt.datetime.fromtimestamp(x["ts"], IST)
                     if d.time() == dt.time(0, 0) and d.date() == today:
                         x["ts"] = now                     # a date without a time (SEBI, NSE): when we first saw it
@@ -211,7 +219,9 @@ class EventEngine:
             self.sent.append(now)
             who = f" on {', '.join(hit)}" if hit else ""
             try:
-                self.e.telegram.send(f"🏛️ {x['who']}{who}: {x['title']}" + (f"\n{x['link']}" if x.get("link") else ""))
+                hist = (x.get("history") or {}).get("word")
+                self.e.telegram.send(f"🏛️ {x['who']}{who}: {x['title']}" + (f"\n{x['link']}" if x.get("link") else "")
+                                     + (f"\nHistory ({x['kind'].replace('_', ' ')}): {hist}" if hist and x.get("kind") else ""))
             except Exception:
                 pass
 

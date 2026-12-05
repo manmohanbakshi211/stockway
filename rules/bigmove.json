@@ -1,0 +1,14 @@
+{
+  "_note": "Big move ahead (lab/bigmove.py, live/bigmove.py). Bullets: the move that counts, the moments, the model, the unseen days, the trust bar. Shadow only: the score is recorded on every alert and used by the paper account best_buy_bm; nothing else changes.",
+  "horizon_min": 60,
+  "move_pct": 20,
+  "first_min": 15,
+  "last_min": 315,
+  "step_min": 5,
+  "min_rows_day": 2000,
+  "since": "2024-09-01",
+  "test_days": 120,
+  "trust_auc": 0.70,
+  "model": {"max_iter": 300, "lr": 0.06, "leaves": 48, "min_leaf": 400, "l2": 1.0},
+  "live": {"enabled": true, "first_hm": "09:30", "last_hm": "15:00"}
+}

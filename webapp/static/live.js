@@ -645,6 +645,14 @@ async function loadMreadMini() {
   if ($("#lv-mread")) $("#lv-mread").innerHTML = out.length ? `<h3 style="margin:0 0 4px">Market read <span class="muted small">every direction read, counted (chart page: each one with its record)</span></h3>${out.join("")}` : "";
 }
 
+/* 3.31 Expected move today: how big the index's day should be (lab/expmove.py), from the facts known before the open */
+function emLine(em) {
+  if (!em || !Object.keys(em).length) return "";
+  const one = (s, r) => `<b>${s === "NIFTY" ? "Nifty" : "Bank Nifty"}</b> ~${r.pct}% <small class="muted">(${fk(r.pts)} pts; ${r.lo_pct}–${r.hi_pct}%, normal ${r.normal_pct}%)</small>`;
+  const n = em.NIFTY || em.BANKNIFTY;
+  return `<p style="margin:2px 0">Expected move today: <b>${esc(n.word)}</b> · ${Object.entries(em).map(([s, r]) => one(s, r)).join(" · ")}${(n.why || []).length ? `<br><small class="muted">Why: ${esc(n.why.join("; "))}. Size only, not direction.</small>` : ""}</p>`;
+}
+
 /* 3.28 Opening estimate: where Nifty opens (GIFT Nifty since Nifty's close, or the pre-open), shown 08:30-10:30 */
 async function loadGapMini() {
   const el = $("#lv-gap"); if (!el) return;
@@ -660,6 +668,7 @@ async function loadGapMini() {
     <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
     ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")}${e.gift_at ? ` (last trade ${esc(e.gift_at)})` : " now"} vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
     ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
+    ${emLine(d.expmove)}
     ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} morning${rec.days === 1 ? "" : "s"}: the last estimate before 9:15 missed ${rec.avg_miss_pts} points on average${rec.gift_days ? `; GIFT alone (before 9:05) ${rec.gift_avg_miss_pts}, direction right ${rec.gift_sign_right} of ${rec.gift_sign_n}` : ""}.</p>` : ""}`;
 }
 
@@ -2708,7 +2717,7 @@ const mindSide = (s) => s > 0 ? `<span class="up">▲</span>` : s < 0 ? `<span c
 const mindWho = (c) => c === "buyers" ? "Buyers" : c === "sellers" ? "Sellers" : "Balanced";
 function mindRec(it) {
   const r = it.record, k = it.check;
-  const live = r && r.n ? `live ${r.right_pct}% right of ${r.n}${r.status === "trusted" ? " · trusted" : ""}` : "live record starts";
+  const live = r && r.n ? `live ${r.right_pct}% right of ${r.n}${r.status === "trusted" ? " · trusted" : ""}${r.inverse ? ` · <b class="down">the opposite was right ${r.inverse_pct}%</b> (grading only)` : ""}` : "live record starts";
   const chk = k ? ` · 5-yr check <span class="${k.right_pct >= 52 ? "up" : k.right_pct <= 45 ? "down" : ""}">${k.right_pct}%</span> of ${Number(k.n).toLocaleString("en-IN")}` : "";
   return ` <span class="small muted" title="Right = price went a typical candle its way first. A coin flip scores about 50%.${r && r.n ? ` Live: ${r.right} right, ${r.wrong} wrong, ${r.flat} flat.` : ""}">· ${live}${chk}</span>`;
 }
@@ -3327,6 +3336,61 @@ async function pageInsiders() {
     post("/api/insiders/refresh", {}).then(() => setTimeout(() => state.page === "insiders" && pageInsiders(), 2500)).catch(() => {});
   }
   L.pageTimer = setTimeout(() => state.page === "insiders" && pageInsiders(), v.running ? 10000 : 120000);
+}
+
+/* 3.31 Moves & news: how big today's index day should be, the big-move model, how company news moved stocks, and
+   which stocks move together (lab/expmove.py, lab/bigmove.py, lab/newsreact.py, lab/peers.py). Information only. */
+async function pageMoves() {
+  stopPageTimer();
+  const v = await api("/api/moves");
+  const em = v.expmove || {}, bm = v.bigmove || {}, nw = v.news || {}, pr = v.peers || {};
+  const p100 = (x) => x == null ? "–" : `${Math.round(x * 100)}%`;
+  const nameOf = (s) => s === "NIFTY" ? "Nifty" : s === "BANKNIFTY" ? "Bank Nifty" : s;
+  const now = em.now || {};
+  const emCards = Object.keys(now).length ? Object.entries(now).map(([s, r]) => `<div class="card" style="padding:12px 14px">
+      <p class="small muted" style="margin:0">${nameOf(s)} · today's size (high − low)</p>
+      <p style="margin:4px 0;font-size:1.5em"><b>~${r.pct}%</b> <small class="muted">${fk(r.pts)} pts</small></p>
+      <p class="small" style="margin:0"><b>${esc(r.word)}</b> · usually ${r.lo_pct}–${r.hi_pct}% · normal ${r.normal_pct}%${r.gap_known ? "" : " · <span class=\"muted\">gap not known yet</span>"}</p>
+      ${(r.why || []).length ? `<p class="small muted" style="margin:6px 0 0">${esc(r.why.join("; "))}</p>` : ""}</div>`).join("")
+    : `<p class="muted">${esc((em.model || {}).why || "Shows from 08:30 once the model has learnt (it learns by itself the first time the app starts).")}</p>`;
+  const mt = (em.model || {}).test || {};
+  const live = em.live || {};
+  const liveRows = (live.rows || []).slice(0, 12).map((r) => `<tr><td>${esc(r.day)}</td><td>${nameOf(r.sym)}</td><td class="r">${r.pct}%</td><td class="r small">${r.lo_pct}–${r.hi_pct}%</td><td class="r">${r.actual_pct != null ? `<b>${r.actual_pct}%</b>` : "–"}</td><td class="r">${r.actual_pct == null ? "–" : (r.actual_pct >= r.lo_pct && r.actual_pct <= r.hi_pct ? "inside" : `<span class="down">outside</span>`)}</td></tr>`).join("");
+  const bt = bm.test || {}, fifths = ((bt.y_any || {}).fifths) || [];
+  const bmTable = fifths.length ? `<div class="table-wrap"><table><thead><tr><th>Score group (of every 5-minute moment)</th><th class="r">Score</th><th class="r">Option moved 20% within the hour</th><th class="r">Stayed flat</th></tr></thead><tbody>
+      ${fifths.map((f, i) => `<tr><td>${["Lowest fifth", "Second", "Middle", "Fourth", "Highest fifth"][i] || i + 1}</td><td class="r">${p100(f.p)}</td><td class="r"><b>${p100(f.move)}</b></td><td class="r">${p100(f.flat)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const nrows = (nw.rows || []).filter((r) => r.enough);
+  const label = (k) => k.replace(/_/g, " ");
+  const newsRow = (r) => `<tr><td><b>${esc(label(r.kind))}</b></td><td>${r.when === "market" ? "Market hours" : "Market shut"}</td><td class="r">${fk(r.n)}</td>
+      <td class="r">${r.when === "market" ? (r.moves_x != null ? `${r.moves_x}x` : "–") : (r.gap_x != null ? `${r.gap_x}x gap` : "–")}</td>
+      <td class="r">${r.up_share != null ? `${Math.round(r.up_share * 100)}%` : "–"} <small class="muted">vs ${r.base_up != null ? Math.round(r.base_up * 100) : "–"}%</small></td>
+      <td class="r small">${p100(r.win_CE)} / ${p100(r.win_PE)}</td><td class="r small">${p100(r.flat)}</td><td class="small">${esc(r.word)}</td></tr>`;
+  const br = pr.breaks || {};
+  const pairs = (pr.top_pairs || []).slice(0, 12).map((x) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0"><b>${esc(x[0])}</b> ↔ <b>${esc(x[1])}</b> <small class="muted">${x[2]}</small></span>`).join("");
+  const today = (pr.today || []).map((x) => `<tr class="click" data-sym="${esc(x.sym)}"><td><b>${esc(x.sym)}</b></td><td class="r ${x.move >= 0 ? "up" : "down"}">${x.move >= 0 ? "+" : ""}${x.move}%</td><td class="r">${x.peers_move >= 0 ? "+" : ""}${x.peers_move}%</td><td class="r"><b>${x.gap >= 0 ? "+" : ""}${x.gap}%</b></td><td class="small muted">${esc((x.peers || []).join(", "))}</td></tr>`).join("");
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Moves &amp; news</h1><p class="lede" style="margin-bottom:0">How big a move is coming, not which way: today's expected index range, the chance of a 20% option move in the next hour, how each kind of company news moved stocks, and which stocks move together. Built from the 1-minute option history and NSE's announcements; information only.</p></div></div>
+    <h2>Today's expected move</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${emCards}</div>
+    ${mt.years ? `<p class="small muted">Tested year by year on years the model never saw (${mt.years.map((y) => y.year).join(", ")}): days it called biggest moved <b>${mt.top_fifth_x}x</b> a normal day, days it called quietest <b>${mt.bottom_fifth_x}x</b>; average miss ${mt.mae} vs ${mt.mae_naive} for "a normal day" (a small improvement). Scheduled days use their own history${(mt.events || {}).ev_budget ? `: Budget days moved ${mt.events.ev_budget.x}x normal (${mt.events.ev_budget.n} days), RBI policy days ${((mt.events || {}).ev_rbi || {}).x}x` : ""}.</p>` : ""}
+    ${liveRows ? `<div class="table-wrap"><table><thead><tr><th>Day</th><th>Index</th><th class="r">Forecast</th><th class="r">Usual band</th><th class="r">Real day</th><th class="r">Band</th></tr></thead><tbody>${liveRows}</tbody></table></div><p class="small muted">${live.inside} of ${live.graded} graded days inside the band.</p>` : ""}
+    <h2>Big move ahead <span class="muted small">kept on every alert, no account trades on it</span></h2>
+    ${bm.ok ? `<p class="small">Unseen days from ${esc(bm.test_from || "")} (${fk(bm.rows)} moments, ${bm.symbols} symbols): the score sorts how far the at-the-money option goes in the next hour (AUC ${((bt.y_any || {}).auc) ?? "–"}). It does not say which way: calls ${((bt.win_CE || {}).auc) ?? "–"}, puts ${((bt.win_PE || {}).auc) ?? "–"}, and a high score means big losses as often as big wins.</p>${bmTable}
+      <p class="note">Checked before release: buying at the highest scores looked good on traded prices but lost on the recorded bid / ask (56 straddles on 23 Nov: −7.6% on average; most high scores come on expiry days, where the spread is 5%+ a side). Among the conviction model's 50+ alerts it did not separate wins from losses. Recorded for the live record only.</p>`
+      : `<p class="muted">${esc(bm.why || "Learns by itself from the option history (about 25 minutes the first time).")}</p>`}
+    <h2>How company news moved stocks</h2>
+    ${nw.ok ? `<p class="small">${fk(nw.matched)} NSE announcements of F&amp;O stocks (${esc(nw.first || "")} to ${esc(nw.last || "")}) next to the stock's own price and options. Size: market hours = the next hour's move vs a normal hour; market shut = the next open's gap vs a normal gap. Up share compared with the same stocks' other days. Options: at-the-money call / put reaching +20% before −20% within the hour (market shut: from 09:30).</p>
+      <div class="table-wrap"><table><thead><tr><th>Kind</th><th>When</th><th class="r">Items</th><th class="r">Size</th><th class="r">Went up</th><th class="r">Call / put +20%</th><th class="r">Flat</th><th>What it says</th></tr></thead><tbody>${nrows.map(newsRow).join("") || `<tr><td colspan="8" class="muted">Nothing yet.</td></tr>`}</tbody></table></div>
+      <p class="note">Normal moments: options flat ${p100((nw.base_market || {}).flat)} of the time, call / put +20% ${p100((nw.base_market || {}).win_CE)} / ${p100((nw.base_market || {}).win_PE)}. News mostly tells you a move is coming (results in market hours: the stock moves about 3.5x a normal hour), rarely which way.</p>`
+      : `<p class="muted">${esc(nw.why || "Builds itself after the big-move model (reads NSE's announcements once, then only new days).")}</p>`}
+    <h2>Stocks that move together</h2>
+    ${pr.ok ? `<p class="small">Correlation of 5-minute moves over the last ${pr.days || 60} days, ${pr.stocks} stocks; the median stock's closest peer: ${pr.median_peer_corr}. Each alert keeps how many of its stock's 5 closest peers and Nifty moved its way in the last 10 minutes.</p>
+      <p class="small">${pairs}</p>
+      ${br.break_days ? `<p class="small">What breaks the link: on the ${fk(br.break_days)} days a stock moved far from its peers, it had company news that day or the evening before <b>${p100(br.news_on_break)}</b> of the time, against ${p100(br.news_on_other)} on other days${Object.keys(br.kinds_on_break || {}).length ? ` (most often: ${esc(Object.keys(br.kinds_on_break).slice(0, 4).map(label).join(", "))})` : ""}.</p>` : ""}
+      ${today ? `<h3>Away from their group today</h3><div class="table-wrap"><table><thead><tr><th>Stock</th><th class="r">Its move</th><th class="r">Peers</th><th class="r">Gap</th><th>Closest peers</th></tr></thead><tbody>${today}</tbody></table></div>` : ""}
+      <p class="note">${esc(pr.note || "")}</p>`
+      : `<p class="muted">${esc(pr.why || "Builds itself after the big-move model.")}</p>`}`;
+  main.querySelectorAll("tr[data-sym]").forEach((r) => r.onclick = () => { location.hash = `#/chart?s=${encodeURIComponent(r.dataset.sym)}`; });
+  L.pageTimer = setTimeout(() => state.page === "moves" && pageMoves(), 120000);
 }
 
 function companyCard(c) {
@@ -4361,7 +4425,7 @@ function drawGhanshyam(d, first) {
 
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
-  context: pageContext, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
+  context: pageContext, moves: pageMoves, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
   timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality, scoreboard: pageScoreboard });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();

@@ -199,6 +199,12 @@ class Books:
                 return "no conviction model reading"
             if float(mp) < float(p["min_model_p"]):
                 return f"conviction model {mp:.0f}% below {float(p['min_model_p']):.0f}%"
+        if p.get("min_bigmove") is not None:            # 3.31: big move ahead (live/bigmove.py): skip alerts unlikely to move
+            bm = d.get("bigmove") or {}
+            if bm.get("p") is None:
+                return "no big-move reading"
+            if float(bm["p"]) < float(p["min_bigmove"]):
+                return f"big-move chance {float(bm['p']):.0f}% below {float(p['min_bigmove']):.0f}%"
         if p.get("in_play"):                            # 3.27: only stocks on today's 09:20 in-play list (live/inplay.py)
             if not d.get("inplay"):
                 return "not on today's in-play list"
@@ -360,8 +366,9 @@ class Books:
     def has_multiverse(self) -> bool:
         return any((sp.get("pick") or {}).get("multiverse") for sp in self.specs.values())
 
-    def mv_picks(self) -> list:
-        """The multiverse's live picks (data/multiverse.json), re-read when the file changes."""
+    def mv_picks(self, which: str = "usual") -> list:
+        """The multiverse's live picks (data/multiverse.json), re-read when the file changes. which="strict" (3.31):
+        the strict rule's picks (shadow until now: a day counts once and most days must be green)."""
         if not self.data_dir:
             return []
         f = self.data_dir / "multiverse.json"
@@ -371,23 +378,24 @@ class Books:
             return []
         if self._mv.get("mt") != mt:
             try:
-                self._mv = {"mt": mt, "picks": json.loads(f.read_text()).get("live_picks") or []}
+                j = json.loads(f.read_text())
+                self._mv = {"mt": mt, "picks": j.get("live_picks") or [],
+                            "strict": ((j.get("strict") or {}).get("live_picks")) or []}
             except Exception as e:
-                self._mv = {"mt": mt, "picks": [], "error": str(e)}
-        return self._mv.get("picks") or []
+                self._mv = {"mt": mt, "picks": [], "strict": [], "error": str(e)}
+        return (self._mv.get("strict") if which == "strict" else self._mv.get("picks")) or []
 
     def offer_multiverse(self, a: dict, state, now: dt.datetime, facts: dict, suggest) -> dict:
         """A test-bench signal: each multiverse account takes it when it matches one of the live picks, with that pick's
         strike and exit (1 lot, its own account rules). suggest(strike) -> the option to buy. Paper only."""
         from lab.multiverse import matches
         out = {}
-        picks = None
         for bid, bk in list(self.books.items()):
             sp = self.specs[bid]
             if not (sp.get("pick") or {}).get("multiverse"):
                 continue
             try:
-                picks = self.mv_picks() if picks is None else picks
+                picks = self.mv_picks("strict" if (sp.get("pick") or {}).get("multiverse") == "strict" else "usual")
                 kinds = facts.get("_kinds") or [a.get("kind")]
                 p = next((x for x in picks if matches(x.get("filter") or {}, kinds, facts)), None)
                 if p is None:

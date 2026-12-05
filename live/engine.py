@@ -952,6 +952,30 @@ class LiveEngine:
                     out["extremes"] = proc.run("extremes", self.data_dir, log=lambda m: self.log(f"11:00 check: {m}")) or {}
             except Exception as e:
                 self.log(f"11:00 check study failed: {e}")
+            try:                                     # 3.31: big move ahead, once, when it has never learnt here
+                from lab import bigmove as _bm
+                if not (Path(self.data_dir) / _bm.OUT).exists() and _bm.sources(self.data_dir):
+                    out["bigmove"] = proc.run("bigmove", self.data_dir, log=lambda m: self.log(f"Big move: {m}")) or {}
+            except Exception as e:
+                self.log(f"Big move first learning failed: {e}")
+            try:                                     # 3.31: the expected move, once, when it has never learnt here
+                from lab import expmove as _em31
+                if not (Path(self.data_dir) / _em31.OUT).exists() and (Path(self.data_dir) / "history" / "NIFTY" / "minutes.parquet").exists():
+                    out["expmove"] = proc.run("expmove", self.data_dir, log=lambda m: self.log(f"Expected move: {m}")) or {}
+            except Exception as e:
+                self.log(f"Expected move first learning failed: {e}")
+            try:                                     # 3.31: the correlation map, once
+                from lab import peers as _pe31
+                if not (Path(self.data_dir) / _pe31.OUT).exists() and (Path(self.data_dir) / "bigmove.json").exists():
+                    out["peers"] = proc.run("peers", self.data_dir, log=lambda m: self.log(f"Correlation map: {m}")) or {}
+            except Exception as e:
+                self.log(f"Correlation map failed: {e}")
+            try:                                     # 3.31: the news reaction book, once, when it has never run here
+                from lab import newsreact as _nr31
+                if not (Path(self.data_dir) / _nr31.OUT).exists() and (Path(self.data_dir) / "bigmove.json").exists():
+                    out["newsreact"] = proc.run("newsreact", self.data_dir, log=lambda m: self.log(f"News reactions: {m}")) or {}
+            except Exception as e:
+                self.log(f"News reaction book failed: {e}")
         except Exception as e:
             self.log(f"Day-type first learning failed: {e}")
         finally:
@@ -1107,6 +1131,7 @@ class LiveEngine:
             self._extremes_tick(now)                 # 3.14: the 11:00 check (has today's low / high been made?)
             self._inplay_tick(now, open_)            # 3.27: today's in-play stocks, picked at 09:20
             self._opengap_tick(now)                  # 3.28: where Nifty opens (GIFT Nifty), graded at 9:15
+            self._expmove_tick(now)                  # 3.31: how big today's day should be, graded after the close
             t1 = time.perf_counter()
             self._compute_all(now, mins, emit=open_, lc=lc)
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
@@ -1481,6 +1506,88 @@ class LiveEngine:
             except Exception:
                 est["gift_at"] = None
         return est
+
+    def expmove_now(self, now=None) -> dict:
+        """3.31: expected size of today's Nifty / Bank Nifty day (lab/expmove.py), from the facts known before the open.
+        Cached for 5 minutes; after 09:15 the last forecast made before the open is kept (that is what gets graded)."""
+        from lab import expmove as _em
+        now = now or self.clock.now()
+        day = now.date()
+        hm = now.strftime("%H:%M")
+        cache = getattr(self, "_em_cache", None) or {}
+        if cache.get("day") == day.isoformat() and (hm >= "09:15" or time.time() - cache.get("at", 0) < 300):
+            return cache.get("out") or {}
+        obj = _em.load(self.data_dir)
+        if not obj:
+            return {}
+        try:
+            import pandas as _pd
+            gp = Path(self.data_dir) / "history" / "global_daily.parquet"
+            glob = _pd.read_parquet(gp) if gp.exists() else None
+        except Exception:
+            glob = None
+        og = None
+        try:
+            og = (self.opengap_now(now) or {}).get("gap_pct")
+        except Exception:
+            og = None
+        out = {}
+        for sym in _em.SYMS:
+            d = (self.daily or {}).get(sym) or {}
+            u = self.uni.underlyings.get(sym) if self.uni else None
+            near = u.near_expiry(day) if u else None
+            f, med20, prev = _em.facts_now(day, sym, d.get("d_ohlc"), ((self.daily or {}).get("_vix") or {}).get("closes"),
+                                           og, glob, near == day)
+            if not f or not med20:
+                continue
+            out[sym] = {**_em.predict(obj, f, med20, prev), "prev": prev, "gap_known": og is not None}
+        if out:
+            self._em_cache = {"day": day.isoformat(), "at": time.time(), "out": out}
+        return out
+
+    def _expmove_tick(self, now):
+        """3.31: keep the forecast made before the open and grade it after the close (data/expmove_live.json)."""
+        if not self._every("expmove", 60) or is_practice(self.source):
+            return
+        try:
+            from lab import expmove as _em
+            hm, day = now.strftime("%H:%M"), now.date().isoformat()
+            if "08:30" <= hm < "09:15":
+                out = self.expmove_now(now)
+                if out:
+                    self.store.put(f"expmove:fc:{day}", out)
+                if getattr(self, "_em_back", None) != day:          # yesterday's forecast vs yesterday's daily candle
+                    self._em_back = day
+                    for sym in _em.SYMS:
+                        done = [r for r in (((self.daily or {}).get(sym) or {}).get("d_ohlc") or []) if str(r[0])[:10] < day]
+                        if not done:
+                            continue
+                        last = done[-1]
+                        fc = (self.store.get(f"expmove:fc:{str(last[0])[:10]}") or {}).get(sym)
+                        if fc and float(last[1]):
+                            act = round(100 * (float(last[2]) - float(last[3])) / float(last[1]), 2)
+                            _em.live_add(self.data_dir, {"day": str(last[0])[:10], "sym": sym, "pct": fc["pct"], "lo_pct": fc["lo_pct"],
+                                                         "hi_pct": fc["hi_pct"], "normal_pct": fc["normal_pct"], "word": fc["word"],
+                                                         "actual_pct": act,
+                                                         "actual_x": round(act / fc["normal_pct"], 2) if fc["normal_pct"] else None})
+            elif hm >= "15:31" and getattr(self, "_em_graded", None) != day:
+                fc = (getattr(self, "_em_cache", None) or {})
+                if fc.get("day") != day:
+                    return
+                for sym, r in (fc.get("out") or {}).items():
+                    bars = [b for b in (self.charts.today_bars(sym) if getattr(self, "charts", None) is not None else [])
+                            if dt.datetime.fromtimestamp(b[0], IST).date().isoformat() == day]
+                    if len(bars) < 300:
+                        continue
+                    o, h, l = float(bars[0][1]), max(float(b[2]) for b in bars), min(float(b[3]) for b in bars)
+                    act = round(100 * (h - l) / o, 2)
+                    _em.live_add(self.data_dir, {"day": day, "sym": sym, "pct": r["pct"], "lo_pct": r["lo_pct"],
+                                                 "hi_pct": r["hi_pct"], "normal_pct": r["normal_pct"], "word": r["word"],
+                                                 "actual_pct": act, "actual_x": round(act / r["normal_pct"], 2) if r["normal_pct"] else None})
+                self._em_graded = day
+        except Exception as e:
+            if self._every("expmove_err", 600, clock_time=False):
+                self.log(f"Expected move skipped: {e}")
 
     def _opengap_tick(self, now):
         """3.28: keep GIFT Nifty's value at Nifty's close (15:15-15:35), the last estimate before 9:15, and grade it
@@ -2676,6 +2783,36 @@ class LiveEngine:
                     a["data"]["morning"] = mo
         except Exception:
             pass
+        try:                                         # 3.31: big move ahead (lab/bigmove.py), shadow: kept on the alert, read
+            if a.get("direction") in ("up", "down") and self.source != "sim":   # only by the account best_buy_bm
+                if getattr(self, "_bigmove", None) is None:
+                    from .bigmove import BigMove
+                    self._bigmove = BigMove(self)
+                bm = self._bigmove.score(a["sym"], now)
+                if bm:
+                    a["data"]["bigmove"] = bm
+        except Exception as e:
+            if self._every("bigmove_err", 600, clock_time=False):
+                self.log(f"Big move reading skipped: {e}")
+        try:                                         # 3.31: how many of its closest peers and Nifty moved its way (lab/peers.py)
+            if a.get("direction") in ("up", "down") and not a.get("is_index") and self.source != "sim":
+                from lab import peers as _pe
+                net = (_pe.view(self.data_dir) or {}).get("net") or {}
+                rec = net.get(a["sym"])
+                if rec:
+                    r10 = {}
+                    for s in [p for p, _ in rec.get("peers") or []] + ["NIFTY"]:
+                        b = self.state.bars.get(s) if self.state else None
+                        cl = b.closes(11) if b else []
+                        if len(cl) >= 11 and cl[0]:
+                            r10[s] = (cl[-1] / cl[0] - 1) * 100
+                    pa = _pe.agree(net, a["sym"], a["direction"], r10)
+                    if pa:
+                        a["data"]["peers"] = pa
+        except Exception as e:
+            if self._every("peers_err", 600, clock_time=False):
+                self.log(f"Peer agreement skipped: {e}")
+        _t = self._ep("Big move ahead", _t)
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
         new_story = not s or ts - s["last"] > STORY_GAP_MIN * 60
@@ -3744,6 +3881,22 @@ class LiveEngine:
                 proc.run("extremes", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"11:00 check study failed: {e}")
+            try:                                          # 3.31: big move ahead from the option history (shadow)
+                proc.run("bigmove", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Big move model failed: {e}")
+            try:                                          # 3.31: the correlation map (which stocks move together)
+                proc.run("peers", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Correlation map failed: {e}")
+            try:                                          # 3.31: expected size of the next index day (pre-open facts)
+                proc.run("expmove", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Expected move failed: {e}")
+            try:                                          # 3.31: news reaction book (NSE announcements x the option history)
+                proc.run("newsreact", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"News reaction book failed: {e}")
             cap16 = float((self.paper.cfg if self.paper else {}).get("capital") or 500000)    # the capital set in the app
             for job16 in ("disha_data", "disha", "router_lab"):    # 3.16: sources, direction read, the Day Router's test
                 try:
