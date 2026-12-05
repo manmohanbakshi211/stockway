@@ -120,6 +120,23 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.33: cleaner pages: essentials first, the rest one tap away (5 Dec 2026)
+- **Mandeep (5 Dec, 13:42):** "pages ke andar bhi bhot khichpich ho rahi hai ... app zada clean or achhi readable ho".
+  Measured with the simulator before changing anything: an alert card was ~130 words and 9 rows (8-9 chips each), the
+  Paper page opened with 45 account buttons and a paragraph naming every account, the Live page's index cards listed
+  three levels each side with all their sources plus 52-week / all-time / trend rows.
+- **Alert cards (compact by default, "Full cards" button brings the old card back):** title, what happened (2 lines),
+  now / since the alert, one facts line (target, stop, reward:risk, 🎯 odds, day's high / low in, ✓ agree / ✗ against),
+  the option idea with its buttons, a one-line risk verdict (full reasons on hover). Checks, the bigger picture, event
+  risk, the Pro plan, the Multiverse line and the AI note are under "More". ~26% less height and ~35% fewer words a card.
+- **Paper page:** pinned accounts as buttons (Main, the Best buy family, the one open); every account in one list,
+  best today first, with its P&L. The totals show the best and worst 3 accounts today; the full list folds away.
+  Capital, the prop-firm challenge and aggressive auto trading sit in one fold (stays open across the page's refresh).
+- **Live page:** index cards keep the two nearest levels each side (price and distance; sources on hover); the day /
+  52-week / all-time / trend rows fold away. The temperature's sector line shows distinct gainers and losers.
+- Nothing removed: every number is still on the page, one tap away. Headless check: Live, Alerts, Paper (main and an
+  account), Moves & news and Chart at 1280 and 390 px with the simulator running: no console errors, no sideways scroll.
+
 ## 3.32: market temperature, the option buyer's map, target odds, the next opening map (5 Dec 2026)
 - **Mandeep (5 Dec, 13:07):** "ek baar puri app dekho ... koi inter connection missing hai ... market mein red down side
   heat hai ya cool green up side temperature ... next day opening har stock, index, sector ki ... kis level par tez move,

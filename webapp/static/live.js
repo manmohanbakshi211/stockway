@@ -368,16 +368,17 @@ function xPanel(x) {
 function idxMore(m) {
   const e = m.ext || {}, lv = m.levels || {}, tr = m.trend || {};
   const arrowT = (v) => v == null ? "–" : v > 0 ? `<span class="up">↑ up</span>` : v < 0 ? `<span class="down">↓ down</span>` : "sideways";
-  const zone = (z) => `<li title="${esc(z.names.join(" + "))}"><b>${fk(Math.round(z.price))}</b> <small class="muted">${esc(z.names.slice(0, 2).join(" + "))}${z.names.length > 2 ? " +" + (z.names.length - 2) : ""}</small> <small class="${Math.abs(z.dist_pct) < 0.3 ? "amber" : "muted"}">${z.dist_pct > 0 ? "+" : ""}${z.dist_pct}%</small></li>`;
+  const zone = (z) => `<li title="${esc(z.names.join(" + "))}"><b>${fk(Math.round(z.price))}</b> <small class="${Math.abs(z.dist_pct) < 0.3 ? "amber" : "muted"}">${z.dist_pct > 0 ? "+" : ""}${z.dist_pct}%</small>${z.names.length > 1 ? ` <small class="muted" title="${esc(z.names.join(" + "))}">×${z.names.length}</small>` : ""}</li>`;
   const rows = [
     m.day_h && m.day_l ? `<div><dt>Day</dt><dd>${fk(Math.round(m.day_l))} – ${fk(Math.round(m.day_h))}</dd></div>` : "",
     e.hi52 ? `<div><dt>52 weeks</dt><dd>${fk(Math.round(e.lo52))} – ${fk(Math.round(e.hi52))}</dd></div>` : "",
     e.ath && Number(e.since) <= new Date().getFullYear() - 3 ? `<div title="All-time high (${esc(e.ath_date || "")}) and low (${esc(e.atl_date || "")}) since ${esc(e.since || "")}, Yahoo"><dt>All-time high</dt><dd>${fk(Math.round(e.ath))} <small class="${(e.from_ath_pct ?? -1) >= -1 ? "up" : "muted"}">${e.from_ath_pct != null ? e.from_ath_pct + "%" : ""}</small></dd></div>
       <div><dt>All-time low</dt><dd>${fk(Math.round(e.atl))} <small class="muted">${esc(e.atl_date || "")}</small></dd></div>` : "",
     tr.daily !== undefined ? `<div><dt>Daily trend</dt><dd>${arrowT(tr.daily)}</dd></div><div><dt>Weekly</dt><dd>${arrowT(tr.weekly)}</dd></div>` : ""].join("");
-  const sr = (lv.support || []).length || (lv.resistance || []).length ? `<div class="ic-sr"><div><span class="down">Resistance</span><ul>${(lv.resistance || []).map(zone).join("") || `<li class="muted">–</li>`}</ul></div>
-      <div><span class="up">Support</span><ul>${(lv.support || []).map(zone).join("") || `<li class="muted">–</li>`}</ul></div></div>` : "";
-  return (rows ? `<dl class="ic-grid ic-more">${rows}</dl>` : "") + sr;
+  const sr = (lv.support || []).length || (lv.resistance || []).length ? `<div class="ic-sr"><div><span class="down">Resistance</span><ul>${(lv.resistance || []).slice(0, 2).map(zone).join("") || `<li class="muted">–</li>`}</ul></div>
+      <div><span class="up">Support</span><ul>${(lv.support || []).slice(0, 2).map(zone).join("") || `<li class="muted">–</li>`}</ul></div></div>` : "";
+  // 3.33: the two nearest levels each side stay; the day / 52-week / all-time / trend rows fold away (open state kept)
+  return sr + (rows ? `<details class="fold" style="margin:6px 0 0;padding:4px 8px" ${L.idxMore ? "open" : ""} ontoggle="L.idxMore=this.open"><summary>Day, 52 weeks, all-time, trend</summary><dl class="ic-grid ic-more">${rows}</dl></details>` : "");
 }
 
 function alertItem(a, full = false, extra = "") {
@@ -419,6 +420,34 @@ function alertItem(a, full = false, extra = "") {
   const strictP = d.strict ? `<a class="pill p-up" href="#/strict" title="This alert type passed the strict test: profit after every real cost on days it was never tuned on, beyond luck and beyond coin flips">✅ Strict</a>` : "";
   const conv = d.conviction != null ? `<span class="pill ${d.conviction >= 85 ? "p-up" : ""}" title="Conviction: where this alert ranks among all graded alerts by the learned model (90 = top 10%)">Conviction ${d.conviction}</span>` : "";
   const fits = "";                                  // 2.48: no ₹40K pill; the risk check sizes every idea for your capital
+  if (!LS.get("al_full", false)) {                      // 3.33: compact card (Mandeep, 5 Dec: "pages ke andar bhi bhot khichpich")
+    const cxv = [cx.nifty_al, cx.sector_al, cx.global_al, cx.breadth_al];
+    const yes = (d.evidence || []).filter((e) => e.agree).length + cxv.filter((v) => v > 0).length;
+    const no = (d.evidence || []).filter((e) => !e.agree).length + cxv.filter((v) => v < 0).length;
+    const facts = [
+      lv.stop ? `Target <b>${fx(lv.target)}</b> <small class="muted">${lv.target_pct}%</small>` : "",
+      lv.stop ? `Stop <b>${fx(lv.stop)}</b> <small class="muted">${lv.stop_pct}%</small>` : "",
+      lv.rr ? `R:R <b>${lv.rr}</b>` : "",
+      rc && rc.target_1h != null ? `<span title="Chance the target is touched within an hour (our own history)">🎯 <b>${rc.target_1h}%</b> in 1h</span>` : "",
+      rc && rc.end_in != null ? `<span title="Chance the day's ${a.direction === "up" ? "high" : "low"} is already in">day's ${a.direction === "up" ? "high" : "low"} in ${rc.end_in}%</span>` : "",
+      yes || no ? `<span title="Checks that agree / disagree with this alert (in More)"><span class="up">✓${yes}</span> <span class="down">✗${no}</span></span>` : "",
+    ].filter(Boolean).join(" · ");
+    const r = d.risk;
+    const risk = !r ? "" : r.verdict === "PASS"
+      ? `<p class="risk pass small" title="${esc((r.warnings || []).join(" "))}"><b>Risk PASS</b> · ${r.lots} lot${r.lots > 1 ? "s" : ""} · max loss ${rupees(r.max_loss)}</p>`
+      : `<p class="risk block small" title="${esc((r.reasons || []).join(" "))}"><b>Risk BLOCK</b> · ${esc(String((r.reasons || [])[0] || "").slice(0, 90))}</p>`;
+    const chips = `${strictP}${conv}${ev}${xChip}${reachChip}${ctxChips}`;
+    const more = [track ? `<p class="small" style="margin:2px 0">${track}</p>` : "", d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : "",
+      bigLine(d.bigger), eventLine(d.event_risk), chips ? `<div class="evs">${chips}</div>` : "", pro, mvLine(d.mv),
+      r && r.verdict === "PASS" && (r.warnings || []).length ? riskLine(r) : "",
+      a.ai ? `<div class="ai-text">${fmtAI(a.ai)}</div>` : ""].filter(Boolean).join("");
+    return `<li class="alert sev${a.severity} compact" data-aid="${a.id}">
+    <div class="al-time">${hms(a.ts)}<span class="sevtag s${a.severity}">${SEV[a.severity]}</span>${score}</div>
+    <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a>${strictP ? " " + strictP : ""}</div>
+      <p class="al-detail">${esc(a.detail)}${link}</p>${live ? `<p class="small" style="margin:2px 0">${live}</p>` : ""}
+      ${facts ? `<p class="small al-facts">${facts}</p>` : ""}${trade}${risk}
+      ${more ? `<details class="al-more"><summary>More: checks, bigger picture${pro ? ", Pro plan" : ""}${a.ai ? ", AI" : ""}</summary>${more}</details>` : ""}${extra}</div></li>`;
+  }
   return `<li class="alert sev${a.severity}" data-aid="${a.id}">
     <div class="al-time">${hms(a.ts)}<span class="sevtag s${a.severity}">${SEV[a.severity]}</span>${score}</div>
     <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a></div>
@@ -664,7 +693,8 @@ async function loadTempMini() {
   if (!d.now || d.now.temp == null) { el.style.display = "none"; return; }
   el.style.display = "";
   const sec = (d.now.sectors || []);
-  const chips = sec.length ? `<p class="small" style="margin:4px 0 0">${sec.slice(0, 4).map((x) => `<span class="nw up" style="display:inline-block;margin-right:10px">▲ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")} ${sec.slice(-4).reverse().map((x) => `<span class="nw down" style="display:inline-block;margin-right:10px">▼ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")}</p>` : "";
+  const ups = sec.filter((x) => x.temp > 0).slice(0, 3), dns = sec.filter((x) => x.temp < 0).slice(-3).reverse();
+  const chips = sec.length ? `<p class="small" style="margin:4px 0 0">${ups.map((x) => `<span class="nw up" style="display:inline-block;margin-right:10px">▲ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")} ${dns.map((x) => `<span class="nw down" style="display:inline-block;margin-right:10px">▼ ${esc(x.sector)} ${x.chg >= 0 ? "+" : ""}${x.chg}%</span>`).join(" ")}</p>` : "";
   el.innerHTML = `<h3 style="margin:0 0 4px">Market temperature <span class="muted small">${d.now.stocks} F&amp;O stocks, now · <a href="#/moves">details</a></span></h3>${tempHtml(d.now)}${chips}`;
 }
 
@@ -1218,7 +1248,8 @@ async function pageAlerts() {
     <div class="toolbar"><div class="btn-row">
       <label class="field inline">Day <select id="al-day">${d.days.map((x) => `<option value="${x.day}" ${x.day === d.day ? "selected" : ""}>${x.day} (${x.n})</option>`).join("") || `<option>No alerts yet</option>`}</select></label>
       <div class="seg">${VIEWS.map(([v, l, t]) => `<button data-v="${v}" aria-pressed="${(d.view || view) === v}" title="${esc(t)}">${l}${cnt[v] != null ? ` <small class="muted">${cnt[v]}</small>` : ""}</button>`).join("")}</div>
-      <input type="search" id="al-sym" placeholder="Symbol" value="${esc(sym)}" aria-label="Filter by symbol"></div></div>
+      <input type="search" id="al-sym" placeholder="Symbol" value="${esc(sym)}" aria-label="Filter by symbol"></div>
+      <button class="btn" id="al-dens" title="Compact shows the essentials; the rest is under More on each alert">${LS.get("al_full", false) ? "Compact cards" : "Full cards"}</button></div>
     <div class="chips small al-kinds" role="group" aria-label="Filter by alert type">
       <button class="chip${kind ? "" : " on"}" data-k="" aria-pressed="${!kind}">All types ${d.alerts.length}</button>
       ${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<button class="chip${kind === k ? " on" : ""}" data-k="${esc(k)}" aria-pressed="${kind === k}">${esc(KIND[k] || k)} ${n}</button>`).join("")}
@@ -1243,6 +1274,7 @@ async function pageAlerts() {
   main.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => go({ view: b.dataset.v }));
   main.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => go({ kind: b.dataset.k }));
   $("#al-sym").onchange = (e) => go({ sym: e.target.value.trim().toUpperCase() });
+  $("#al-dens").onclick = () => { LS.set("al_full", !LS.get("al_full", false)); route(); };
   bindAlertButtons(main);
 }
 
@@ -1300,7 +1332,14 @@ function bookTabs() {
   const bs = (L.books || {}).books || [];
   if (!bs.length) return "";
   const all = [{ id: "main", name: "Main account" }, ...bs.filter((b) => !b.error || b.name)];
-  return `<div class="seg pp-tabs" role="group" aria-label="Paper account">${all.map((b) => `<button data-book="${esc(b.id)}" aria-pressed="${L.paperBook === b.id}">${esc(b.name)}</button>`).join("")}</div>`;
+  // 3.33: a few pinned accounts as buttons (Main, the Best buy family, the one open now); every account in one list,
+  // best today first, instead of 45 buttons
+  const pnl = {};
+  ((L.ppTotal || {}).accounts || []).forEach((a) => { if (!a.error) pnl[a.name] = (a.booked || 0) + (a.open_pnl || 0); });
+  const pinned = all.filter((b) => b.id === "main" || String(b.id).startsWith("best_buy") || b.id === L.paperBook);
+  const sorted = [...all].sort((a, b) => (pnl[b.name] ?? -1e12) - (pnl[a.name] ?? -1e12));
+  return `<div class="pp-pick"><div class="seg pp-tabs" role="group" aria-label="Pinned paper accounts">${pinned.map((b) => `<button data-book="${esc(b.id)}" aria-pressed="${L.paperBook === b.id}">${esc(b.name)}</button>`).join("")}</div>
+    <select id="pp-book-sel" aria-label="Every paper account"><option value="">All ${all.length} accounts, best today first…</option>${sorted.map((b) => `<option value="${esc(b.id)}" ${L.paperBook === b.id ? "selected" : ""}>${esc(b.name)}${pnl[b.name] != null ? ` · ${pnl[b.name] >= 0 ? "+" : "−"}₹${fk(Math.round(Math.abs(pnl[b.name])))}` : ""}</option>`).join("")}</select></div>`;
 }
 
 /* 3.05 (Mandeep: "okay sab karo"): every account against the main account on the same days; after 20 market days the
@@ -1353,14 +1392,18 @@ function bookHead(p) {
 function paperTotal(t) {
   if (!t || !t.total) return "";
   const T = t.total, cls = (v) => (v || 0) >= 0 ? "up" : "down";
-  const per = (t.accounts || []).filter((a) => !a.error).map((a) => `${esc(a.name)} <b class="${cls(a.booked + a.open_pnl)}">${rupees(a.booked + a.open_pnl)}</b>`).join(" · ");
+  const acc = (t.accounts || []).filter((a) => !a.error).map((a) => ({ ...a, v: (a.booked || 0) + (a.open_pnl || 0) }));
+  const one = (a) => `${esc(a.name)} <b class="${cls(a.v)}">${rupees(a.v)}</b>`;
+  const ranked = [...acc].sort((a, b) => b.v - a.v), moved = ranked.filter((a) => a.v);
+  const per = moved.length ? `Best today: ${moved.slice(0, 3).map(one).join(" · ")}${moved.length > 3 ? ` &nbsp; Worst: ${moved.slice(-3).reverse().map(one).join(" · ")}` : ""}
+      <details class="fold" style="margin:6px 0 0;padding:4px 10px"><summary>Every account (${acc.length})</summary><p class="small muted" style="margin:4px 0">${ranked.map(one).join(" · ")}</p></details>` : "No account has moved today.";
   return `<div class="panel tight pp-total" style="margin:10px 0"><div class="kpis kpi4" style="margin:0">
       <div class="kpi"><b class="${cls(T.net)}">${rupees(T.net)}</b><span>All accounts together: net (booked + open)</span></div>
       <div class="kpi"><b class="${cls(T.today)}">${rupees(T.today)}</b><span>Today, all accounts</span></div>
       <div class="kpi"><b>${(T.trades || 0).toLocaleString("en-IN")}</b><span>Closed trades${T.won_pct != null ? ` · ${T.won_pct}% won` : ""}</span></div>
       <div class="kpi"><b>${T.open || 0}</b><span>Open now · ${rupees(T.open_pnl)}</span></div></div>
     ${T.today_once != null && T.today_all_n ? `<p class="small" style="margin:8px 0 0">Today, each option once (the first account that took it, 1 lot): <b class="${cls(T.today_once)}">${rupees(T.today_once)}</b> on ${T.today_once_n} options. The accounts took ${T.today_all_n} trades between them: many copy the same option, so "Today, all accounts" counts one idea several times.</p>` : ""}
-    <p class="small muted" style="margin:8px 0 0">${per}</p></div>`;
+    <div class="small muted" style="margin:8px 0 0">${per}</div></div>`;
 }
 
 /* 2.48: why paper trades were not taken today (no free money, market closed, old quote) */
@@ -1425,10 +1468,12 @@ function drawPaper(p, first) {
       <div class="kpi"><b>${rupees(A.used)}</b><span>In open positions (${p.open.length})</span></div>
       <div class="kpi"><b class="${cls(A.realised || 0)}">${rupees(A.realised)}</b><span>All booked P&amp;L (${p.n} trades, ${p.win_rate != null ? p.win_rate + "% won" : "–"})</span></div>
       <div class="kpi"><b>${rupees(A.capital)}</b><span>Starting capital</span></div></div>
-    <div id="pp-slot"></div>
     ${isMain ? "" : bookCompare()}
+    <details class="fold" id="pp-fold" ${L.ppFold ? "open" : ""} style="${isMain ? "" : "display:none"}"><summary>Capital, prop-firm challenge and auto trading${p.aggressive ? ` <span class="pill p-amber">aggressive ON</span>` : ""}</summary>
+    <div id="pp-slot"></div>
     <div class="panel tight agg ${p.aggressive ? "on" : ""}" style="margin-top:14px;${isMain ? "" : "display:none"}"><label class="check"><input type="checkbox" id="pp-agg" ${p.aggressive ? "checked" : ""}>
       <span><b>Aggressive auto trading</b> ${p.aggressive ? `<span class="pill p-amber">ON</span>` : ""}<small>Paper only. The system takes every up/down idea automatically (Important and Act-now), even when the risk check says BLOCK; up to ${s.aggressive_max_open || 15} open at once, between 09:16 and ${esc(s.exit_time || "15:15")}. Tagged "aggressive" so the Day report shows what it earns apart. Day 1 data: trades against the risk check lost money, so watch this record before trusting it.</small></span></label></div>
+    </details>
     ${p.guard ? `<div class="${p.guard.blocked ? "banner" : "note"}" style="${p.guard.blocked ? "margin-top:14px" : ""}">${p.guard.blocked ? "⛔ " + esc(p.guard.why) + (p.aggressive ? " (aggressive mode keeps trading)" : "") : `Risk guard: ₹${fk(p.guard.risk_per_trade)} at risk per trade, stops new trades after a ₹${fk(Math.abs(p.guard.loss_limit))} loss or ${s.max_trades_day} trades in a day. Today: ${p.guard.trades_today} trades.`}</div>` : ""}
     <h2>Open positions</h2>
     <div class="table-wrap"><table><thead><tr><th>Option</th><th>Stock</th><th>In at</th><th class="r">Entry</th><th class="r">Now</th><th class="r">Target / stop</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody>${open || `<tr><td colspan="8" class="muted">No open paper trades. Buy from an alert, the option chain or the chart.</td></tr>`}</tbody></table></div>
@@ -1447,6 +1492,9 @@ function drawPaper(p, first) {
     try { await post(`/api/live/paper/books/${encodeURIComponent(b.dataset.keep)}/keep`, {}); toast("Turned back on"); L.books = null; pagePaper(); } catch (e) { toast(e.message); b.disabled = false; } });
   main.querySelectorAll("[data-book]").forEach((b) => b.onclick = () => { L.paperBook = b.dataset.book; L.paperAll = false;
     location.hash = L.paperBook === "main" ? "#/paper" : `#/paper?b=${encodeURIComponent(L.paperBook)}`; });
+  { const sel = $("#pp-book-sel"); if (sel) sel.onchange = () => { if (!sel.value) return; L.paperBook = sel.value; L.paperAll = false;
+      location.hash = L.paperBook === "main" ? "#/paper" : `#/paper?b=${encodeURIComponent(L.paperBook)}`; }; }
+  { const fd = $("#pp-fold"); if (fd) fd.ontoggle = () => { L.ppFold = fd.open; }; }
   { const f = $("#bk-cap-form"); if (f) f.onsubmit = async (ev) => { ev.preventDefault();
       const v = ($("#bk-cap").value || "").trim(); if (!v) return;
       try { const r = await post(`/api/live/paper/books/${encodeURIComponent(p.book)}`, { amount: v }); toast(`${p.name}: capital ${rupees(r.capital)}`); L.books = null; pagePaper(); } catch (e) { toast(e.message); } }; }
