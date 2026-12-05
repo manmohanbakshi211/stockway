@@ -320,11 +320,18 @@ def load(data_dir, day: str, c: dict) -> dict | None:
 def atoms(facts: list, kinds: list, c: dict) -> list:
     """[{"name", "fact", "op", "v"} | {"name", "kind"}]: each numeric fact above its upper / below its lower training
     quartile (both sides, so 'agree' and 'against' are both tried), 0/1 facts as yes / no, each alert type."""
-    keys = sorted({k for f in facts for k, v in f.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
+    if _is_frame(facts):                                     # 3.41: the 5-year facts come as columns
+        keys = sorted(k for k in facts.columns if facts[k].dtype.kind in "fiu")
+    else:
+        keys = sorted({k for f in facts for k, v in f.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
     lo_q, hi_q = c["quantiles"]
     out = []
     for k in keys:
-        x = np.array([float(f[k]) for f in facts if isinstance(f.get(k), (int, float)) and math.isfinite(float(f[k]))])
+        if _is_frame(facts):
+            x = facts[k].to_numpy(float)
+            x = x[np.isfinite(x)]
+        else:
+            x = np.array([float(f[k]) for f in facts if isinstance(f.get(k), (int, float)) and math.isfinite(float(f[k]))])
         if len(x) < c["min_support"]:
             continue
         u = np.unique(x)
@@ -360,11 +367,18 @@ def stem(name: str) -> str:
     return str(name).split(" (", 1)[0].strip()
 
 
-def atom_mask(a: dict, facts: list, kinds: list) -> np.ndarray:
+def _is_frame(facts) -> bool:
+    return hasattr(facts, "columns") and hasattr(facts, "iloc")
+
+
+def atom_mask(a: dict, facts, kinds: list) -> np.ndarray:
     if "kind" in a:
         return np.array([a["kind"] in ks for ks in kinds], bool)
-    x = np.array([float(f.get(a["fact"])) if isinstance(f.get(a["fact"]), (int, float)) and f.get(a["fact"]) is not None
-                  else np.nan for f in facts])
+    if _is_frame(facts):
+        x = facts[a["fact"]].to_numpy(float) if a["fact"] in facts.columns else np.full(len(facts), np.nan)
+    else:
+        x = np.array([float(f.get(a["fact"])) if isinstance(f.get(a["fact"]), (int, float)) and f.get(a["fact"]) is not None
+                      else np.nan for f in facts])
     m = (x > a["v"]) if a["op"] == ">" else (x < a["v"])
     return m & np.isfinite(x)
 
@@ -446,46 +460,54 @@ def setup_words(delay: int, ex) -> str:
 
 
 def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None, c: dict | None = None,
-        ideas: list | None = None) -> dict:
+        ideas: list | None = None, loader=None, out: str | None = None, runs: str | None = None) -> dict:
+    """loader(day) -> the day's signals (default: the recorded day, load()); out / runs: the result files (3.41: the
+    5-year Fusion writes its own)."""
     c = c or cfg()
+    out, runs_f = out or OUT, runs or RUNS
+    _sv = lambda r: _save(data_dir, r, out=out)
     idea_list = ideas if ideas is not None else load_ideas(data_dir)
     c = with_ai_ways(c, idea_list)                          # 3.38: the AI's entry / exit scenarios join the ways
     t0 = time.time()
     days = days or MV.days_available(data_dir, c.get("source", "upstox"))
     if len(days) < int(c.get("min_days", 8)):
-        return _save(data_dir, {"ok": False, "why": f"{len(days)} recorded days (needs {c.get('min_days', 8)})", "as_of": time.time()})
+        return _sv({"ok": False, "why": f"{len(days)} recorded days (needs {c.get('min_days', 8)})", "as_of": time.time()})
     bad = []                                                # 3.36: a day whose recorded option quotes look broken
     lim = c.get("max_day_spread")
-    if lim:
+    if lim and loader is None:
         ok_days = []
         for d in days:
             sp = _day_spread(data_dir, d, c.get("source", "upstox"))
             (bad.append({"day": d, "spread": round(sp, 4)}) if sp is not None and sp > float(lim) else ok_days.append(d))
         days = ok_days
         if len(days) < int(c.get("min_days", 8)):
-            return _save(data_dir, {"ok": False, "why": f"{len(days)} usable recorded days (needs {c.get('min_days', 8)})",
+            return _sv({"ok": False, "why": f"{len(days)} usable recorded days (needs {c.get('min_days', 8)})",
                                     "bad_days": bad, "as_of": time.time()})
     n_train = max(2, int(round(len(days) * float(c["train_share"]))))
     train_days, test_days = days[:n_train], days[n_train:]
     # pass 1: atoms from the training days' facts only
     loaded = {}
     facts_tr, kinds_tr = [], []
+    load_day = loader or (lambda d: load(data_dir, d, c))
     for i, d in enumerate(days):
         if should_stop():
             break
         log(f"fusion: reading day {i + 1} / {len(days)} ({d})")
         try:
-            D = load(data_dir, d, c)
+            D = load_day(d)
         except Exception as e:
             log(f"fusion: {d} skipped ({str(e)[:80]})")
             D = None
         if D:
             loaded[d] = D
             if d in train_days:
-                facts_tr += D["facts"]
+                facts_tr.append(D["facts"]) if _is_frame(D["facts"]) else facts_tr.extend(D["facts"])
                 kinds_tr += D["kinds"]
-    if not facts_tr:
-        return _save(data_dir, {"ok": False, "why": "no signals on the training days", "as_of": time.time()})
+    if facts_tr and _is_frame(facts_tr[0]):
+        import pandas as pd
+        facts_tr = pd.concat(facts_tr, ignore_index=True)
+    if not len(facts_tr):
+        return _sv({"ok": False, "why": "no signals on the training days", "as_of": time.time()})
     A = atoms(facts_tr, kinds_tr, c)
     # single-atom screen on training days -> the strongest atoms are paired
     from . import levelplay as LP
@@ -613,9 +635,9 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
            "families": _families(A),
            "note": "Picked on the training days only; the top ones judged on later days they never saw (Bonferroni for "
                    "how many were judged). Every day counts once. Paper only."}
-    _save(data_dir, res)
+    _sv(res)
     try:
-        with open(Path(data_dir) / RUNS, "a") as fh:
+        with open(Path(data_dir) / runs_f, "a") as fh:
             fh.write(json.dumps({k: res[k] for k in ("as_of", "signals", "atoms", "combos", "setups", "passes", "ai_combos")}
                                 | {"days": len(days), "best": rows[0]["words"] + " | " + rows[0]["how"] if rows else None}) + "\n")
     except Exception:
@@ -846,8 +868,8 @@ def _scenario_prompt(v: dict, c: dict) -> str:
             "atoms), each with a one-line reason.")
 
 
-def _save(data_dir, res: dict) -> dict:
-    p = Path(data_dir) / OUT
+def _save(data_dir, res: dict, out: str | None = None) -> dict:
+    p = Path(data_dir) / (out or OUT)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(res, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
     tmp.replace(p)
@@ -857,8 +879,8 @@ def _save(data_dir, res: dict) -> dict:
 _C: dict = {}
 
 
-def view(data_dir) -> dict:
-    p = Path(data_dir) / OUT
+def view(data_dir, out: str | None = None) -> dict:
+    p = Path(data_dir) / (out or OUT)
     try:
         mt = p.stat().st_mtime
     except OSError:
@@ -874,8 +896,8 @@ def view(data_dir) -> dict:
     return v
 
 
-def runs(data_dir, n: int = 60) -> list:
+def runs(data_dir, n: int = 60, name: str | None = None) -> list:
     try:
-        return [json.loads(x) for x in (Path(data_dir) / RUNS).read_text().splitlines()[-n:] if x.strip()]
+        return [json.loads(x) for x in (Path(data_dir) / (name or RUNS)).read_text().splitlines()[-n:] if x.strip()]
     except Exception:
         return []

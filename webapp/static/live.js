@@ -3509,12 +3509,15 @@ async function pageMoves() {
 /* 3.35 Fusion Lab: every combination of what the app knows, tested on every recorded day (lab/fusionlab.py) */
 async function pageFusion() {
   stopPageTimer();
-  const v = await api("/api/fusion");
+  const src = (location.hash.split("?")[1] || "").includes("src=5y") ? "5y" : "rec";     // 3.41: recorded days or 5 years
+  const v = await api(src === "5y" ? "/api/fusion5y" : "/api/fusion");
   const r = v.run || {};
+  const srcSeg = `<div class="seg" role="group" aria-label="Data">${[["rec", "Recorded days"], ["5y", "5 years of history"]].map(([k, l]) => `<button data-src="${k}" aria-pressed="${src === k}">${l}</button>`).join("")}</div>`;
+  const bindSrc = () => main.querySelectorAll("button[data-src]").forEach((b) => b.onclick = () => { location.hash = "#/fusion" + (b.dataset.src === "5y" ? "?src=5y" : ""); });
   const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(1)}%</span>`;
   // 3.36: hand-written combos (rules/fusion.json "seeds"): written before any result, one exit each, judged once
   const SEED_PILL = { passed: `<span class="pill p-up">passed</span>`, "not proven": `<span class="pill">not proven</span>`, failed: `<span class="pill p-down">failed</span>`, waiting: `<span class="pill p-amber">waiting for data</span>` };
-  const seedRows = (r.ok && r.seeds ? r.seeds : ((v.rules || {}).seeds || []).map((x) => ({ ...x, status: "waiting", note: "first run tonight" })));
+  const seedRows = src === "5y" ? [] : (r.ok && r.seeds ? r.seeds : ((v.rules || {}).seeds || []).map((x) => ({ ...x, status: "waiting", note: "first run tonight" })));
   const seedRow = (x, i) => `<tr class="click" data-si="${i}"><td>${SEED_PILL[x.status] || SEED_PILL.waiting}</td>
       <td><b>${esc(x.name || x.id)}</b><br><small>${esc((x.atoms || []).join(" + "))}</small><br><small class="muted">${esc(x.why || "")}</small><br><small class="muted">${esc(x.how || "")}${x.note ? ` · ${esc(x.note)}` : ""}</small></td>
       <td class="r">${x.train && x.train.days ? `${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small>` : "–"}</td>
@@ -3522,9 +3525,11 @@ async function pageFusion() {
   const seedsHtml = seedRows.length ? `<h2>Combos written before the test <small class="muted">${seedRows.length}</small></h2>
     <p class="small muted" style="margin-top:-4px">Each one names its facts and its one exit before any result; judged once on the unseen days, the p multiplied by how many were judged.</p>
     <div class="table-wrap"><table><thead><tr><th></th><th>Combo</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${seedRows.map(seedRow).join("")}</tbody></table></div><div id="fu-sdetail"></div>` : "";
+  const lede5 = "The same test on five years of 1-minute option history (the 5-year Lab's files): signals rebuilt from the chart the same way for every year, bought at the next minute's open plus the half-spread measured on the recorded days, sold at the close minus it, after fees.";
   if (!r.ok) {
-    main.innerHTML = `<h1 class="page-title">Fusion Lab</h1><p class="lede">Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask.</p>
-      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || "It runs every night after the close; the first run after this update builds it.")}</p></div>${seedsHtml}`;
+    main.innerHTML = `<div class="toolbar"><h1 class="page-title">Fusion Lab</h1>${srcSeg}</div><p class="lede">${src === "5y" ? lede5 : "Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask."}</p>
+      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || (src === "5y" ? "It runs once a week at night; the first run reads every history file (about 30 minutes), later runs only the new ones." : "It runs every night after the close; the first run after this update builds it."))}</p></div>${seedsHtml}`;
+    bindSrc();
     return;
   }
   const fam = Object.entries(r.families || {}).filter(([, n]) => n).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ");
@@ -3535,24 +3540,38 @@ async function pageFusion() {
       <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
   const ideas = (v.ideas || []).map((x) => `<li>${x.scenario ? `<span class="pill p-amber">scenario</span> ` : ""}<b>${esc([(x.atoms || []).join(" + "), x.entry_words ? "entry: " + x.entry_words : "", x.exit_words ? "exit: " + x.exit_words : ""].filter(Boolean).join(" · "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
   const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td>${new Date(x.as_of * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
-  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw. Paper only.</p></div></div>
-    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>recorded days · ${fk(r.signals)} signals</span></div>
+  const u = r.universe || {};
+  const kindsTxt = Object.entries(u.kinds || {}).map(([k, n]) => `${esc(k.replace(/_/g, " "))} ${fk(n)}`).join(" · ");
+  const yrs = Object.values(r.by_year || {});
+  const yrKeys = [...new Set(yrs.flatMap((x) => Object.keys(x.years || {})))].sort();
+  const byYear = src === "5y" && yrs.length ? `<h2>Year by year <small class="muted">every signal, best 5 ways on training</small></h2>
+    <div class="table-wrap"><table><thead><tr><th>Entry and exit</th>${yrKeys.map((y) => `<th class="r">${y}</th>`).join("")}</tr></thead><tbody>${yrs.map((x) => `<tr><td><small>${esc(x.words)}</small></td>${yrKeys.map((y) => { const c = (x.years || {})[y]; return `<td class="r">${c ? pc(c.avg) + `<br><small class="muted">${c.days} days</small>` : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : "";
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">${src === "5y" ? lede5 + ` Picked on the first ${r.train_days.length} trading days (${esc(r.train_days[0])} to ${esc(r.train_days[r.train_days.length - 1])}), judged on the ${r.test_days.length} later ones.` : `Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw.`} Paper only.</p></div>${srcSeg}</div>
+    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>${src === "5y" ? `trading days · ${u.symbols || "?"} symbols` : "recorded days"} · ${fk(r.signals)} signals</span></div>
       <div class="kpi"><b>${fk(r.setups)}</b><span>setups tried (${fk(r.combos)} combos × ${r.ways} entries / exits)</span></div>
       <div class="kpi"><b class="${r.passes ? "up" : ""}">${r.passes}</b><span>passed on the unseen days · ${(r.live_picks || []).length} in the paper account</span></div>
-      <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
-    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
+      ${src === "5y" ? `<div class="kpi"><b>${esc((u.first || "").slice(0, 4))}–${esc((u.last || "").slice(0, 4))}</b><span>years of history · weekly at night</span></div>` : `<div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div>`}</div>
+    ${src === "5y" ? `<p class="small">Signals: ${kindsTxt}. Facts used: ${fam}. Spread: measured on ${esc(String(((v.rules || {}).spread_model || {}).days || "?"))} recorded days (${esc(((v.rules || {}).spread_model || {}).measured_on || "")}). Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).</p>` : ""}
+    <p class="small"${src === "5y" ? ' hidden' : ""}>Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
     ${seedsHtml}
     ${waysHtml(r, pc)}
+    ${byYear}
     <h2>Best setups on the training days, judged on the unseen days</h2>
     <div class="table-wrap"><table><thead><tr><th></th><th>Setup</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${(r.top || []).map(row).join("") || `<tr><td colspan="4" class="muted">Nothing had enough trades.</td></tr>`}</tbody></table></div>
     <div id="fu-detail"></div>
     ${ideas ? `<details class="fold"><summary>The AI's ideas (${v.ideas.length})</summary><ul class="plain small">${ideas}</ul><p class="small muted">The AI sees the training days only, never the unseen ones; its combos face the same test.</p></details>` : ""}
     ${runs ? `<details class="fold"><summary>Every run (${v.runs.length})</summary><div class="table-wrap"><table><thead><tr><th>Night</th><th class="r">Days</th><th class="r">Signals</th><th class="r">Setups</th><th class="r">Passed</th><th>Best on training</th></tr></thead><tbody>${runs}</tbody></table></div></details>` : ""}
-    <p class="note">${esc(r.note || "")} With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month.</p>`;
+    <p class="note">${esc(r.note || "")} ${src === "5y" ? "History has trades, not quotes: the spread is a model from the recorded days, so a pass here is checked again on the recorded days before anything trades on paper." : "With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month."}</p>`;
+  bindSrc();
+  const byMonth = (bd) => {                                     // 5 years: the day-by-day line as months
+    const m = {};
+    Object.entries(bd || {}).forEach(([d, [a, n]]) => { const k = d.slice(0, 7); (m[k] = m[k] || []).push([a, n]); });
+    return Object.fromEntries(Object.entries(m).map(([k, xs]) => [k, [xs.reduce((s_, x) => s_ + x[0], 0) / xs.length, xs.reduce((s_, x) => s_ + x[1], 0)]]));
+  };
   main.querySelectorAll("tr[data-fi]").forEach((t) => t.onclick = () => {
     const x = r.top[Number(t.dataset.fi)];
-    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
-    $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, day by day: ${days}</p></div>`;
+    const days = Object.entries(src === "5y" ? byMonth(x.by_day) : (x.by_day || {})).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${src === "5y" ? (d >= r.test_days[0].slice(0, 7) ? " · unseen" : "") : r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${src === "5y" ? " · history research (facts from the chart)" : x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, ${src === "5y" ? "month by month" : "day by day"}: ${days}</p></div>`;
   });
   main.querySelectorAll("tr[data-si]").forEach((t) => t.onclick = () => {
     const x = seedRows[Number(t.dataset.si)];

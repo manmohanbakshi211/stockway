@@ -318,6 +318,17 @@ def moves_view():
                             "today": PE.today_breaks(net, moves) if net and moves else [], "note": pv.get("note")}})
 
 
+@router.get("/api/fusion5y")
+def fusion5y_view():
+    """3.41 Fusion 5Y (lab/fusion5y.py): the Fusion judge on five years of 1-minute option history."""
+    from lab import fusion5y as F5, fusionlab as FL
+    e = engine()
+    c = F5.cfg()
+    rules = {k: v for k, v in c.items() if k != "spread_model"} | {"spread_model": {k: c["spread_model"].get(k) for k in ("measured_on", "days", "signals")}}
+    return clean({"run": F5.view(e.data_dir), "ideas": [], "runs": FL.runs(e.data_dir, name=F5.RUNS)[::-1], "rules": rules,
+                  "source": "5y"})
+
+
 @router.get("/api/fusion")
 def fusion_view():
     """3.35 Fusion Lab (lab/fusionlab.py): the latest run (leaderboard, passes, AI record), the AI's ideas, every run."""

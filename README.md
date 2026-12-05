@@ -120,6 +120,39 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.41: Fusion 5Y: the same judge on five years of option history (6 Dec 2026)
+- **Mandeep (6 Dec, 02:38):** "Okay banado", after the comparison with StockMock / AlgoTest: test on years of history,
+  not only the 17 recorded days.
+- **Gun** (`lab/fusion5y.py`): reads the 5-year Lab's Dhan 1-minute files (`data/lab5y/history`, the nearest monthly
+  contract, strikes around the money) and rebuilds the same kinds of signal for every year at each 5-minute close:
+  a fresh break of the day's high / low, of the opening range, of yesterday's high / low, a 15-minute momentum burst,
+  and the day's direction at 10:00 / 11:30 / 13:00. Facts from the bars only (time, days to expiry, gap, the day's
+  move, 5 / 15 / 30-minute returns, ATR, range against yesterday's, place in the day's range, IV and its change, the
+  premium, the option's volume, OI changes on both sides, the 38 transcript votes from the underlying's bars).
+  History has trades, not quotes: bought at the next minute's OPEN plus a half-spread, sold at the close minus it; the
+  half-spread is the median MEASURED on the recorded days' at-the-money quotes (`rules/fusion5y.json` spread_model:
+  index or stock, premium bucket, expiry day; e.g. a stock option under Rs 5 on expiry day 12.4%, an index option
+  0.12-0.26%). No trade where the option did not trade in the entry minute; a day after its contract's expiry skipped.
+  Every way of lab/levelplay.py (2 entries x 14 exits here) per signal, cached per raw file
+  (`data/lab/fusion5y/`, re-made only when the file changes). Judged by `fusionlab.run()` (which now takes any day
+  loader and facts as columns), written to `data/fusion5y.json`, every run appended to `data/fusion5y_runs.jsonl`.
+- **Where:** Results > Fusion Lab > "5 years of history" (KPIs, signal kinds, facts, the ranked ways, year by year, the
+  best setups with their month-by-month line); System > Activity "Fusion 5Y" (weekly at night); self-check fusion_5y.
+- **First run** (7,225 files, 159 symbols, 1 Dec 2021 - 4 Dec 2026, 780,938 signals, 1,123 trading days; picked on
+  Dec 2021 - Nov 2024, judged on Nov 2024 - Dec 2026; extraction on the Mac's VM in 4 parallel workers, ~25 min; the
+  judge 25 s): **0 of 36,456 setups passed.**
+  - Where the money goes, average signal, 60 minutes: the option's own move +0.36%, spread -1.90%, fees -0.54% =
+    -2.08% (the 16 recorded days said +0.54 / -1.80 / -0.58: the model and the real quotes agree).
+  - Every entry x exit on every signal lost in EVERY year 2021-2026 (-1.3% to -4.2% a signal).
+  - The one candidate: IV under 23.7 + under 7 days to expiry (cheap options in expiry week), stop and target at round
+    figures: training +7.7% a signal (80 of 163 days green), unseen +3.6% (49 of 112 green); with a swing stop and 2R
+    +3.7% / +7.9%. Positive on both halves but carried by a few explosive days; not proven after the correction. On the
+    17 recorded days' REAL bid / ask the same filter made +7.6% a signal (6 of 15 days green; 6 Nov +48.7%, 23 Nov
+    +84.7%), every signal -3.5%. Added as the 6th written combo (`cheap_expiry_week`) so the recorded-days Lab tracks it
+    on real quotes every night; nothing trades on it until it passes there.
+  - Indices in these files run only to Aug 2024 (monthly contracts); weekly index history is not in this run.
+- Tests: 976 passed (5 new in `tests/test_fusion5y_341.py`); Lab regression 3862 / 3862 identical; headless Fusion Lab (both views) and Activity 1280 / 390 clean.
+
 ## 3.40: a Dhan token marked "expired" while the data plan lapsed comes back by itself (6 Dec 2026)
 - **Mandeep (6 Dec, 01:54):** "the dhan subscription was over now it is renewd check if it is working now".
 - **Checked** (the app's own Test Dhan, on the Mac): Dhan answers, Data API plan Active till 6 Jan 2027, token valid till

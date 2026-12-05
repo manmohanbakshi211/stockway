@@ -608,6 +608,17 @@ def static_checks(cfg: dict | None = None) -> list:
                       "paper account Fusion pick; paper only"))
     except Exception as e:
         out.append(_c("fusion_lab", "Fusion Lab", False, f"could not load: {e}"))
+    try:                                                  # 3.41: Fusion 5Y
+        from lab import fusion5y as _f541, proc as _pr41
+        c41 = _f541.cfg()
+        sm = c41.get("spread_model") or {}
+        ok41 = ("fusion5y" in _pr41.JOBS and bool(sm.get("cells")) and "fusion5y" in inspect.getsource(_eng.LiveEngine)
+                and len(_lp37.ways(c41)) > 0)
+        out.append(_c("fusion_5y", "Fusion 5Y: the same judge on five years of option history (3.41)", ok41,
+                      f"weekly at night; history since {c41.get('since')}; spread measured on {sm.get('days')} recorded days "
+                      f"({sm.get('measured_on')}); results in data/fusion5y.json; research only"))
+    except Exception as e:
+        out.append(_c("fusion_5y", "Fusion 5Y", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)

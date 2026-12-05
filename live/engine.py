@@ -3995,6 +3995,13 @@ class LiveEngine:
                 proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"Fusion Lab failed: {e}")
+            try:                                          # 3.41: Fusion 5Y once a week (new history files read, all judged again)
+                from lab import fusion5y as _f5
+                p5 = Path(self.data_dir) / _f5.OUT
+                if not p5.exists() or time.time() - p5.stat().st_mtime > 6 * 86400:
+                    proc.run("fusion5y", self.data_dir, log=log, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Fusion 5Y failed: {e}")
             try:                                          # 3.31: the correlation map (which stocks move together)
                 proc.run("peers", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
