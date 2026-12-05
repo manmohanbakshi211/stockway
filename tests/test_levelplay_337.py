@@ -96,7 +96,7 @@ def test_the_fusion_lab_tests_every_way():
     c = FL.cfg()
     ws = LP.ways(c)
     assert len(ws) == len(c["entries"]) * (len(c["exits"]) + len(c["level_exits"]))
-    assert {w["entry"][0] for w in ws} == {"now", "late", "trail", "confirm5", "retest"}
+    assert {w["entry"][0] for w in ws} == {"now", "late", "trail", "confirm5", "retest", "level"}
     assert all(w["live"] == (w["entry"][0] in ("now", "late") and w["exit_kind"] == "prem") for w in ws)
     assert LP.max_wait(c) >= 21
 

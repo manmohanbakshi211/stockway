@@ -23,6 +23,11 @@ import numpy as np
 from . import multiverse as MV
 
 FAR = 10 ** 6
+# 3.38: the level kinds an entry or exit can name, and how many prices each holds per signal
+LEVEL_KINDS = {"vwap": 1, "prev_day": 3, "pivot": 5, "round": 4, "swing": 2, "day": 2, "orb": 2}
+LEVEL_WORDS = {"vwap": "VWAP", "prev_day": "yesterday's high / low / close", "pivot": "the pivots (P, R1, S1, R2, S2)",
+               "round": "a round figure", "swing": "the last swing high / low", "day": "the day's high / low so far",
+               "orb": "the opening range (9:15-9:30)"}
 
 
 # ------------------------------------------------------------------ the ways (entry x exit) and their words
@@ -33,7 +38,8 @@ def ways(c: dict) -> list:
     for en in ents:
         for kind, ex in exs:
             delay = 0 if en[0] == "now" else (int(en[1]) if en[0] == "late" else None)
-            out.append({"entry": en, "exit": ex, "exit_kind": kind, "delay": delay,
+            ai = en in (c.get("ai_entries") or []) or ex in (c.get("ai_exits") or [])
+            out.append({"entry": en, "exit": ex, "exit_kind": kind, "delay": delay, "ai": ai,
                         "live": en[0] in ("now", "late") and kind == "prem",
                         "words": f"at-the-money, {entry_words(en)}, {exit_words(kind, ex)}"})
     return out
@@ -50,6 +56,8 @@ def max_wait(c: dict) -> int:
             w.append(6)
         elif e[0] == "retest":
             w.append(int(e[2]))
+        elif e[0] == "level":
+            w.append(int(e[4]))
     return max(w) + 1
 
 
@@ -65,6 +73,11 @@ def entry_words(en: list) -> str:
         return "after a 5-min close beyond the signal bar"
     if k == "retest":
         return f"on a retest of the broken range (within {en[1]:g} ATR, {int(en[2])} min)"
+    if k == "level":
+        what = LEVEL_WORDS.get(en[1], en[1])
+        if en[2] == "break":
+            return f"on a 1-min close beyond {what} (within {int(en[4])} min)"
+        return f"on a bounce off {what} (within {en[3]:g} ATR, {int(en[4])} min)"
     return str(en)
 
 
@@ -75,8 +88,11 @@ def exit_words(kind: str, ex: list) -> str:
     if kind == "prem":
         return MV.exit_words(tuple(ex))
     stop, tgt, trail, hold = (list(ex) + [None] * 4)[:4]
-    bits = [f"stop on a 5-min close beyond {_STOP.get(stop, stop)}" if stop else "no chart stop"]
-    if tgt == "next":
+    sw = LEVEL_WORDS.get(str(stop)[4:], stop) if str(stop).startswith("lvl:") else _STOP.get(stop, stop)
+    bits = [f"stop on a 5-min close beyond {sw}" if stop else "no chart stop"]
+    if str(tgt).startswith("lvl:"):
+        bits.append(f"target {LEVEL_WORDS.get(str(tgt)[4:], tgt)}")
+    elif tgt == "next":
         bits.append("target the next level")
     elif tgt == "2R":
         bits.append("target 2x the risk")
@@ -119,7 +135,16 @@ def _five(rows: np.ndarray) -> dict:
             sl_t.append(close_t[j + 2]); sl_v.append(l[j])
         if h[j] > h[j - 1] and h[j] > h[j - 2] and h[j] >= h[j + 1] and h[j] >= h[j + 2]:
             sh_t.append(close_t[j + 2]); sh_v.append(h[j])
-    return {"t": close_t, "h": h, "l": l, "c": c, "atr": atr, "vwap": vwap, "dhi": np.maximum.accumulate(h),
+    import datetime as _dt
+    first = float(rows[0, 0])
+    d0 = _dt.datetime.fromtimestamp(first, _dt.timezone(_dt.timedelta(hours=5, minutes=30)))
+    open_t = d0.replace(hour=9, minute=15, second=0, microsecond=0).timestamp()
+    orb = None
+    if first <= open_t + 60:
+        m15 = rows[rows[:, 0] < open_t + 900]
+        if len(m15) >= 10:
+            orb = (float(m15[:, 2].max()), float(m15[:, 3].min()))
+    return {"orb": orb, "orb_t": open_t + 900, "t": close_t, "h": h, "l": l, "c": c, "atr": atr, "vwap": vwap, "dhi": np.maximum.accumulate(h),
             "dlo": np.minimum.accumulate(l), "rhi": rng_hi, "rlo": rng_lo,
             "sl": (np.array(sl_t), np.array(sl_v)), "sh": (np.array(sh_t), np.array(sh_v))}
 
@@ -140,7 +165,8 @@ def prepare(D: dict, bars: dict, prev: dict, W: int) -> dict:
     sgn = np.array([1.0 if (f.get("dir", 1) or 1) > 0 else -1.0 for f in D["facts"]])
     AH = np.full((n, W), np.nan, np.float32); AL = AH.copy(); AC = AH.copy(); AC5 = AH.copy(); LSW = AH.copy()
     lv = {k: np.full(n, np.nan) for k in ("p0", "atr", "sig_far", "sig_near", "swing", "vwap", "edge")}
-    cand = np.full((n, 9), np.nan)
+    cand = np.full((n, 12), np.nan)
+    lk = {k: np.full((n, m), np.nan) for k, m in LEVEL_KINDS.items()}
     grid = np.arange(W) * 60.0
     five = {}
     for i in range(n):
@@ -180,14 +206,26 @@ def prepare(D: dict, bars: dict, prev: dict, W: int) -> dict:
         lv["edge"][i] = s * (F["rhi"][b0] if s > 0 else F["rlo"][b0])
         xs = [F["dhi"][b0] if s > 0 else F["dlo"][b0]]
         pv = prev.get(sym) or {}
+        from live.provotes import _round_levels
+        rl = _round_levels(float(cc[0]))
+        put = lambda k, vals: lk[k].__setitem__((i, slice(0, len(vals))), s * np.array(vals, float))
         if all(pv.get(k) for k in ("h", "l", "c")):
             H, L, C = float(pv["h"]), float(pv["l"]), float(pv["c"])
             P = (H + L + C) / 3
             xs += [H, L, 2 * P - L, 2 * P - H, P + (H - L), P - (H - L)]
-        from live.provotes import _round_levels
-        xs += _round_levels(float(cc[0]))
-        cand[i, :len(xs[:9])] = s * np.array(xs[:9], float)
-    return {"AH": AH, "AL": AL, "AC": AC, "AC5": AC5, "LSW": LSW, "lv": lv, "cand": cand}
+            put("prev_day", [H, L, C])
+            put("pivot", [P, 2 * P - L, 2 * P - H, P + (H - L), P - (H - L)])
+        xs += rl
+        cand[i, :len(xs)] = s * np.array(xs, float)
+        put("vwap", [F["vwap"][b0]])
+        put("round", rl)
+        sw = [x for x in (_last_at(*F["sh"], np.array([t0[i]]))[0], _last_at(*F["sl"], np.array([t0[i]]))[0]) if np.isfinite(x)]
+        if sw:
+            put("swing", sw)
+        put("day", [F["dhi"][b0], F["dlo"][b0]])
+        if F.get("orb") is not None and t0[i] >= F["orb_t"]:
+            put("orb", list(F["orb"]))
+    return {"AH": AH, "AL": AL, "AC": AC, "AC5": AC5, "LSW": LSW, "lv": lv, "cand": cand, "lk": lk}
 
 
 # ------------------------------------------------------------------ entries
@@ -214,6 +252,27 @@ def entry_index(en: list, U: dict | None, ask: np.ndarray, first_px: np.ndarray,
         k1 = MV._first(hit, -1)
         e = np.where(hit.any(axis=1), k1, -1)
         px = np.where(e >= 0, A[np.arange(n), np.clip(e, 0, None)], np.nan)
+    elif k == "level" and U is not None:
+        kind, mode, tol, w = en[1], en[2], float(en[3]), min(int(en[4]), W - 2)
+        lv = U["lv"]
+        p0, at = lv["p0"], lv["atr"]
+        C = U["lk"].get(kind)
+        if C is not None:
+            near = np.abs(C - p0[:, None]) <= 1.5 * at[:, None]
+            ALw, ACw = U["AL"][:, 1:w + 1].astype(float), U["AC"][:, 1:w + 1].astype(float)
+            if mode == "break":                       # the nearest level ahead, a 1-minute close beyond it
+                lvl = np.where(near & (C > p0[:, None]), C, np.inf).min(axis=1)
+                hit = ACw > lvl[:, None]
+                kh = MV._first(hit, FAR)
+                okl = np.isfinite(lvl) & (kh < FAR)
+            else:                                     # the nearest level behind: price comes back to it and holds
+                lvl = np.where(near & (C < p0[:, None]), C, -np.inf).max(axis=1)
+                touch = (ALw <= (lvl + tol * at)[:, None]) & (ACw > lvl[:, None])
+                fail = ACw < (lvl - 0.3 * at)[:, None]
+                kh, kf = MV._first(touch, FAR), MV._first(fail, FAR)
+                okl = np.isfinite(lvl) & (kh < FAR) & (kh < kf)
+            e = np.where(okl & np.isfinite(at), kh + 1, -1)
+            px = np.where(e >= 0, ask[np.arange(n), np.clip(e, 0, None)].astype(float), np.nan)
     elif k in ("confirm5", "retest") and U is not None:
         lv = U["lv"]
         if k == "confirm5":
@@ -244,17 +303,31 @@ def _shift(Mx: np.ndarray, e: np.ndarray, L: int) -> np.ndarray:
     return np.take_along_axis(Mx, idx, axis=1)
 
 
-def level_exit_index(ex: list, U: dict, e: np.ndarray, j_rel: np.ndarray, L: int) -> np.ndarray:
+def shifted(U: dict, e: np.ndarray, L: int) -> dict:
+    """The chart paths from each signal's entry minute on (made once per entry, used by every chart exit)."""
+    return {k: _shift(U[k], e, L).astype(float) for k in ("AH", "AC5", "AC", "LSW")}
+
+
+def level_exit_index(ex: list, U: dict, e: np.ndarray, j_rel: np.ndarray, L: int, S: dict | None = None) -> np.ndarray:
     """The minute after entry (1..L-1) at which a chart exit fires, for every signal (j_rel = last minute, 15:15)."""
     stop_k, tgt_k, trail, hold = (list(ex) + [None] * 4)[:4]
     n = len(e)
     lv, cand = U["lv"], U["cand"]
-    AH, AC5, AC, LSW = (_shift(U[k], e, L).astype(float) for k in ("AH", "AC5", "AC", "LSW"))
+    S = S or shifted(U, e, L)
+    AH, AC5, AC, LSW = S["AH"], S["AC5"], S["AC"], S["LSW"]
     pe = AC[:, 0]
     at = lv["atr"]
-    stop = {"sigbar": lv["sig_near"], "swing": lv["swing"], "vwap": lv["vwap"], "atr1": pe - at}.get(stop_k, np.full(n, -np.inf))
+    if stop_k and str(stop_k).startswith("lvl:"):           # the nearest level of that kind behind the entry
+        C = U["lk"].get(str(stop_k)[4:])
+        stop = (np.where(C <= (pe - 0.1 * at)[:, None], C, -np.inf).max(axis=1) if C is not None else np.full(n, np.nan))
+        stop = np.where(np.isfinite(stop), stop, np.nan)
+    else:
+        stop = {"sigbar": lv["sig_near"], "swing": lv["swing"], "vwap": lv["vwap"], "atr1": pe - at}.get(stop_k, np.full(n, -np.inf))
     stop = np.where(np.isfinite(stop) & (stop < pe), stop, pe - at) if stop_k else np.full(n, -np.inf)
-    if tgt_k == "next":
+    if tgt_k and str(tgt_k).startswith("lvl:"):             # the first level of that kind 0.3 ATR or more ahead
+        C = U["lk"].get(str(tgt_k)[4:])
+        tgt = np.where(C >= (pe + 0.3 * at)[:, None], C, np.inf).min(axis=1) if C is not None else np.full(n, np.inf)
+    elif tgt_k == "next":
         cc = np.where(cand >= (pe + 0.3 * at)[:, None], cand, np.inf)
         tgt = cc.min(axis=1)
     elif tgt_k == "2R" and stop_k:
@@ -316,8 +389,9 @@ def ways_matrix(D: dict, W_list: list, U: dict | None, rates: dict, strike: str 
         if lev and U is not None:
             lok = valid & np.isfinite(U["lv"]["atr"]) & np.isfinite(_shift(U["AC"], e, 1)[:, 0])
             rows = np.arange(n)
+            S = shifted(U, e, L)
             for wi in lev:
-                te = level_exit_index(W_list[wi]["exit"], U, e, j_rel, L)
+                te = level_exit_index(W_list[wi]["exit"], U, e, j_rel, L, S)
                 g = R[rows, te][:, None]
                 X[:, wi] = np.where(lok, MV.net_pct(g, lvv, rates)[:, 0], 0)
                 V[:, wi] = lok
@@ -346,3 +420,58 @@ def drag(D: dict, rates: dict, hold: int = 60, strike: str = "atm") -> dict | No
     net = MV.net_pct(g[:, None], lvv, rates)[:, 0]
     return {"n": int(ok.sum()), "mid": float(mid[ok].mean()), "bidask": float(g[ok].mean()), "net": float(net[ok].mean()),
             "lot_value": float(np.median(lvv[ok]))}
+
+
+# ------------------------------------------------------------------ the grammar (AI scenarios are checked against it)
+def _num(x, lo, hi, none_ok=False):
+    if x is None:
+        return none_ok
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= float(x) <= hi
+
+
+def valid_entry(en) -> bool:
+    if not isinstance(en, list) or not en:
+        return False
+    k = en[0]
+    if k == "now":
+        return len(en) == 1
+    if k == "late":
+        return len(en) == 2 and _num(en[1], 1, 10)
+    if k == "trail":
+        return len(en) == 3 and _num(en[1], 1, 20) and _num(en[2], 3, 30)
+    if k == "confirm5":
+        return len(en) == 1
+    if k == "retest":
+        return len(en) == 3 and _num(en[1], 0, 0.5) and _num(en[2], 5, 30)
+    if k == "level":
+        return (len(en) == 5 and en[1] in LEVEL_KINDS and en[2] in ("bounce", "break") and _num(en[3], 0, 0.5)
+                and _num(en[4], 5, 45))
+    return False
+
+
+def valid_exit(ex) -> str | None:
+    """'prem' / 'level' when the exit fits the grammar, None when it does not."""
+    if not isinstance(ex, list):
+        return None
+    if len(ex) == 5 and ex[0] == "tsh":
+        ok = _num(ex[1], 5, 200, True) and ex[2] is None and _num(ex[3], 5, 60, True) and _num(ex[4], 5, 360, True)
+        return "prem" if ok else None
+    if len(ex) == 5 and ex[0] == "trail":
+        ok = _num(ex[1], 5, 100) and _num(ex[2], 0.2, 0.9) and _num(ex[3], 5, 60, True) and _num(ex[4], 5, 360, True)
+        return "prem" if ok else None
+    if len(ex) == 4:
+        stop, tgt, trail, hold = ex
+        lvl = lambda x: isinstance(x, str) and x.startswith("lvl:") and x[4:] in LEVEL_KINDS
+        ok_s = stop is None or stop in _STOP or lvl(stop)
+        ok_t = tgt is None or tgt in ("next", "2R") or lvl(tgt)
+        ok_tr = trail is None or trail == "structure" or (isinstance(trail, str) and trail.startswith("chand:")
+                                                            and _num(_f(trail[6:]), 1, 5))
+        return "level" if ok_s and ok_t and ok_tr and _num(hold, 5, 360, True) and (stop or tgt or trail) else None
+    return None
+
+
+def _f(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None

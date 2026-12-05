@@ -3533,7 +3533,7 @@ async function pageFusion() {
       <td><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}</small></td>
       <td class="r">${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small></td>
       <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
-  const ideas = (v.ideas || []).map((x) => `<li><b>${esc((x.atoms || []).join(" + "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
+  const ideas = (v.ideas || []).map((x) => `<li>${x.scenario ? `<span class="pill p-amber">scenario</span> ` : ""}<b>${esc([(x.atoms || []).join(" + "), x.entry_words ? "entry: " + x.entry_words : "", x.exit_words ? "exit: " + x.exit_words : ""].filter(Boolean).join(" · "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
   const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td>${new Date(x.as_of * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
   main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw. Paper only.</p></div></div>
     <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>recorded days · ${fk(r.signals)} signals</span></div>
@@ -3561,28 +3561,27 @@ async function pageFusion() {
   });
 }
 
-/* 3.37 Level play: every entry x exit on every signal (rows = exits, columns = entries), and where the money goes */
-const ENTRY_SHORT = { now: "At once", late: "Later", trail: "Trailing", confirm5: "5-min close", retest: "Retest" };
+/* 3.37 / 3.38 Level play: every entry x exit on every signal, ranked by the training days (judged on the unseen days),
+   and where the money goes */
 function waysHtml(r, pc) {
   const wt = r.ways_table;
   if (!wt || !wt.ways) return "";
   const cells = wt["every signal"] || [];
-  const ents = [], exs = [];
-  wt.ways.forEach((w) => { const ek = JSON.stringify(w.entry), xk = JSON.stringify(w.exit); if (!ents.some((e) => e.k === ek)) ents.push({ k: ek, w }); if (!exs.some((e) => e.k === xk)) exs.push({ k: xk, w }); });
-  const at = (ek, xk) => { const i = wt.ways.findIndex((w) => JSON.stringify(w.entry) === ek && JSON.stringify(w.exit) === xk); return i >= 0 ? cells[i] : null; };
-  const best = Math.max(...cells.map((c) => (c && c.test != null ? c.test : -1e9)));
-  const head = ents.map((e) => `<th class="r" title="${esc(e.w.entry_words)}">${esc((ENTRY_SHORT[e.w.entry[0]] || e.w.entry[0]) + (e.w.entry[0] === "late" ? ` ${e.w.entry[1]}m` : ""))}</th>`).join("");
-  const body = exs.map((x) => `<tr><td><small>${x.w.exit_kind === "level" ? `<span class="pill">chart</span> ` : ""}${esc(x.w.exit_words)}</small></td>${ents.map((e) => {
-    const c = at(e.k, x.k);
-    if (!c || c.test == null) return `<td class="r muted">–</td>`;
-    return `<td class="r">${c.test === best ? "<b>" : ""}${pc(c.test)}${c.test === best ? "</b>" : ""}<br><small class="muted">train ${c.train == null ? "–" : (c.train >= 0 ? "+" : "") + c.train.toFixed(1)}% · ${fk(c.test_trades)}</small></td>`;
-  }).join("")}</tr>`).join("");
+  const rows = wt.ways.map((w, i) => ({ w, c: cells[i] || {} })).filter((x) => x.c.train != null)
+    .sort((a, b) => b.c.train - a.c.train);
+  const pills = (w) => `${w.ai ? `<span class="pill p-amber">AI</span> ` : ""}${w.entry[0] === "level" || ["confirm5", "retest", "trail"].includes(w.entry[0]) ? `<span class="pill">waits</span> ` : ""}${w.exit_kind === "level" ? `<span class="pill">chart exit</span> ` : ""}`;
+  const tr = (x) => `<tr><td>${pills(x.w)}<small><b>Entry:</b> ${esc(x.w.entry_words)}<br><b>Exit:</b> ${esc(x.w.exit_words)}</small></td>
+      <td class="r">${pc(x.c.train)}<br><small class="muted">${fk(x.c.train_trades)}</small></td>
+      <td class="r">${x.c.test == null ? "–" : pc(x.c.test)}<br><small class="muted">${fk(x.c.test_trades)}</small></td></tr>`;
+  const head = `<thead><tr><th>Entry and exit</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead>`;
+  const nAi = rows.filter((x) => x.w.ai).length;
   const dg = r.drag;
   const dragTxt = dg ? `<p class="small">Where an average signal's money goes (bought at once, held 60 min, ${dg.days} days): the option's own move ${pc(dg.mid)}, the spread ${pc(dg.spread)}, the fees ${pc(dg.fees)} = ${pc(dg.net)} a trade. A setup has to move the option more than ${Math.abs(dg.spread + dg.fees).toFixed(1)}% before it earns anything.</p>` : "";
-  return `<h2>Entries and exits compared <small class="muted">every signal</small></h2>
-    <p class="small muted" style="margin-top:-4px">Average net a signal on the unseen days (training days below it). "Chart" exits sell when the stock's chart says so, at the option's bid that minute. ${r.level_signals ? `${fk(r.level_signals)} signals had the stock's recorded bars for chart levels.` : ""}</p>
+  return `<h2>Entries and exits compared <small class="muted">${rows.length} ways · every signal</small></h2>
+    <p class="small muted" style="margin-top:-4px">Average net a signal, best on the training days first, then what it made on the unseen days. "Waits" entries buy only when the market does something (a bounce off or a break of a level, a 5-minute close, a retest, a trailing buy-stop); "chart exit" sells when the stock's chart says so, at the option's bid that minute.${nAi ? ` ${nAi} ways come from the AI's scenarios.` : ""}${r.level_signals ? ` ${fk(r.level_signals)} signals had the stock's recorded bars for chart levels.` : ""}</p>
     ${dragTxt}
-    <div class="table-wrap"><table><thead><tr><th>Exit</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    <div class="table-wrap"><table>${head}<tbody>${rows.slice(0, 10).map(tr).join("")}</tbody></table></div>
+    ${rows.length > 10 ? `<details class="fold"><summary>All ${rows.length} ways</summary><div class="table-wrap"><table>${head}<tbody>${rows.slice(10).map(tr).join("")}</tbody></table></div></details>` : ""}`;
 }
 
 /* 3.34 Activity: every process on the page it belongs to (live/activity.py): live, shadow, background, nightly; state,

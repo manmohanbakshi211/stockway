@@ -120,6 +120,35 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.38: an entry and an exit at every kind of chart level; the AI designs entry / exit scenarios (5 Dec 2026)
+- **Mandeep (5 Dec, 17:35):** "Toh kya system me alag alag levels par entry or alag levels par exit or new senerio by
+  ai ye sab bhi hoga?"
+- **Level kinds at each signal** (`lab/levelplay.py` LEVEL_KINDS): VWAP; yesterday's high / low / close; the pivots P,
+  R1, S1, R2, S2; round figures; the last swing high / low; the day's high / low so far; the opening range (9:15-9:30).
+- **Entries at a level** `["level", KIND, "bounce" | "break", tol ATR, wait min]`: bounce = the nearest level of that kind
+  behind the price (within 1.5 ATR) touched again within tol ATR and held on the 1-minute close (a close 0.3 ATR
+  through it first = no trade); break = the nearest level ahead (within 1.5 ATR) and a 1-minute close beyond it.
+  Nine in the rules: bounce off VWAP / yesterday / pivots / swing / opening range; break of yesterday / the day's high
+  or low / the opening range / a round figure.
+- **Exits at a level** `lvl:KIND` as the stop (the nearest level of that kind 0.1 ATR or more behind the entry, on a
+  5-minute close) or the target (the first one 0.3 ATR or more ahead). Eight more chart exits: swing stop with a target at
+  yesterday's levels / pivots / round figures / the opening range; pivot to pivot; yesterday to yesterday; VWAP stop to
+  the day's high / low; round figure to round figure. 14 entries x 20 exits = 280 ways.
+- **AI scenarios:** each night the AI is shown the training days' results of every way (never the unseen days) and the
+  grammar, and proposes up to 5 entry / exit scenarios (with or without 2-3 facts). Anything outside the grammar
+  (`valid_entry`, `valid_exit`) is refused and never run. At most 5 new entries and 5 new exits join a run; they are
+  tested with every combo on the same unseen-day test and marked AI on the page. Paper only; nothing is ever executed.
+- Fix: the "next level" target held 9 of 11 candidate levels (the last two round figures were cut); it holds 12 now.
+- **First real run** (cloud, copies, 16 days, 80,049 signals, 651,560 setups, 3 minutes, 2 GB): 0 passed. Every way is
+  still negative on the unseen days. The one direction that held on both halves: entries on a BREAK of a level beat
+  bounces and buying at once (break of the day's high / low: training -2.1%, unseen -1.9% a signal, averaged over the
+  exits, vs at once -2.8% / -2.1%; bounces -3.1% / -2.1%). Opening-range breaks looked best on the unseen days (-1.1%) but
+  were among the worst on training (-2.6%): not trusted. The grid's best (score bias high + little room to the next
+  daily / weekly level + an opening-range break: +27.9% a signal, 6 of 6 days green on training) made +0.3% on the
+  unseen days, 1 of 5 green: luck. Recorded as failed. The ~2.4% spread + fees still decides everything.
+- Tests: 968 passed (6 new in `tests/test_scenarios_338.py`); Lab regression 3862 / 3862 identical; headless Fusion Lab
+  1280 / 390 clean.
+
 ## 3.37: Level play: entries that wait for the market, exits on the chart (5 Dec 2026)
 - **Mandeep (5 Dec, 16:46):** "Toh ye chart levels trailing entry exit pe kaam kar rha hai?" Until now: no. The Fusion
   Lab bought at once or 2 minutes later and sold only on the option premium (fixed %, premium trail, time); chart levels

@@ -438,6 +438,8 @@ def setup_words(delay: int, ex) -> str:
 def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None, c: dict | None = None,
         ideas: list | None = None) -> dict:
     c = c or cfg()
+    idea_list = ideas if ideas is not None else load_ideas(data_dir)
+    c = with_ai_ways(c, idea_list)                          # 3.38: the AI's entry / exit scenarios join the ways
     t0 = time.time()
     days = days or MV.days_available(data_dir, c.get("source", "upstox"))
     if len(days) < int(c.get("min_days", 8)):
@@ -494,7 +496,7 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
                        if not ("kind" in a and "kind" in b) and a.get("fact") != b.get("fact")]
     names = {json.dumps(cb, sort_keys=True) for cb in combos}
     ai_n = 0
-    for idea in ideas if ideas is not None else load_ideas(data_dir):
+    for idea in idea_list:
         cb = idea_atoms(idea, A)
         if cb and json.dumps(cb, sort_keys=True) not in names:
             combos.append(cb)
@@ -553,7 +555,7 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
         w = WAYS[e]
         delay, ex = w["delay"], w["exit"]
         r = {"combo": combos[k], "words": combo_words(combos[k]), "how": w["words"], "delay": delay, "exit": list(ex),
-             "entry": w["entry"], "exit_kind": w["exit_kind"],
+             "entry": w["entry"], "exit_kind": w["exit_kind"], "ai_way": bool(w.get("ai")),
              "ai": bool(is_ai[k]), "train": {"days": int(tr["days"][k, e]), "trades": int(tr["trades"][k, e]),
                                             "avg": round(float(tr["mean"][k, e]), 2), "lcb": round(float(tr["lcb"][k, e]), 2),
                                             "green_days": int(tr["green"][k, e])}}
@@ -574,7 +576,7 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     passes = [r for r in rows if r["pass"]]
     ai_rows = [r for r in rows if r["ai"]]
     seed_rows = _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, WAYS)
-    ways_table = {"ways": [{"entry": w["entry"], "exit": w["exit"], "exit_kind": w["exit_kind"], "live": w["live"],
+    ways_table = {"ways": [{"entry": w["entry"], "exit": w["exit"], "exit_kind": w["exit_kind"], "live": w["live"], "ai": bool(w.get("ai")),
                             "entry_words": LP.entry_words(w["entry"]), "exit_words": LP.exit_words(w["exit_kind"], w["exit"])}
                            for w in WAYS]}
     def _cell(k, e):
@@ -594,6 +596,8 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
            "ways": E, "setups": int(K * E), "ai_combos": ai_n, "top": rows, "seeds": seed_rows, "bad_days": bad, "ways_table": ways_table,
            "level_signals": int(sum(D.get("level_ok", 0) for D in loaded.values())),
            "drag": _drag_avg([loaded[d].get("drag") for d in days if d in loaded]), "atom_names": [a["name"] for a in A], "passes": len(passes), "live_picks": picks,
+           "ai_ways": {"entries": len(c.get("ai_entries") or []), "exits": len(c.get("ai_exits") or []),
+                       "in_top": sum(1 for r in rows if r.get("ai_way")), "passed": sum(1 for r in rows if r.get("ai_way") and r["pass"])},
            "ai_record": {"in_top": len(ai_rows), "passed": sum(1 for r in ai_rows if r["pass"]),
                          "grid_in_top": len(rows) - len(ai_rows), "grid_passed": len(passes) - sum(1 for r in ai_rows if r["pass"])},
            "families": _families(A),
@@ -741,6 +745,30 @@ def seed_combos(c: dict, A_all: list) -> list:
     return out
 
 
+def with_ai_ways(c: dict, ideas: list) -> dict:
+    """3.38: the AI's scenarios (an entry and / or an exit in the grammar of lab/levelplay.py) added to the ways tested
+    (the newest valid ones, at most c["ai_ways"] new entries and as many new exits); a scenario outside the grammar is
+    never run. Marked so the page and the record can tell the AI's ways from the written ones."""
+    from . import levelplay as LP
+    c = dict(c)
+    ents = [list(e) for e in (c.get("entries") or [["now"] if int(d) == 0 else ["late", int(d)] for d in c["delays"]])]
+    prem, lev = [list(x) for x in c["exits"]], [list(x) for x in c.get("level_exits") or []]
+    cap = int(c.get("ai_ways", 5))
+    ai_e, ai_x = [], []
+    for idea in reversed(ideas or []):
+        en, ex = idea.get("entry"), idea.get("exit")
+        if en is not None and LP.valid_entry(en) and en not in ents and en not in ai_e and len(ai_e) < cap:
+            ai_e.append(list(en))
+        kind = LP.valid_exit(ex) if ex is not None else None
+        if kind and ex not in prem and ex not in lev and ex not in ai_x and len(ai_x) < cap:
+            ai_x.append(list(ex))
+    c["entries"] = ents + ai_e
+    c["exits"] = prem + [x for x in ai_x if LP.valid_exit(x) == "prem"]
+    c["level_exits"] = lev + [x for x in ai_x if LP.valid_exit(x) == "level"]
+    c["ai_entries"], c["ai_exits"] = ai_e, ai_x
+    return c
+
+
 def ask_ideas(data_dir, ai, n: int | None = None, log=print) -> dict:
     """Claude sees the training days' summary only (never the later days) and proposes new 2-3 atom combos with a
     reason. Kept in data/fusion_ideas.json; tested in the next run like every other combo."""
@@ -757,11 +785,24 @@ def ask_ideas(data_dir, ai, n: int | None = None, log=print) -> dict:
               f"lcb {r['train']['lcb']}, {r['train']['days']} days" for r in (v.get("top") or [])[:15]) +
               "\nAtom names you may use (exactly as written): " + "; ".join(names[:160]) +
               f"\nPropose {n or c['ai_ideas']} NEW combinations of 2 or 3 atoms not listed above, each with a one-line market "
-              "reason (why it should help a buyer). Answer only JSON: {\"ideas\": [{\"atoms\": [..], \"why\": \"..\"}]}")
+              "reason (why it should help a buyer)." + _scenario_prompt(v, c) +
+              "\nAnswer only JSON: {\"ideas\": [{\"atoms\": [..], \"why\": \"..\"}], \"scenarios\": [{\"entry\": [..], "
+              "\"exit\": [..], \"atoms\": [optional 2-3 atoms], \"why\": \"..\"}]}")
+    from . import levelplay as LP
     try:
-        txt = ai.ask(prompt, 900, task="fusion")
+        txt = ai.ask(prompt, 1600, task="fusion")
         j = json.loads(txt[txt.index("{"): txt.rindex("}") + 1])
         ideas = [x for x in j.get("ideas") or [] if isinstance(x, dict) and x.get("atoms")][: int(n or c["ai_ideas"])]
+        scen = []
+        for x in j.get("scenarios") or []:                   # only what fits the grammar is kept
+            if not isinstance(x, dict):
+                continue
+            en, ex = x.get("entry"), x.get("exit")
+            ok_e = en is None or LP.valid_entry(en)
+            ok_x = ex is None or LP.valid_exit(ex)
+            if (en is not None or ex is not None) and ok_e and ok_x:
+                scen.append({k: x[k] for k in ("entry", "exit", "atoms", "why") if x.get(k) is not None} | {"scenario": True})
+        ideas += scen[: int(c.get("ai_scenarios", 5))]
     except Exception as e:
         return {"queued": 0, "why": f"no ideas ({str(e)[:80]})"}
     old = load_ideas(data_dir)
@@ -769,6 +810,28 @@ def ask_ideas(data_dir, ai, n: int | None = None, log=print) -> dict:
     p = Path(data_dir) / IDEAS
     p.write_text(json.dumps({"ideas": keep}, default=str))
     return {"queued": len(ideas)}
+
+
+def _scenario_prompt(v: dict, c: dict) -> str:
+    """The entry / exit grammar and how each way did on the TRAINING days only (every signal)."""
+    from . import levelplay as LP
+    wt = v.get("ways_table") or {}
+    rows = [(w, cell.get("train")) for w, cell in zip(wt.get("ways") or [], wt.get("every signal") or [])
+            if cell.get("train") is not None]
+    rows.sort(key=lambda x: -x[1])
+    show = rows[:8] + rows[-4:] if len(rows) > 12 else rows
+    lines = "\n".join(f"- entry {json.dumps(w['entry'])} exit {json.dumps(w['exit'])}: train avg {t}% a signal" for w, t in show)
+    kinds = ", ".join(LP.LEVEL_KINDS)
+    return ("\n\nALSO design entry / exit SCENARIOS for a buyer. Ways already tested on the training days (every signal, "
+            "net % a signal after spread and fees):\n" + lines +
+            "\nGrammar (anything else is refused). Entries: [\"now\"]; [\"late\", 1-10 min]; [\"trail\", 1-20 % off the "
+            "premium's low, 3-30 min]; [\"confirm5\"]; [\"retest\", 0-0.5 ATR, 5-30 min]; [\"level\", KIND, \"bounce\" or "
+            "\"break\", 0-0.5 ATR, 5-45 min]. Exits on the premium: [\"tsh\", target 5-200 % or null, null, stop 5-60 % or "
+            "null, hold 5-360 min or null]; [\"trail\", start 5-100 %, keep 0.2-0.9, stop 5-60 % or null, hold or null]. "
+            "Exits on the chart: [STOP, TARGET, TRAIL, hold or null] with STOP one of sigbar, swing, vwap, atr1, lvl:KIND or "
+            "null; TARGET next, 2R, lvl:KIND or null; TRAIL structure, chand:1-5 or null. KIND is one of: " + kinds +
+            f". Propose up to {c.get('ai_scenarios', 5)} NEW scenarios (an entry, an exit, or both, optionally with 2-3 "
+            "atoms), each with a one-line reason.")
 
 
 def _save(data_dir, res: dict) -> dict:

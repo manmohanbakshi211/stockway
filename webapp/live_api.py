@@ -329,7 +329,17 @@ def fusion_view():
         mdays = sorted(p.stem.split("_", 1)[1] for p in mdir.glob("upstox_*.parquet"))
     except Exception:
         mdays = []
-    return clean({"run": v, "ideas": FL.load_ideas(e.data_dir)[-20:][::-1], "runs": FL.runs(e.data_dir)[::-1],
+    from lab import levelplay as LP
+    ideas = []
+    for x in FL.load_ideas(e.data_dir)[-20:][::-1]:               # 3.38: a scenario's entry / exit in words
+        x = dict(x)
+        if x.get("entry") is not None and LP.valid_entry(x["entry"]):
+            x["entry_words"] = LP.entry_words(x["entry"])
+        k = LP.valid_exit(x.get("exit")) if x.get("exit") is not None else None
+        if k:
+            x["exit_words"] = LP.exit_words(k, x["exit"])
+        ideas.append(x)
+    return clean({"run": v, "ideas": ideas, "runs": FL.runs(e.data_dir)[::-1],
                   "moments_days": len(mdays), "moments_first": mdays[0] if mdays else None, "rules": FL.cfg()})
 
 
