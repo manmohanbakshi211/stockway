@@ -292,6 +292,16 @@ def load(data_dir, day: str, c: dict) -> dict | None:
                 except Exception:
                     vcache[key] = {}
             f.update(vcache[key])
+    try:                                                    # 3.38: the option's own quote at the signal ("q_" facts)
+        st0 = D["strikes"]["atm"]
+        a0 = st0["ask"][:, 0].astype(float) if st0.get("ask") is not None else np.full(D["n"], np.nan)
+        b0 = st0["bid"][:, 0].astype(float)
+        sp0 = np.where((a0 > 0) & (b0 > 0) & (a0 >= b0), (a0 - b0) / ((a0 + b0) / 2) * 100, np.nan)
+        for i, f in enumerate(D["facts"]):
+            if np.isfinite(sp0[i]):
+                f["q_spread"] = float(sp0[i])
+    except Exception:
+        pass
     try:                                                    # 3.37: the underlying next to the option (chart levels)
         U = LP.prepare(D, bars, prev, D["strikes"]["atm"]["bid"].shape[1]) if bars else None
     except Exception:
@@ -379,7 +389,7 @@ def live_ready(fdef: dict) -> bool:
     for a in fdef.get("all") or []:
         if "kind" in a:
             continue
-        if a["fact"].startswith("news_"):
+        if a["fact"].startswith("news_") or a["fact"].startswith("q_"):   # research-only until the live offer has them
             return False
     return True
 
@@ -677,6 +687,8 @@ def _families(A: list) -> dict:
             out["news"] += 1
         elif f.startswith("t_"):
             out["moment record (t_)"] += 1
+        elif f.startswith("q_"):
+            out["option quote (q_)"] = out.get("option quote (q_)", 0) + 1
         else:
             out["signal facts"] += 1
     return out

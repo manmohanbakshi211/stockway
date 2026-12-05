@@ -120,6 +120,27 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.39: correction: 23 Nov 2026 was a real sell-off, not broken data; each signal's entry spread is a fact (5 Dec 2026)
+- **Mandeep (5 Dec, 18:23):** "Toh jo paper accounts mein profits wali trade hain vo kaise ho rhe hain". Checking the
+  paper winners against the recordings showed the 3.36 call on 23 Nov was wrong: Nifty fell 2.2% that day, 36% of stocks
+  fell more than 2%, FINNIFTY 3.2%; the most-traded options had normal spreads (median 0.8%); the 9.4% median came from
+  thinly quoted stock options in the sell-off. Dropping the whole day hid a real day. Now `max_day_spread` is off (the
+  check stays, unused) and each signal's own entry spread is a fact, `q_spread` (ask - bid over mid, % at the signal),
+  so a combo can ask for a tight quote. Research-only for now (like news): the live offer does not carry it yet.
+- **Rerun with 23 Nov kept** (17 days, 86,377 signals, 652,120 setups): 0 passed. Average signal, bought at once and
+  held 60 minutes: the option's own move +1.89%, spread -3.90%, fees -0.74% = -2.75%. Break of the day's high / low is
+  still the best entry on training (-2.1%) and now -0.6% on the unseen days; buying at once -2.8% / -4.4%. A tight-spread
+  combo (IV percentile high + entry spread under 0.97%) made +8.3% on the unseen days, all of it from 23 Nov (+66.8%);
+  the other 5 unseen days were red: not proven.
+- **What the paper accounts' profits are** (copies of live.db, 30 Oct - 3 Dec, 2,442 closed trades, 37 accounts): the
+  main account -1.33L over 21 days. The best account, "trail", +1.23L over 93 trades and 14 days: 33% winners, average
+  winner Rs 8,487 vs loser Rs 2,262; its 5 best trades made Rs 1.52L (without them -Rs 28.8K); its best day +Rs 80K;
+  32 of its trades were closed by hand and those made +Rs 94.5K. Its biggest winners were real (checked against the
+  recorded bid / ask): BANKNIFTY 62300 CE on 19 Nov (387 -> 844, held to the close; the main account sold at its target
+  for +Rs 6.9K), FINNIFTY 28600 PE on 23 Nov (178 -> 395, closed by hand), PAGEIND 36000 PE on 12 Nov (1,100 -> 2,738 in 5
+  minutes as the stock fell 6.9%). Sign-flip luck test on its days: p 0.17, and 37 accounts were looked at: not proven.
+- Tests: 969 passed; Lab regression 3862 / 3862 identical; headless Fusion Lab 1280 / 390 clean.
+
 ## 3.38: an entry and an exit at every kind of chart level; the AI designs entry / exit scenarios (5 Dec 2026)
 - **Mandeep (5 Dec, 17:35):** "Toh kya system me alag alag levels par entry or alag levels par exit or new senerio by
   ai ye sab bhi hoga?"

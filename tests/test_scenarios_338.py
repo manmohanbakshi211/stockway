@@ -93,3 +93,10 @@ def test_the_ai_sees_training_days_only_and_bad_scenarios_are_dropped(tmp_path):
     assert r["queued"] == 1 and "777.7" not in seen["p"] and "-1.5" in seen["p"] and "Grammar" in seen["p"]
     kept = FL.load_ideas(tmp_path)
     assert kept[0]["entry"] == ["level", "orb", "break", 0, 20] and kept[0]["scenario"]
+
+
+def test_the_entry_spread_is_a_research_fact_and_no_day_is_dropped_by_default():
+    c = FL.cfg()
+    assert c.get("max_day_spread") is None                           # 3.39: 23 Nov 2026 was a real sell-off, kept
+    assert not FL.live_ready({"all": [{"fact": "q_spread", "op": "<", "v": 1.0}]})
+    assert FL._families([{"name": "q_spread low", "fact": "q_spread", "op": "<", "v": 1}])["option quote (q_)"] == 1
