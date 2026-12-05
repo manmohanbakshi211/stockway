@@ -251,9 +251,12 @@ def _news(data_dir, day: str, source: str) -> list:
 
 def load(data_dir, day: str, c: dict) -> dict | None:
     """One day: the Multiverse's signals and paths (at-the-money only) plus the four fact families."""
+    from . import levelplay as LP
     mvc = dict(MV.cfg())
     mvc["strikes"] = {"atm": mvc["strikes"]["atm"]}
     mvc["delays"] = list(c["delays"])
+    mvc["keep_ask"] = True                                  # 3.37: entries that wait need the ask path
+    mvc["extra_w"] = LP.max_wait(c)
     D = MV.load_day(data_dir, day, mvc, c.get("source", "upstox"))
     if not D:
         return None
@@ -289,6 +292,17 @@ def load(data_dir, day: str, c: dict) -> dict | None:
                 except Exception:
                     vcache[key] = {}
             f.update(vcache[key])
+    try:                                                    # 3.37: the underlying next to the option (chart levels)
+        U = LP.prepare(D, bars, prev, D["strikes"]["atm"]["bid"].shape[1]) if bars else None
+    except Exception:
+        U = None
+    D["X"], D["V"] = LP.ways_matrix(D, LP.ways(c), U, _rates(day))
+    try:
+        D["drag"] = LP.drag(D, _rates(day))
+    except Exception:
+        D["drag"] = None
+    D["level_ok"] = int(np.isfinite(U["lv"]["atr"]).sum()) if U is not None else 0
+    D.pop("strikes", None)                                  # every way is in X / V now; the paths are not kept
     return D
 
 
@@ -376,8 +390,7 @@ def _exits(c: dict) -> list:
 
 
 def _day_results(D: dict, combos: list, c: dict, rates: dict) -> np.ndarray:
-    """(combos, delays*exits): the day's sum of net % and the trade count per combo, as arrays (s1, n)."""
-    exits = _exits(c)
+    """(combos, ways): the day's sum of net % and the trade count per combo and way (entry x exit), as (s1, n)."""
     kinds, facts = D["kinds"], D["facts"]
     cache = {}
     def mask(a):
@@ -391,14 +404,8 @@ def _day_results(D: dict, combos: list, c: dict, rates: dict) -> np.ndarray:
         for a in cb:
             m &= mask(a)
         F[:, j] = m
-    s1s, ns = [], []
-    for di, delay in enumerate(c["delays"]):
-        R, j_end, valid, lv = MV.chunk_paths(D, "atm", di, int(delay))
-        X = MV.net_pct(MV.outcomes(R, j_end, exits), lv, rates)
-        s1, _s2, _w, n = MV.day_sums(F, X, valid)
-        s1s.append(s1)
-        ns.append(np.repeat(n[:, None], len(exits), axis=1))
-    return np.concatenate(s1s, axis=1), np.concatenate(ns, axis=1)
+    V = D["V"].astype(np.float32)
+    return F.T @ (D["X"] * V), F.T @ V
 
 
 def _rates(day: str | None = None):
@@ -421,7 +428,7 @@ def _lcb(day_avgs: np.ndarray, z: float) -> tuple:
 
 
 def combo_words(cb: list) -> str:
-    return " + ".join(a["name"] for a in cb)
+    return " + ".join(a["name"] for a in cb) if cb else "every signal"
 
 
 def setup_words(delay: int, ex) -> str:
@@ -469,8 +476,9 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
         return _save(data_dir, {"ok": False, "why": "no signals on the training days", "as_of": time.time()})
     A = atoms(facts_tr, kinds_tr, c)
     # single-atom screen on training days -> the strongest atoms are paired
-    exits = _exits(c)
-    E = len(exits) * len(c["delays"])
+    from . import levelplay as LP
+    WAYS = LP.ways(c)
+    E = len(WAYS)
     single = [[a] for a in A]
     tr_s1 = np.zeros((len(single), E))
     tr_n = np.zeros((len(single), E))
@@ -482,7 +490,7 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     avg = np.where(tr_n > 0, tr_s1 / np.maximum(tr_n, 1), -1e9)
     order = np.argsort(-avg.max(axis=1))
     strong = [A[i] for i in order[: int(c["pair_atoms"])]]
-    combos = single + [[a, b] for a, b in itertools.combinations(strong, 2)
+    combos = [[]] + single + [[a, b] for a, b in itertools.combinations(strong, 2)
                        if not ("kind" in a and "kind" in b) and a.get("fact") != b.get("fact")]
     names = {json.dumps(cb, sort_keys=True) for cb in combos}
     ai_n = 0
@@ -542,9 +550,10 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
         k, e = np.unravel_index(idx, score.shape)
         if score[k, e] <= -1e8:
             continue
-        delay = c["delays"][e // len(exits)]
-        ex = exits[e % len(exits)]
-        r = {"combo": combos[k], "words": combo_words(combos[k]), "how": setup_words(delay, ex), "delay": delay, "exit": list(ex),
+        w = WAYS[e]
+        delay, ex = w["delay"], w["exit"]
+        r = {"combo": combos[k], "words": combo_words(combos[k]), "how": w["words"], "delay": delay, "exit": list(ex),
+             "entry": w["entry"], "exit_kind": w["exit_kind"],
              "ai": bool(is_ai[k]), "train": {"days": int(tr["days"][k, e]), "trades": int(tr["trades"][k, e]),
                                             "avg": round(float(tr["mean"][k, e]), 2), "lcb": round(float(tr["lcb"][k, e]), 2),
                                             "green_days": int(tr["green"][k, e])}}
@@ -558,13 +567,21 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
             r["pass"] = bool(m is not None and m > 0 and r["test"]["p"] < 0.05 and tk >= 3)
         else:
             r["test"], r["pass"] = None, False
-        r["live_ready"] = live_ready({"all": combos[k]})
+        r["live_ready"] = bool(combos[k]) and live_ready({"all": combos[k]}) and w["live"]
         r["by_day"] = {d: (round(float(per_day[d][0][k, e] / per_day[d][1][k, e]), 2), int(per_day[d][1][k, e]))
                        for d in days if d in per_day and per_day[d][1][k, e] > 0}
         rows.append(r)
     passes = [r for r in rows if r["pass"]]
     ai_rows = [r for r in rows if r["ai"]]
-    seed_rows = _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, exits)
+    seed_rows = _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, WAYS)
+    ways_table = {"ways": [{"entry": w["entry"], "exit": w["exit"], "exit_kind": w["exit_kind"], "live": w["live"],
+                            "entry_words": LP.entry_words(w["entry"]), "exit_words": LP.exit_words(w["exit_kind"], w["exit"])}
+                           for w in WAYS]}
+    def _cell(k, e):
+        f = lambda st: (round(float(st["mean"][k, e]), 2) if st is not None and st["days"][k, e] else None)
+        return {"train": f(tr), "test": f(te), "train_trades": int(tr["trades"][k, e]),
+                "test_trades": int(te["trades"][k, e]) if te is not None else 0}
+    ways_table["every signal"] = [_cell(0, e) for e in range(E)]
     picks = [{"filter": {"all": r["combo"]}, "words": r["words"], "how": r["how"], "strike": "atm", "delay": r["delay"],
               "exit": r["exit"]} for r in passes if r["live_ready"]]
     have = {json.dumps(p["filter"], sort_keys=True) for p in picks}
@@ -574,7 +591,9 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     picks = picks[: int(c["live_picks"])]
     res = {"ok": True, "as_of": time.time(), "secs": round(time.time() - t0), "days": days, "train_days": train_days,
            "test_days": test_days, "signals": int(sum(D["n"] for D in loaded.values())), "atoms": len(A), "combos": K,
-           "ways": E, "setups": int(K * E), "ai_combos": ai_n, "top": rows, "seeds": seed_rows, "bad_days": bad, "atom_names": [a["name"] for a in A], "passes": len(passes), "live_picks": picks,
+           "ways": E, "setups": int(K * E), "ai_combos": ai_n, "top": rows, "seeds": seed_rows, "bad_days": bad, "ways_table": ways_table,
+           "level_signals": int(sum(D.get("level_ok", 0) for D in loaded.values())),
+           "drag": _drag_avg([loaded[d].get("drag") for d in days if d in loaded]), "atom_names": [a["name"] for a in A], "passes": len(passes), "live_picks": picks,
            "ai_record": {"in_top": len(ai_rows), "passed": sum(1 for r in ai_rows if r["pass"]),
                          "grid_in_top": len(rows) - len(ai_rows), "grid_passed": len(passes) - sum(1 for r in ai_rows if r["pass"])},
            "families": _families(A),
@@ -591,7 +610,17 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     return res
 
 
-def _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, exits) -> list:
+def _drag_avg(xs: list) -> dict | None:
+    """Every day counts once: the average over days of each day's average signal (60 minutes, bought now)."""
+    xs = [x for x in xs if x]
+    if not xs:
+        return None
+    m = lambda k: round(float(np.mean([x[k] for x in xs])), 2)
+    return {"days": len(xs), "mid": m("mid"), "spread": round(m("bidask") - m("mid"), 2), "fees": round(m("net") - m("bidask"), 2),
+            "net": m("net"), "lot_value": round(float(np.median([x["lot_value"] for x in xs])))}
+
+
+def _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, WAYS) -> list:
     """Each hand-written combo is judged once, on its own written-down way (or, without one, the best way on the
     training days); its unseen-day p is multiplied by how many seeds were judged (Bonferroni)."""
     out = []
@@ -604,10 +633,9 @@ def _judge_seeds(seeds, seed_idx, tr, te, per_day, days, test_days, c, exits) ->
             continue
         k = seed_idx[sd["id"]]
         e = sd["way"] if sd["way"] is not None else int(np.argmax(tr["lcb"][k]))
-        delay = c["delays"][e // len(exits)]
-        ex = exits[e % len(exits)]
-        r.update(combo=sd["combo"], words=combo_words(sd["combo"]), how=setup_words(delay, ex), delay=delay, exit=list(ex),
-                 live_ready=live_ready({"all": sd["combo"]}),
+        w = WAYS[e]
+        r.update(combo=sd["combo"], words=combo_words(sd["combo"]), how=w["words"], delay=w["delay"], exit=list(w["exit"]),
+                 entry=w["entry"], live_ready=live_ready({"all": sd["combo"]}) and w["live"],
                  train={"days": int(tr["days"][k, e]), "trades": int(tr["trades"][k, e]),
                         "avg": round(float(tr["mean"][k, e]), 2) if tr["days"][k, e] else None,
                         "green_days": int(tr["green"][k, e])},
@@ -696,20 +724,20 @@ def seed_combos(c: dict, A_all: list) -> list:
         if m:
             return {"name": f"{m[1]} {m[2]} {m[3]}", "fact": m[1], "op": m[2], "v": float(m[3])} if m[1] in known else None
         return by_stem.get(stem(n))
-    exits = [tuple(e) for e in _exits(c)]
+    from . import levelplay as LP
+    WAYS = LP.ways(c)
     out = []
     for sd in c.get("seeds") or []:
         if not sd.get("on", True):
             continue
         cb = [one(n) for n in sd.get("atoms") or []]
         miss = [n for n, a in zip(sd.get("atoms") or [], cb) if a is None]
-        ex = tuple(sd.get("exit") or ())
-        way = None
-        if ex in exits and sd.get("delay", 0) in c["delays"]:
-            way = c["delays"].index(sd.get("delay", 0)) * len(exits) + exits.index(ex)
+        ex = list(sd.get("exit") or ())
+        en = list(sd.get("entry") or (["now"] if int(sd.get("delay", 0)) == 0 else ["late", int(sd.get("delay", 0))]))
+        way = next((i for i, w in enumerate(WAYS) if w["entry"] == en and list(w["exit"]) == ex), None)
         out.append({"id": sd.get("id"), "name": sd.get("name"), "why": sd.get("why"), "atoms": list(sd.get("atoms") or []),
                     "combo": None if miss else cb, "missing": miss, "way": way,
-                    "how": setup_words(sd.get("delay", 0), ex) if way is not None else "best of the 12 ways on the training days"})
+                    "how": WAYS[way]["words"] if way is not None else f"best of the {len(WAYS)} ways on the training days"})
     return out
 
 

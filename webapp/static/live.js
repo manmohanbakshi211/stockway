@@ -3542,6 +3542,7 @@ async function pageFusion() {
       <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
     <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
     ${seedsHtml}
+    ${waysHtml(r, pc)}
     <h2>Best setups on the training days, judged on the unseen days</h2>
     <div class="table-wrap"><table><thead><tr><th></th><th>Setup</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${(r.top || []).map(row).join("") || `<tr><td colspan="4" class="muted">Nothing had enough trades.</td></tr>`}</tbody></table></div>
     <div id="fu-detail"></div>
@@ -3558,6 +3559,30 @@ async function pageFusion() {
     const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${(r.test_days || []).includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
     $("#fu-sdetail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.name || x.id)}</b><br><small class="muted">${esc(x.words || (x.atoms || []).join(" + "))} · ${esc(x.how || "")}</small><p class="small" style="margin:6px 0 0">${days ? `Average net a trade, day by day: ${days}` : esc(x.note || "No trades yet.")}</p></div>`;
   });
+}
+
+/* 3.37 Level play: every entry x exit on every signal (rows = exits, columns = entries), and where the money goes */
+const ENTRY_SHORT = { now: "At once", late: "Later", trail: "Trailing", confirm5: "5-min close", retest: "Retest" };
+function waysHtml(r, pc) {
+  const wt = r.ways_table;
+  if (!wt || !wt.ways) return "";
+  const cells = wt["every signal"] || [];
+  const ents = [], exs = [];
+  wt.ways.forEach((w) => { const ek = JSON.stringify(w.entry), xk = JSON.stringify(w.exit); if (!ents.some((e) => e.k === ek)) ents.push({ k: ek, w }); if (!exs.some((e) => e.k === xk)) exs.push({ k: xk, w }); });
+  const at = (ek, xk) => { const i = wt.ways.findIndex((w) => JSON.stringify(w.entry) === ek && JSON.stringify(w.exit) === xk); return i >= 0 ? cells[i] : null; };
+  const best = Math.max(...cells.map((c) => (c && c.test != null ? c.test : -1e9)));
+  const head = ents.map((e) => `<th class="r" title="${esc(e.w.entry_words)}">${esc((ENTRY_SHORT[e.w.entry[0]] || e.w.entry[0]) + (e.w.entry[0] === "late" ? ` ${e.w.entry[1]}m` : ""))}</th>`).join("");
+  const body = exs.map((x) => `<tr><td><small>${x.w.exit_kind === "level" ? `<span class="pill">chart</span> ` : ""}${esc(x.w.exit_words)}</small></td>${ents.map((e) => {
+    const c = at(e.k, x.k);
+    if (!c || c.test == null) return `<td class="r muted">–</td>`;
+    return `<td class="r">${c.test === best ? "<b>" : ""}${pc(c.test)}${c.test === best ? "</b>" : ""}<br><small class="muted">train ${c.train == null ? "–" : (c.train >= 0 ? "+" : "") + c.train.toFixed(1)}% · ${fk(c.test_trades)}</small></td>`;
+  }).join("")}</tr>`).join("");
+  const dg = r.drag;
+  const dragTxt = dg ? `<p class="small">Where an average signal's money goes (bought at once, held 60 min, ${dg.days} days): the option's own move ${pc(dg.mid)}, the spread ${pc(dg.spread)}, the fees ${pc(dg.fees)} = ${pc(dg.net)} a trade. A setup has to move the option more than ${Math.abs(dg.spread + dg.fees).toFixed(1)}% before it earns anything.</p>` : "";
+  return `<h2>Entries and exits compared <small class="muted">every signal</small></h2>
+    <p class="small muted" style="margin-top:-4px">Average net a signal on the unseen days (training days below it). "Chart" exits sell when the stock's chart says so, at the option's bid that minute. ${r.level_signals ? `${fk(r.level_signals)} signals had the stock's recorded bars for chart levels.` : ""}</p>
+    ${dragTxt}
+    <div class="table-wrap"><table><thead><tr><th>Exit</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 /* 3.34 Activity: every process on the page it belongs to (live/activity.py): live, shadow, background, nightly; state,

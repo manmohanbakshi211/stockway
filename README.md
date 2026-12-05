@@ -120,6 +120,31 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.37: Level play: entries that wait for the market, exits on the chart (5 Dec 2026)
+- **Mandeep (5 Dec, 16:46):** "Toh ye chart levels trailing entry exit pe kaam kar rha hai?" Until now: no. The Fusion
+  Lab bought at once or 2 minutes later and sold only on the option premium (fixed %, premium trail, time); chart levels
+  were only yes / no filters.
+- **Gun** (`lab/levelplay.py`): the stock's recorded 1-minute path next to the option's bid / ask path, the levels known
+  at the signal (signal bar, last confirmed 5-minute swing, VWAP, 5-minute ATR, the prior 6 bars' range edge, the day's
+  high / low, yesterday's high / low, pivots R1 R2 S1 S2, round figures), the entry and exit rules. The day loader can
+  keep the ask path and a longer window (`keep_ask`, `extra_w`; off for the Multiverse, so its results do not move).
+- **Bullets** (`rules/fusion.json`): entries `now`, `late 2`, `trail 5 15` (a trailing buy-stop: buy when the premium is
+  +5% off its lowest ask since the signal, within 15 min), `confirm5` (the next 5-minute close beyond the signal bar),
+  `retest 0.15 20` (the broken range edge touched again within 0.15 ATR and held, within 20 min); chart exits
+  `[stop, target, trail, hold]`: stop on a 5-minute close beyond the signal bar / last swing / VWAP / 1 ATR; target the
+  next level or 2x the risk; trail under each new swing or k ATR under the best price. 5 entries x 12 exits = 60 ways.
+- **Every way is made once per day** (net % and traded yes / no per signal and way), then the day's paths are dropped:
+  147,060 setups on 16 days in ~2.5 minutes, 1.9 GB peak.
+- **Where the money goes** (new on the page): an average signal bought at once and held 60 minutes, 16 days: the
+  option's own move +0.54%, the spread -1.80%, the fees -0.58% = -1.84% a trade. A setup has to move the option more
+  than ~2.4% before it earns anything.
+- **First real run** (cloud, copies, 16 days, 80,049 signals): every entry x exit on every signal is negative on the
+  unseen days, from -1.7% to -3.0%. Chart exits did not beat the premium exits (best chart exit -1.8%, best premium
+  exit -1.7%); waiting entries cut the trade count (trailing 9,018, 5-min close 10,054, retest 5,595 vs 32,639) without
+  changing the average. 0 of 147,060 setups passed. Recorded as failed. Only `now` / `late` entries with premium exits
+  can go to the Fusion pick paper account; a chart way that passes gets live support then.
+- Tests: 962 passed (5 new in `tests/test_levelplay_337.py`); Lab regression 3862 / 3862 identical; headless Fusion Lab 1280 / 390 clean.
+
 ## 3.36: five combos written before the test, transcript votes on every signal, broken-quote days left out (5 Dec 2026)
 - **Mandeep (5 Dec, 15:54):** "ab 5 combo banao aur explain karo as example".
 - **Gun:** `rules/fusion.json` "seeds": a combo written down BEFORE any result: its facts (by name without the threshold,

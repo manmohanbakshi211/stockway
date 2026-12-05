@@ -246,7 +246,7 @@ def load_day(data_dir, day: str, c: dict, source: str = "upstox") -> dict | None
     t0 = np.array([float(s["ts"]) for s in sigs])
     end = _end_ts(day)
     delays = [int(x) for x in c["delays"]]
-    W = M + max(delays) + 1
+    W = M + max(delays) + 1 + int(c.get("extra_w", 0))      # 3.37: the Fusion Lab's waiting entries need a longer path
     grid = np.arange(W) * 60.0
     out = {"day": day, "n": n, "sigs": [s["sig"] for s in sigs], "sym": np.array([s["sym"] for s in sigs]),
            "kind": np.array([s["kind"] for s in sigs]), "kinds": [s["kinds"] for s in sigs], "t0": t0,
@@ -266,6 +266,7 @@ def load_day(data_dir, day: str, c: dict, source: str = "upstox") -> dict | None
     out["regime"] = np.array([str(f.get("regime") or "na") for f in facts])
     for name, style in c["strikes"].items():
         B = np.full((n, W), np.nan, np.float32)
+        A = np.full((n, W), np.nan, np.float32) if c.get("keep_ask") else None     # 3.37: the ask path (Fusion Lab)
         entry = np.full((n, len(delays)), np.nan, np.float32)
         buyv = np.zeros(n, np.float32)
         for i, s in enumerate(sigs):
@@ -287,6 +288,11 @@ def load_day(data_dir, day: str, c: dict, source: str = "upstox") -> dict | None
             row[ok] = val[j[ok]]
             row[(row <= 0) | ~np.isfinite(row)] = np.nan
             B[i] = row
+            if A is not None:
+                ra = np.full(W, np.nan)
+                ra[ok] = buy[j[ok]]
+                ra[(ra <= 0) | ~np.isfinite(ra) | (t0[i] + grid >= end)] = np.nan
+                A[i] = ra
             for di, d in enumerate(delays):
                 if d == 0:
                     entry[i, di] = float(t["entry"])
@@ -294,7 +300,7 @@ def load_day(data_dir, day: str, c: dict, source: str = "upstox") -> dict | None
                     jj = j[d] if d < len(j) else -1
                     entry[i, di] = buy[jj] if jj >= 0 and buy[jj] > 0 and t0[i] + d * 60 < end else np.nan
             buyv[i] = float(t["entry"]) * int(t["lot"] or 1)
-        out["strikes"][name] = {"bid": B, "entry": entry, "lot_value": buyv}
+        out["strikes"][name] = {"bid": B, "entry": entry, "lot_value": buyv, **({"ask": A} if A is not None else {})}
     return out
 
 

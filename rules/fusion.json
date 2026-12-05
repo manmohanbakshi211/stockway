@@ -1,5 +1,5 @@
 {
-  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only. 3.36 seeds: hand-written combos, written down before any result, each with ONE exit and entry delay (from the lists above); atoms by name without the threshold (the threshold comes from the training days); judged once on the unseen days, Bonferroni over the seeds; a seed whose fact is not recorded yet waits. max_day_spread: a recorded day whose median option spread (ask - bid over mid) is above this is left out and listed (normal days are 1-3%; 23 Nov 2026 was 9.4% with 43% of minutes unchanged: broken quotes).",
+  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only. 3.36 seeds: hand-written combos, written down before any result, each with ONE exit and entry delay (from the lists above); atoms by name without the threshold (the threshold comes from the training days); judged once on the unseen days, Bonferroni over the seeds; a seed whose fact is not recorded yet waits. max_day_spread: a recorded day whose median option spread (ask - bid over mid) is above this is left out and listed (normal days are 1-3%; 23 Nov 2026 was 9.4% with 43% of minutes unchanged: broken quotes). 3.37 entries: now, late n min, trail x% off the premium's low within w min, confirm5 (next 5-min close beyond the signal bar), retest tol ATR within w min. level_exits: [stop, target, trail, hold] on the chart (lab/levelplay.py): stop sigbar / swing / vwap / atr1 on 5-min closes; target next level or 2R; trail structure or chand:k ATR; hold min or until 15:15. Ways = entries x (exits + level_exits). Only now / late entries with premium exits can go to the paper account for now.",
   "source": "upstox",
   "strike": "atm",
   "delays": [
@@ -152,5 +152,65 @@
       "why": "Lots of room to the next daily / weekly level (in ATRs) and the stock has moved little the trade's way so far today: a fresh move with space, not a spent one."
     }
   ],
-  "max_day_spread": 0.06
+  "max_day_spread": 0.06,
+  "entries": [
+    [
+      "now"
+    ],
+    [
+      "late",
+      2
+    ],
+    [
+      "trail",
+      5,
+      15
+    ],
+    [
+      "confirm5"
+    ],
+    [
+      "retest",
+      0.15,
+      20
+    ]
+  ],
+  "level_exits": [
+    [
+      "sigbar",
+      "next",
+      null,
+      null
+    ],
+    [
+      "swing",
+      "2R",
+      null,
+      null
+    ],
+    [
+      "swing",
+      "next",
+      "structure",
+      null
+    ],
+    [
+      "vwap",
+      null,
+      "structure",
+      null
+    ],
+    [
+      "atr1",
+      null,
+      "chand:2",
+      null
+    ],
+    [
+      "swing",
+      null,
+      "chand:3",
+      120
+    ]
+  ]
 }
