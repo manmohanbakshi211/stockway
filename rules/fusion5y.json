@@ -1,5 +1,5 @@
 {
- "_note": "3.41 Fusion 5Y (lab/fusion5y.py): the Fusion judge on the 5-year Lab's 1-minute option history. since: first monthly file (raw_YYYY-MM); symbols null = every folder in data/lab5y/history except skip. Signals at 5-minute closes between first_min and last_min (minutes after 9:15): fresh breaks of the day's high / low (max_breaks_day a day each way), the opening range, yesterday's high / low, a 15-minute move over mom_atr x the 5-minute ATR, and the day's direction at trend_at. Bought at the next minute's open + the measured half-spread, sold at the close - it; buy_value Rs for the fixed fees. spread_model: half the bid-ask spread of at-the-money options on the recorded days (index 0/1 | premium bucket by edges | expiry day 0/1 or * for both), median; refresh it from new recorded days. Judge settings as rules/fusion.json.",
+ "_note": "3.41 Fusion 5Y (lab/fusion5y.py): the Fusion judge on the 5-year Lab's 1-minute option history. since: first monthly file (raw_YYYY-MM); symbols null = every folder in data/lab5y/history except skip. Signals at 5-minute closes between first_min and last_min (minutes after 9:15): fresh breaks of the day's high / low (max_breaks_day a day each way), the opening range, yesterday's high / low, a 15-minute move over mom_atr x the 5-minute ATR, and the day's direction at trend_at. Bought at the next minute's open + the measured half-spread, sold at the close - it; buy_value Rs for the fixed fees. spread_model: half the bid-ask spread of at-the-money options on the recorded days (index 0/1 | premium bucket by edges | expiry day 0/1 or * for both), median; refresh it from new recorded days. Judge settings as rules/fusion.json. 3.42 min_premium: a signal whose option costs under Rs 1 at entry is not counted (Rs 0.05-0.10 options turned +5,000% prints into averages). tick: the half-spread is never under half a tick.",
  "since": "2021-12",
  "symbols": null,
  "skip": [
@@ -352,5 +352,7 @@
   "days": 17,
   "signals": 84114,
   "_note": "index|premium bucket|expiry day: median half-spread % of at-the-money options at the bench's entries"
- }
+ },
+ "min_premium": 1.0,
+ "tick": 0.05
 }

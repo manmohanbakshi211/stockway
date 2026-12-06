@@ -307,6 +307,10 @@ def load(data_dir, day: str, c: dict) -> dict | None:
     except Exception:
         U = None
     D["X"], D["V"] = LP.ways_matrix(D, LP.ways(c), U, _rates(day))
+    mp = float(c.get("min_premium", 0) or 0)                # 3.42: a near-worthless option is not a trade
+    if mp > 0:
+        fp = D["strikes"]["atm"]["entry"][:, 0].astype(float)
+        D["V"][~(fp >= mp)] = False
     try:
         D["drag"] = LP.drag(D, _rates(day))
     except Exception:

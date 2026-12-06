@@ -72,6 +72,10 @@ def test_signals_facts_and_prices_from_history(tmp_path):
     assert (d["hs_pct"] > 0).all()                                      # every price carries the measured half-spread
     again = F5.extract(tmp_path, c, log=lambda m: None)
     assert again["made"] == 0 and again["kept"] == 2                    # cached per file
+    stale = tmp_path / "lab" / "fusion5y" / "AAA__raw_2026-10__v1.parquet"
+    stale.write_text("old")
+    F5.extract(tmp_path, c, log=lambda m: None)
+    assert not stale.exists()                                           # an older version's cache is cleared
 
 
 def test_the_judge_runs_on_history_and_writes_its_own_file(tmp_path):
@@ -112,3 +116,12 @@ def test_the_job_the_page_and_the_api_know_it():
     assert "/api/fusion5y" in js and 'data-src' in js
     from webapp import live_api
     assert any(getattr(r, "path", "") == "/api/fusion5y" for r in live_api.router.routes)
+
+
+def test_paise_options_are_not_trades_and_a_tick_is_the_floor():
+    """3.42 (6 Dec 2026): the 5-year 'cheap expiry week' gain came from options bought for paise (+5,000% prints)."""
+    m = F5.cfg()["spread_model"]
+    assert F5.half_spread(m, False, 0.10, False) == 0.25                 # half of a Rs 0.05 tick on a Rs 0.10 option
+    assert F5.half_spread(m, True, 150.0, False) < 0.005                 # a liquid option keeps its measured spread
+    assert F5.cfg()["min_premium"] >= 1 and FL.cfg()["min_premium"] >= 1
+    assert F5.CACHE_V == "v2"

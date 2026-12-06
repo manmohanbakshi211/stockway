@@ -120,6 +120,21 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.42: the "cheap expiry week" candidate fails its stress test; paise options are no longer trades (6 Dec 2026)
+- **Mandeep (6 Dec, 07:36):** "Ye jo setup hai nazar rakhne wala isko explain karo toh". Explaining it meant looking at
+  its biggest trades: the 5-year gain came from a handful of options bought for paise (HDFCBANK 30 Mar 2026 +7,718%,
+  NTPC 29 Mar 2022 +5,920%, COFORGE 25 Aug 2026 +4,875%, premiums 0.003-0.19% of the stock price), and the recorded
+  days' +7.6% from 23 Nov's Rs 0.05 options (ICICIBANK PE +5,754%).
+- **Stress test** (IV < 23.7 and < 7 days to expiry, round-figure stop / target, unseen Nov 2024 - Dec 2026):
+  as found +3.65% a signal (49 of 112 days green); each trade capped at +300% -1.73%; premium at least 0.3% of the
+  price -2.52%; not on expiry day +0.87%; a typical trade (median) -9.9%. **Failed.** The written combo stays (it was
+  written down before its recorded-days test) and is now judged without paise options.
+- **Gun fixes:** a signal whose option costs under Rs 1 at entry is not counted (`min_premium` in rules/fusion.json and
+  rules/fusion5y.json); Fusion 5Y's modelled half-spread is never under half a Rs 0.05 tick (a Rs 0.10 option = 25%);
+  the entry premium is a fact (`prem_rs`). The 5-year cache moves to v2: the Mac re-reads all history on the next
+  night (older cache files are cleared by the job); the first 5-year result was taken off the Mac until then.
+- Tests: 977 passed (2 new); Lab regression 3862 / 3862 identical.
+
 ## 3.41: Fusion 5Y: the same judge on five years of option history (6 Dec 2026)
 - **Mandeep (6 Dec, 02:38):** "Okay banado", after the comparison with StockMock / AlgoTest: test on years of history,
   not only the 17 recorded days.

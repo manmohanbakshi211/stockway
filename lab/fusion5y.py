@@ -39,7 +39,7 @@ from . import multiverse as MV
 ROOT = Path(__file__).resolve().parents[1]
 CFG_FILE = ROOT / "rules" / "fusion5y.json"
 CACHE = Path("lab") / "fusion5y"
-CACHE_V = "v1"
+CACHE_V = "v2"                   # v2 (3.42): tick floor on the half-spread, minimum premium, prem_rs
 OUT, RUNS = "fusion5y.json", "fusion5y_runs.jsonl"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 INDEX = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
@@ -76,7 +76,13 @@ def expiry_of(stem: str) -> dt.date:
 
 
 # ------------------------------------------------------------------ the half-spread (measured on recorded days)
-def half_spread(model: dict, is_index: bool, prem: float, expiry_day: bool) -> float:
+def half_spread(model: dict, is_index: bool, prem: float, expiry_day: bool, tick: float = 0.05) -> float:
+    """3.42: never under half a tick (Rs 0.05): a Rs 0.10 option cannot trade tighter than one tick wide."""
+    hs = _half_spread(model, is_index, prem, expiry_day)
+    return max(hs, (tick / 2) / prem) if prem > 0 else hs
+
+
+def _half_spread(model: dict, is_index: bool, prem: float, expiry_day: bool) -> float:
     """Fraction of the price (e.g. 0.006 = 0.6%) half the bid-ask spread was on the recorded days for an at-the-money
     option of that kind, premium and expiry day; the coarser cell when the fine one had few quotes."""
     edges = [e for e in model["edges"] if e is not None]
@@ -226,7 +232,9 @@ def day_rows(sym: str, day: str, g: pd.DataFrame, prev: dict | None, exp: dt.dat
         op = O[k, e]
         if not (np.isfinite(op) and op > 0 and np.isfinite(V[k, e]) and V[k, e] > 0):
             continue                                              # the option did not trade in the entry minute
-        hs = half_spread(model, sym in INDEX, float(op), dte < 1)
+        if op < float(c.get("min_premium", 1.0)):
+            continue                                              # 3.42: a near-worthless option is not a trade
+        hs = half_spread(model, sym in INDEX, float(op), dte < 1, float(c.get("tick", 0.05)))
         path = np.full(W, np.nan)
         seg = C[k, e: min(375, e + W)]
         path[: len(seg)] = seg
@@ -238,6 +246,7 @@ def day_rows(sym: str, day: str, g: pd.DataFrame, prev: dict | None, exp: dt.dat
         A[0] = op * (1 + hs)
         f = _facts(sym, day, m, d, spot, iv, O, C, V, OI, atm, strike, sides, prev, dte, float(op))
         f["hs_pct"] = hs * 100
+        f["prem_rs"] = float(op)
         try:
             f.update(FL.vote_facts(rows1[: e], "up" if d > 0 else "down", t_open + 60 * e, prev))
         except Exception:
@@ -324,6 +333,12 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
     ways = LP.ways(c)
     cache = Path(data_dir) / CACHE
     cache.mkdir(parents=True, exist_ok=True)
+    for old in cache.glob("*__v*.*"):                      # the cache of an older code version is of no use any more
+        if not old.stem.endswith(f"__{CACHE_V}"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
     t0, made, kept, failed = time.time(), 0, 0, 0
     src = sources(data_dir, c)
     if only:
