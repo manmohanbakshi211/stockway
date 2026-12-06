@@ -1144,6 +1144,7 @@ class LiveEngine:
             self._prof["Analysis of every symbol"] = time.perf_counter() - t1
             self._temperature_tick(now)              # 3.32: which side has the heat, and how hot (live/temperature.py)
             self._moments_tick(now)                  # 3.35: every 5 minutes, every read kept (live/moments.py)
+            self._nazar_tick(now)                    # 3.43: the Nazar list, movements of its names (live/nazar.py)
             if open_ and self._scan_in_background():
                 self._scan_bg(now, lc)                       # 2.81: its own thread (it held the loop 5-8 s every 5 minutes)
                 self._scan_drain()                           # its alerts are raised here, in the loop, as before
@@ -1567,6 +1568,21 @@ class LiveEngine:
         except Exception as e:
             if self._every("moments_err", 600, clock_time=False):
                 self.log(f"Moment record skipped: {e}")
+
+    def _nazar_tick(self, now=None):
+        """3.43: the Nazar list (live/nazar.py): built after the close for the next session, refreshed before the open,
+        and during the session each listed name is checked for a movement. Never for a practice source."""
+        from .practice import PRACTICE
+        if self.source in PRACTICE:
+            return
+        try:
+            if getattr(self, "nazar", None) is None:
+                from .nazar import Nazar
+                self.nazar = Nazar(self)
+            self.nazar.tick(now)
+        except Exception as e:
+            if self._every("nazar_err", 600, clock_time=False):
+                self.log(f"Nazar list skipped: {e}")
 
     def _temperature_tick(self, now):
         """3.32: the market's temperature (red / green side, heat) every minute, with today's readings kept for the chart."""
@@ -3772,6 +3788,12 @@ class LiveEngine:
             except Exception as e:
                 if self._every("line_book_err", 3600, clock_time=False):
                     self.log(f"Line book rebuild: {e}")
+            try:                                     # 3.43: the Nazar list while the scanner rests (closed / before the open)
+                if not self.running and self._every("nazar_watch", 60, clock_time=False):
+                    self._nazar_tick(dt.datetime.now(IST))
+            except Exception as e:
+                if self._every("nazar_watch_err", 3600, clock_time=False):
+                    self.log(f"Nazar list: {e}")
             try:                                     # 2.42: a safe copy of the databases once a day after the close
                 from . import backup
                 backup.tick(self)

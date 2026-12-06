@@ -1580,6 +1580,16 @@ async def live_paper_settings(request: Request):
     return {"ok": True, **upd}
 
 
+@router.get("/api/nazar")
+def nazar_view():
+    """3.43 Nazar list (live/nazar.py): the supervised list (indices, sectors, stocks with why) and today's movements."""
+    e = engine()
+    if getattr(e, "nazar", None) is None:
+        e._nazar_tick()
+    n = getattr(e, "nazar", None)
+    return clean(n.view() if n is not None else {"phase": None, "items": [], "feed": [], "why": "not started (practice source)"})
+
+
 @router.get("/api/watchlist")
 def watchlist_view():
     from live import watchlist

@@ -3963,6 +3963,7 @@ async function pageWatchlist() {
       <form id="wl-add" class="btn-row" style="margin:0"><input id="wl-sym" list="wl-syms" placeholder="Add symbol, e.g. RELIANCE" autocomplete="off" style="min-width:220px">
         <datalist id="wl-syms">${[...(syms.indices || []), ...(syms.stocks || [])].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
         <button class="btn primary">Add</button></form></div>
+    <div id="nz-body"></div>
     <div id="wl-body"><p class="muted">Loading…</p></div>`;
   $("#wl-add").onsubmit = async (e) => { e.preventDefault(); const v = $("#wl-sym").value.trim().toUpperCase(); if (!v) return;
     try { await post("/api/watchlist", { add: v }); $("#wl-sym").value = ""; toast(`${v} added`); tick(); } catch (err) { toast(err.message); } };
@@ -3977,12 +3978,32 @@ async function pageWatchlist() {
   });
   const tick = async () => {
     if (state.page !== "watchlist") return;
+    try { const nz = await api("/api/nazar"); if (state.page === "watchlist") drawNazar(nz); } catch (e) { /* the list is optional */ }
     try { const w = await api("/api/watchlist"); if (state.page !== "watchlist") return; drawWatchlist(w); }
     catch (e) { const el = $("#wl-body"); if (el) el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
     if (state.page !== "watchlist") return;
     clearTimeout(L.pageTimer); L.pageTimer = setTimeout(tick, 3000);
   };
   tick();
+}
+
+/* 3.43 Nazar list: indices, sectors and stocks under watch, why each is there, and today's movements */
+function drawNazar(n) {
+  const el = $("#nz-body"); if (!el || !n || !n.items) return;
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "SUMMARY") return;
+  const pc = (v) => v == null ? "" : ` <span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${v.toFixed(2)}%</span>`;
+  const KIND = { index: "Index", sector: "Sector", stock: "Stock" };
+  const item = (v) => `<li class="nz-item"><div><span class="pill">${KIND[v.kind] || v.kind}</span> ${v.kind === "sector" ? `<b>${esc(v.sym)}</b>` : `<a href="#/chart?s=${encodeURIComponent(v.sym)}"><b>${esc(v.sym)}</b></a>`}${pc(v.chg_pct)}${v.last ? ` <span class="pill ${v.last.side === "up" ? "p-up" : v.last.side === "down" ? "p-down" : "p-amber"}" title="${esc(v.last.words)}">moved ${hm(v.last.ts)}</span>` : ""}</div>
+      <small class="muted">${esc((v.reasons || []).map((r) => r.words).join(" · "))}</small></li>`;
+  const feed = (n.feed || []).slice(0, 30).map((f) => `<tr><td class="nw">${hm(f.ts)}</td><td><span class="pill ${f.side === "up" ? "p-up" : f.side === "down" ? "p-down" : "p-amber"}">${f.side === "up" ? "▲" : f.side === "down" ? "▼" : "●"}</span> <b>${esc(f.sym)}</b> ${esc(f.words)}${f.chg_pct != null ? pc(f.chg_pct) : ""}<br><small class="muted">on the list: ${esc((f.why_listed || []).join(" · "))}</small></td></tr>`).join("");
+  const nStocks = n.items.filter((v) => v.kind === "stock").length;
+  el.innerHTML = `<section class="panel" style="margin:12px 0">
+    <div class="toolbar" style="margin:0"><h2 style="margin:0">👀 Nazar list <small class="muted">${n.for_day ? "for " + esc(n.for_day) : ""}</small></h2>
+      <small class="muted">${esc(n.phase_words || "")}${n.telegram ? " · movements also on Telegram (at most a few an hour)" : ""}</small></div>
+    <ul class="plain nz-list">${n.items.map(item).join("") || `<li class="muted">Building…</li>`}</ul>
+    <p class="small muted" style="margin:6px 0 0">${nStocks} stocks, chosen by: results / board meetings, filings since the close, breaks from their peers, expected open gap, in play at 09:20, movers, Focus alerts and your watchlist. It says where a move may come, not which way. Information only.</p>
+    ${feed ? `<h3 style="margin:12px 0 4px">Movements today</h3><div class="table-wrap"><table><tbody>${feed}</tbody></table></div>` : n.phase === "live" ? `<p class="small muted">No movement in a listed name yet today.</p>` : ""}
+  </section>`;
 }
 
 function drawWatchlist(w) {

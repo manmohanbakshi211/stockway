@@ -1006,3 +1006,8 @@ details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
   .act { grid-template-columns: 14px 1fr; }
   .act-text, .act-num { grid-column: 2; text-align: left; }
 }
+
+/* 3.43 Nazar list */
+.nz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; margin: 10px 0 0; }
+.nz-item { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.18)); min-width: 0; }
+.nz-item small { display: block; overflow-wrap: anywhere; }

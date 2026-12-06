@@ -1,0 +1,127 @@
+{
+  "_note": "Nazar list (live/nazar.py, 3.43): one supervised list of indices, stocks and sectors for the next session, built after the close, refreshed before the open and during the session, with a movement notice when a listed name starts to move. sources: why a name joins the list (w = weight; the list keeps the indices, your watchlist, then the highest scores up to max_stocks). triggers: what counts as a movement during the session (each fires once a day each way unless repeat_min). telegram: which movements reach the phone, at most max_per_hour, a name at most once per cooldown_min; list_at sends the day's list once before the open. Information only: nothing here trades.",
+  "indices": [
+    "NIFTY",
+    "BANKNIFTY",
+    "FINNIFTY",
+    "MIDCPNIFTY",
+    "SENSEX"
+  ],
+  "max_stocks": 15,
+  "max_sectors": 4,
+  "rebuild_min": {
+    "closed": 15,
+    "pre": 5,
+    "live": 5
+  },
+  "check_s": 60,
+  "pre_from": "07:30",
+  "sources": {
+    "manual": {
+      "on": true,
+      "w": 5,
+      "words": "on your watchlist"
+    },
+    "results_day": {
+      "on": true,
+      "w": 4,
+      "words": "results / board meeting",
+      "w_other": 2
+    },
+    "filing": {
+      "on": true,
+      "w": 4,
+      "labels": [
+        "Results",
+        "Order win",
+        "M&A",
+        "Red flag",
+        "Buyback",
+        "Bonus / split",
+        "Resignation",
+        "Fund raising"
+      ]
+    },
+    "peer_break": {
+      "on": true,
+      "w": 3,
+      "min_gap_pct": 2.0
+    },
+    "open_gap": {
+      "on": true,
+      "w": 3,
+      "min_gap_pct": 0.8
+    },
+    "inplay": {
+      "on": true,
+      "w": 3,
+      "top": 10
+    },
+    "movers": {
+      "on": true,
+      "w": 2,
+      "top": 6
+    },
+    "focus": {
+      "on": true,
+      "w": 2
+    },
+    "sector_heat": {
+      "on": true,
+      "hot": 80,
+      "cold": 20
+    }
+  },
+  "triggers": {
+    "after": "09:30",
+    "day_break": {
+      "on": true
+    },
+    "orb_break": {
+      "on": true,
+      "orb_min": 15
+    },
+    "prev_break": {
+      "on": true
+    },
+    "vol_burst": {
+      "on": true,
+      "rel_vol": 3.0,
+      "ret5_pct": 0.6,
+      "repeat_min": 30
+    },
+    "news": {
+      "on": true
+    },
+    "peer_break": {
+      "on": true,
+      "gap_pct": 2.5
+    },
+    "bigmove": {
+      "on": true,
+      "band": "high",
+      "every_min": 5
+    },
+    "sector_turn": {
+      "on": true,
+      "hot": 80,
+      "cold": 20
+    }
+  },
+  "telegram": {
+    "on": true,
+    "max_per_hour": 6,
+    "cooldown_min": 30,
+    "list_at": "09:00",
+    "kinds": [
+      "day_break",
+      "prev_break",
+      "orb_break",
+      "vol_burst",
+      "news",
+      "peer_break",
+      "sector_turn"
+    ]
+  },
+  "keep_feed": 300
+}

@@ -185,6 +185,17 @@ def _inplay(e):
             "num": f"{len(rows)} stocks" if rows else None}
 
 
+def _nazar(e):
+    n = getattr(e, "nazar", None)
+    st = getattr(n, "state", None) or {}
+    items = st.get("items") or {}
+    if not items:
+        return {"state": "idle", "text": "built after the close, refreshed before the open and in the session"}
+    feed_today = [f for f in st.get("feed") or [] if f.get("ts", 0) > time.time() - 86400]
+    return {"state": "ok", "text": f"for {st.get('for_day')} ({st.get('phase')})", "at": st.get("built_at"),
+            "num": f"{len(items)} names, {len(feed_today)} movements"}
+
+
 def _gift(e):
     g = getattr(e, "gift", None)
     v = (g.get() or {}) if g is not None else {}
@@ -294,6 +305,7 @@ LIVE = [
     ("opengap", "Opening estimate", "live", "background", "where Nifty opens, graded at 9:15", _gap),
     ("expmove_now", "Expected move today", "live", "background", "today's index size before the open", _expmove),
     ("inplay", "In play today", "live", "live", "stocks most likely to make the big moves", _inplay),
+    ("nazar", "Nazar list", "live", "live", "indices, sectors and stocks under watch; a notice when one moves", _nazar),
     ("gift", "GIFT Nifty", "live", "background", "NSE IX near-month future", _gift),
     ("alerts", "Alert detectors", "alerts", "live", "every detector on every symbol", _alerts),
     ("s_bigmove", "Big move reading", "alerts", "shadow", "chance of a 20% option move, on each alert", _shadow("bigmove", "")),

@@ -608,6 +608,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       "paper account Fusion pick; paper only"))
     except Exception as e:
         out.append(_c("fusion_lab", "Fusion Lab", False, f"could not load: {e}"))
+    try:                                                  # 3.43: the Nazar list
+        from live import nazar as _nz43
+        c43 = _nz43.cfg()
+        es43 = inspect.getsource(_eng.LiveEngine)
+        ok43 = ("self._nazar_tick(now)" in es43 and "PRACTICE" in inspect.getsource(_eng.LiveEngine._nazar_tick)
+                and int(c43.get("max_stocks", 0)) > 0 and int((c43.get("telegram") or {}).get("max_per_hour", 0)) > 0)
+        out.append(_c("nazar", "Nazar list: indices, sectors and stocks under watch, a notice when one moves (3.43)", ok43,
+                      f"up to {c43.get('max_stocks')} stocks + {len(c43.get('indices') or [])} indices + {c43.get('max_sectors')} sectors; "
+                      f"Telegram at most {(c43.get('telegram') or {}).get('max_per_hour')} an hour; never for a practice source; "
+                      "information only"))
+    except Exception as e:
+        out.append(_c("nazar", "Nazar list", False, f"could not load: {e}"))
     try:                                                  # 3.41: Fusion 5Y
         from lab import fusion5y as _f541, proc as _pr41
         c41 = _f541.cfg()

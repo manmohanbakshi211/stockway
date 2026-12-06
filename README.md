@@ -120,6 +120,33 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.43: Nazar list: indices, sectors and stocks under watch before, during and after the session (6 Dec 2026)
+- **Mandeep (6 Dec, 18:20):** "jaise hume co relation, news events or aur bhi jo new features add kiya hai toh kya ab app
+  closed market ya new session se pehle ya session ke dauran koi index, stocks or sectors ki watch list ka supervision
+  mein rakhega taaki agar koi movement aaye to pata chal jaaye". Until now the pieces sat on separate pages (pre-market
+  brief, GIFT gap, in play at 09:20, mover sweep, filings, results calendar, peer breaks, big-move reading, sector heat)
+  and the Watchlist only held your names plus Focus alerts and the most active stocks, with no notice when one moved.
+- **Gun / bullet split:** gun = `live/nazar.py` (phases, one list with reasons, the movement checks, the Telegram
+  limits, the store); bullets = `rules/nazar.json` (which sources, their weights, list sizes, which movements count,
+  Telegram per hour / cool-down / the 09:00 list).
+- **Phases** (trading days from rules/health.json): closed (after 15:30, weekends, holidays) = the list for the NEXT
+  session; pre (07:30-09:15) = plus where each stock should open; live (09:15-15:30) = plus in play, movers, Focus
+  alerts, and every minute each listed name is checked.
+- **Why a name joins** (each with its words on the page): the indices (with today's expected move; Nifty with GIFT's
+  gap); your watchlist; results today (weight 4) or another board meeting (2); a filing since the last close (results,
+  order win, M&A, red flag, buyback, bonus / split, resignation, fund raising) with how that kind moved stocks before
+  (news reaction book); a break from its peers (2%+ against its closest peers); the expected open gap (0.8%+, before
+  the open); in play at 09:20 (top 10); the hottest movers; Focus alerts; sectors hot (80+ of 100) or cold (20 or less).
+  F&O names only; up to 15 stocks (your watchlist first), 5 indices, 4 sectors.
+- **Movements** (after 09:30, each once a day each way): a break of the day's high / low, of the opening range, of
+  yesterday's high / low (not a gap that opened beyond it), a volume burst (3x volume and 0.6% in 5 minutes, again after
+  30 minutes), a new filing, a break from its peers (2.5%+), a high big-move reading (every 5 minutes; size, not
+  direction), a sector turning hot or cold. Shown on the Watchlist page (Nazar list + Movements today) and sent to
+  Telegram (at most 6 an hour, a name once per 30 minutes; the day's list once at 09:00), each with why the name was on
+  the list and "Information only, not a trade". Never for a practice source (sim / replay).
+- **Where:** Watchlist page (top); System > Activity "Nazar list"; self-check "nazar".
+- Tests: 984 passed (7 new in `tests/test_nazar_343.py`); Lab regression 3862 / 3862 identical; headless Watchlist, Activity, System 1280 / 390 clean.
+
 ## 3.42: the "cheap expiry week" candidate fails its stress test; paise options are no longer trades (6 Dec 2026)
 - **Mandeep (6 Dec, 07:36):** "Ye jo setup hai nazar rakhne wala isko explain karo toh". Explaining it meant looking at
   its biggest trades: the 5-year gain came from a handful of options bought for paise (HDFCBANK 30 Mar 2026 +7,718%,
