@@ -1232,7 +1232,8 @@ def analyst_run():
 
 # ---- 2.60 mass search (lab/mass.py): every single / paired condition x window x exit, walk-forward by month
 def _mass_dir(lab: str):
-    return ROOT / "data" / "lab5y" if lab == "5y" else ROOT / "data"
+    from lab import fiveroot
+    return fiveroot.five_root(ROOT / "data") if lab == "5y" else ROOT / "data"        # 3.46: the 5-year library's home
 
 
 @app.get("/api/lab/mass")
@@ -1261,7 +1262,8 @@ def packs_view():
 def factory_rules_detail(ids: str = "", lab: str = "1y"):
     """2.49 (Lab page): saved rules by id with their results split by stock / index (factory_sym.json). Read-only."""
     from lab import factory as F
-    d = ROOT / "data" if lab != "5y" else ROOT / "data" / "lab5y"
+    from lab import fiveroot
+    d = ROOT / "data" if lab != "5y" else fiveroot.five_root(ROOT / "data")          # 3.46
     rules = F.load(d).get("rules", {})
     syms = F.load_by_sym(d)
     out = {}
@@ -1473,7 +1475,7 @@ class Dhan5y(StockHist):
     def should_auto_start(self) -> bool:
         """Resume by itself: app reopened, network back, new day's budget, new token. Not after a Stop by hand today,
         and (2.95) not in market hours: the same window as the nightly Lab (15 min before the open to 5 min after)."""
-        from lab import dhan_budget, dhan_token
+        from lab import dhan_budget, dhan_token, fiveroot
         c = _lab_cfg()
         if self.running() or not (c.get("dhan_client_id") and c.get("dhan_token")) or dhan_token.is_dead():
             return False
@@ -1481,7 +1483,7 @@ class Dhan5y(StockHist):
             return False
         if self.user_stop == dt.date.today().isoformat():
             return False
-        if not any((ROOT / "data" / "lab5y" / "history").glob("*/raw_????-??.parquet")):
+        if not any((fiveroot.five_root(ROOT / "data") / "history").glob("*/raw_????-??.parquet")):
             return False                                   # never started by hand: don't begin on its own
         if dhan_budget.used() >= dhan_hist_cap():
             return False

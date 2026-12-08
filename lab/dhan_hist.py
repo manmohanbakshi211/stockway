@@ -53,7 +53,8 @@ _man_lock = threading.Lock()
 
 
 def root(data_dir) -> Path:
-    d = Path(data_dir) / LAB5Y
+    from . import fiveroot
+    d = fiveroot.five_root(data_dir)                    # 3.46: the 5-year library's home (default <data_dir>/lab5y; override via data/paths.json)
     (d / "history").mkdir(parents=True, exist_ok=True)
     return d
 
@@ -469,8 +470,9 @@ def download(dhan, data_dir, stocks=None, log=print, should_stop=lambda: False, 
                 log(f"Today's Dhan budget is used ({B.used():,} calls). It continues by itself after midnight.")
                 result = "budget"
                 break
-            if shutil.disk_usage(r).free / 1e9 < MIN_FREE_GB:
-                log(f"Less than {MIN_FREE_GB:.0f} GB free on the Mac: download paused. Free some space and press Update.")
+            from . import fiveroot
+            if shutil.disk_usage(r).free / 1e9 < fiveroot.five_min_free_gb():
+                log(f"Less than {fiveroot.five_min_free_gb():.0f} GB free where the 5-year library lives: download paused. Free some space and press Update.")
                 result = "disk"
                 break
             try:
