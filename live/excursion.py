@@ -45,7 +45,8 @@ def _acct(source: str, base: str) -> str:
 
 def day_rows(db_path, data_dir, source: str, day: str) -> list:
     """Every closed paper trade of `day` (all accounts of `source`) with its peak / worst / time to peak."""
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    con = _store.db_ro(db_path)                 # 3.46: through store, read-only
     try:
         cols = ["id", "source", "sym", "opt_key", "label", "lot", "lots", "qty", "entry", "exit", "net", "costs",
                 "entry_ts", "exit_ts", "dir", "reason", "alert_id", "manual", "mode"]
@@ -90,7 +91,8 @@ def day_rows(db_path, data_dir, source: str, day: str) -> list:
 
 
 def _days(db_path, source: str) -> list:
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    con = _store.db_ro(db_path)                 # 3.46: through store, read-only
     try:
         return [d for (d,) in con.execute("SELECT DISTINCT day FROM paper WHERE status='closed' AND (source=? OR source LIKE ?) "
                                           "ORDER BY day", (source, source + "#%"))]

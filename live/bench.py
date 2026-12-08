@@ -148,8 +148,8 @@ class BenchDB:
 
     def reader(self) -> sqlite3.Connection:
         """A separate read-only connection (close it when done): reads never wait for, or block, the bench's writes."""
-        c = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False, timeout=30)
-        c.row_factory = sqlite3.Row
+        from . import store as _store
+        c = _store.db_ro(self.path)             # 3.46: through store (same URI args; check_same_thread stays the module default)
         return c
 
     def migrate_from(self, store):

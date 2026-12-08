@@ -57,7 +57,8 @@ def db_path(data_dir) -> Path:
 def connect(data_dir, ro: bool = False) -> sqlite3.Connection:
     p = db_path(data_dir)
     if ro:
-        c = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30)
+        from . import store as _store
+        c = _store.db_ro(p)                       # 3.46: through store, read-only
     else:
         p.parent.mkdir(parents=True, exist_ok=True)
         c = sqlite3.connect(str(p), timeout=30)
@@ -149,8 +150,8 @@ def build_day(data_dir, day: str, source: str = "upstox", log=print, should_stop
         note = "no recording for the day"
     rows = []
     if note is None:
-        b = sqlite3.connect(f"file:{bdb}?mode=ro", uri=True, timeout=30)
-        b.row_factory = sqlite3.Row
+        from . import store as _store
+        b = _store.db_ro(bdb)                  # 3.46: through store, read-only (row_factory set inside)
         try:
             sigs = {r["sig"]: dict(r) for r in b.execute(
                 "SELECT sig, ts, sym, kind, variant, direction FROM bench_signals WHERE source=? AND day=?", (source, day))}

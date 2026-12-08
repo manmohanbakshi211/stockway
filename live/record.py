@@ -71,6 +71,11 @@ class Recorder:
         self.day = day                            # 2.79: which day this recording is (the daily summary checks it)
         self.window = None if source == "sim" else session_window(day)      # 2.42: no stale night / after-close prices
         self.db = sqlite3.connect(str(self.path), check_same_thread=False)
+        try:                                       # 3.46: same durability behaviour as live/store.py's live.db
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.Error:
+            pass
         self.closed = False                       # 2.48: set by close()
         self.lock = threading.Lock()
         with self.lock:

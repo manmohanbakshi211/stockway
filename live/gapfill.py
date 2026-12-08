@@ -36,7 +36,8 @@ def recording_bars(path: Path, t0: float, t1: float) -> dict[str, list[list]]:
     if not Path(path).exists():
         return {}
     out: dict[str, list[list]] = {}
-    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    from . import store as _store
+    con = _store.recording_ro(path)          # 3.46: through store, read-only
     try:
         for a, b in _slices(t0, t1, SLICE_S):              # 2.99: short reads; the live recorder writes in between
             for s, t, o, h, l, c, v in con.execute("SELECT sym, t, o, h, l, c, v FROM bars WHERE t >= ? AND t < ? ORDER BY t",
@@ -69,7 +70,8 @@ def recording_hist(path: Path, since: float, until: float) -> dict[str, list[tup
     if not Path(path).exists():
         return {}
     out: dict[str, list[tuple]] = {}
-    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    from . import store as _store
+    con = _store.recording_ro(path)          # 3.46: through store, read-only
     try:
         for a, b in _slices(since, until, SLICE_S):          # 2.99: short reads; the live recorder writes in between
             for ts, k, ltp, vol, oi, iv in con.execute(

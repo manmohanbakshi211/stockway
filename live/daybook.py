@@ -179,7 +179,8 @@ def load_bars(data_dir, base: str, day: str, syms) -> dict:
     s = rec / f"{base}_{day}.sqlite"
     if s.exists() and syms - set(out):
         try:
-            con = sqlite3.connect(f"file:{s}?mode=ro", uri=True, timeout=5)
+            from . import store as _store
+            con = _store.recording_ro(s)              # 3.46: through store, read-only
             qs = ",".join("?" * len(syms))
             for r in con.execute(f"SELECT sym, t, o, h, l, c FROM bars WHERE sym IN ({qs}) ORDER BY t", tuple(syms)):
                 if r[0] not in out or out.get("_sqlite_" + r[0]):

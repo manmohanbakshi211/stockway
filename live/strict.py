@@ -157,7 +157,8 @@ def bench_rows(data_dir, source: str = "upstox") -> list:
     p = Path(data_dir) / "bench.db"
     if not p.exists():
         return []
-    c = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    c = _store.db_ro(p)                     # 3.46: through store, read-only
     try:
         cur = c.execute("SELECT day, kind, variant, style, r_mult, net, source FROM bench_trades "
                         "WHERE source IN (?, ?) AND exit_ts IS NOT NULL", (source, f"{source}#coin"))

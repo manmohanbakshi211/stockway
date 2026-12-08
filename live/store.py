@@ -223,3 +223,28 @@ class Store:
             self.db.execute("DELETE FROM paper WHERE source=?", (source,))
             self.db.commit()
             self._pver += 1
+
+
+def recording_ro(path) -> "sqlite3.Connection":
+    """3.46: a read-only connection to a day's recording, for the live process.
+
+    Opened read-only, so it can never hold the recorder's write lock or touch its
+    journal/WAL while it reads (a read-write connection opened on a file that another
+    thread in this process is writing can). Callers close it when done.
+    """
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    try:
+        c.execute("PRAGMA cache_size=-1024")
+    except sqlite3.Error:
+        pass
+    return c
+
+
+def db_ro(path) -> "sqlite3.Connection":
+    """3.46: a read-only connection to one of the app's database files (live.db, bench.db, ...),
+    for code that only needs to read it. Read-only means it can never break the file's WAL
+    state from this process; close it when done.
+    """
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+    c.row_factory = sqlite3.Row
+    return c

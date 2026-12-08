@@ -197,7 +197,8 @@ def history(db_path, data_dir, before: str, source: str = "upstox", c: dict | No
     c = c or cfg()
     qc = QL.cfg()
     clip = float(qc["clip"])
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    con = _store.db_ro(db_path)                 # 3.46: through store, read-only
     try:
         raw = con.execute(
             "SELECT o.day, o.ts, o.sym, o.kind, o.is_index, o.direction, o.o60, "

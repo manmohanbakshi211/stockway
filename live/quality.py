@@ -105,7 +105,8 @@ def score(model: dict, kind: str, is_index, ts: float, c: dict | None = None) ->
 def learn(db_path, day: str, source: str = "upstox", c: dict | None = None) -> dict:
     """The model for `day`: every graded alert of the days before it (read-only)."""
     c = c or cfg()
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    con = _store.db_ro(db_path)                 # 3.46: through store, read-only
     try:
         q = ("SELECT kind, is_index, ts, o60 FROM outcomes WHERE source=? AND day < ? AND o60 IS NOT NULL "
              "AND resolved_ts - ts >= ?")
@@ -221,7 +222,8 @@ def compare(db_path, since: str, source: str = "upstox", c: dict | None = None) 
     would send, each graded by its option 60 minutes later (clipped as in the score)."""
     c = c or cfg()
     clip = float(c["clip"])
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+    from . import store as _store
+    con = _store.db_ro(db_path)                 # 3.46: through store, read-only
     try:
         rows = con.execute(
             "SELECT a.day, a.severity, a.data, o.o60, o.resolved_ts - o.ts FROM alerts a LEFT JOIN outcomes o "

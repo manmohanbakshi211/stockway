@@ -70,7 +70,8 @@ def run(data_dir, day: str | None = None, log=print) -> dict:
         dst = out_dir / name
         tmp = out_dir / (name + ".tmp")
         t0 = time.time()
-        s = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=30)
+        from . import store as _store
+        s = _store.db_ro(src)                    # 3.46: through store, read-only
         d = sqlite3.connect(str(tmp))
         try:
             s.backup(d, pages=4096, sleep=0.01)
