@@ -120,6 +120,34 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.45.1: research note: where each piece fits, three new placements tested (8 Dec 2026)
+- **Mandeep (8 Dec, 16:20):** "ek baar humne jo bhi banaya hai vo check karo ki konsi puzzle piece kaha better place
+  hoke edge de sakta hai ... itna sab kuch toh bhot se traders ke paas ni hota. phir bhi hum ek edge tak nahi pahuche".
+- **The map** (what each family answers, as measured on data it never saw):
+  - Which way (direction): Disha, Candlecast, Fortune, Daily Radar's direction, day type, MTF chart reads, indicators,
+    transcript votes, MindGame, footprint, OI / PCR, participant OI, peers, rub-off: 49-54% everywhere. The conviction
+    model's 50+ alerts are the one lead (+20% before -20% 62-65%), about one a day, too few days yet.
+  - How big / when (size): Big move ahead AUC 0.81, Market Heat rank 0.39, Daily Radar big days AUC 0.70, expected move
+    0.30, results in market hours 3.5x a normal hour: these work.
+  - Is the option cheap for the coming move: the 1.5x straddle range held 78-81%; the market prices size well, which
+    is why the only 5-year positive is the expiry-day seller.
+  - Cost: index half-spread 0.12-0.26%, stocks 0.5-1.1%, expiry-day stock options 5-12%.
+  - Exits decide who catches the few big trades; none fixes the average (3.44, 3.45).
+  - The judges (Lab, Fusion, Multiverse, Fusion 5Y, test bench, luck tests) work: they are why every claim above is known.
+- **Placement 1, size first then the side** (`tools/research/puzzle_1208.py side`, the big-move data, unseen months
+  Apr - Dec 2026, 1.39 million moments): in the top 1% of size scores one side goes +20% first 76% of the time, but
+  the side is a coin flip: the call won 46.8%; the side models named it 51.7%; momentum 50-51%; the day's move 52.4%;
+  Nifty's move 49.5%; gap 51.5%; IV / OI change 49-52%. **Knowing a move is coming does not tell its side.**
+- **Placement 2, size without a side: the straddle** (`... strad`, top 1%, one a stock a day, both legs at the measured
+  spreads, fees 0.6%): expiry day gross +11.8% but net -6.9% (median spread) / -21.4% (75th percentile); 1-3 days before
+  expiry +1.2% / +0.6% (median trade -2.4%: the cheap-expiry-week pattern that failed in 3.42); stocks more than 3 days
+  from expiry -1.3% / -1.9%, median -3.5%, day sign-flip p 0.99. **Failed** (as in 3.31, now with the expiry split).
+- **Placement 3, the order book as the side** (`... depth data/depth`, Nifty / Bank Nifty futures, 200 levels, one row a
+  minute, 19 days; never tested for direction before): price tends to go against a heavy book (top 20% imbalance), but
+  not steadily: Nifty 30 min hit 49.7% on the first half of the days, 69.7% on the second; Bank Nifty 75.6% then 53.6%.
+  **Unstable, not an edge**; the recording continues, re-test at 40 days.
+- No code changed in the app.
+
 ## 3.45: dual-chart hand-off exit on trial (Best buy · dual chart) and the open trade's option chart (8 Dec 2026)
 - **Mandeep (8 Dec, 15:24):** "gemini ka kehna tha ki spot or option dono ke charts saath lekar chalo taaki max profit
   booking ho sake peak ke baad or reversal aane par bhi loss naa jaaye" (with the spec summary of that chat), and "when
