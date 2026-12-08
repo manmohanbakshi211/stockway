@@ -2377,6 +2377,11 @@ async function pageChart() {
         <button class="btn" id="fp-older" aria-label="Older candles">◀</button><button class="btn" id="fp-newer" aria-label="Newer candles">▶</button></div></div>
       <div class="fp-wrap" id="fp-wrap"><canvas id="fp-canvas" aria-label="Footprint chart"></canvas></div>
       <p class="small muted" id="fp-note" style="margin:6px 0 0"></p></section>
+    <section class="optc panel tight" id="optc" hidden><div class="toolbar" style="margin:0 0 6px"><div><h2 style="margin:0">Open trade · option chart</h2>
+      <div class="small muted" id="optc-sub">The option you hold, next to its chart above</div></div>
+      <div class="seg small-seg" id="optc-pick" role="group" aria-label="Option"></div></div>
+      <div class="optc-grid" id="optc-grid"><div id="optc-chart" class="optc-chart"></div><div id="optc-side" class="small"></div></div>
+      <p class="small muted" id="optc-others" style="margin:6px 0 0"></p></section>
     <section class="fortune panel tight" id="fortune"><div class="toolbar" style="margin:0 0 6px"><div><h2 style="margin:0">Fortune chart <span class="pill p-amber">testing</span></h2>
       <div class="small muted" id="fo-sub">Fortune's own market: every candle is what it predicted, <span class="fo-up">blue = up</span>, <span class="fo-dn">orange = down</span></div></div>
       <div class="btn-row small" style="margin:0"><div class="seg small-seg" id="fo-tfs">${FO_TFS.map((t) => `<button data-fotf="${t}" aria-pressed="false">${t}</button>`).join("")}</div>
@@ -2458,7 +2463,74 @@ async function pageChart() {
   if (await loadBars()) { overlay(); L.pageTimer = setTimeout(live, 2000); }
   mtfInit();
   fpInit();
+  optcInit();
   fortuneInit();
+}
+
+/* 3.45 Open trade · option chart (Mandeep, 8 Dec 2026: "when trade is open then the live chart of that option can place
+   above fortune chart"): every open paper trade on this symbol, its option's 1-minute candles today, and the lines its
+   exit watches (entry, stop, the floor the trailing keeps, the best price). Display only. */
+const OC = { chart: null, s: null, lines: [], key: null, timer: null, pick: null, fitted: false };
+function optcInit() {
+  clearTimeout(OC.timer);
+  if (OC.chart) { try { OC.chart.remove(); } catch (_) {} }
+  OC.chart = null; OC.s = null; OC.lines = []; OC.key = CH.sym; OC.fitted = false; OC.pick = null;
+  const loop = async () => {
+    if (state.page !== "chart" || !$("#optc") || OC.key !== CH.sym) return;
+    try { optcDraw(await api(`/api/live/trade_chart/${encodeURIComponent(CH.sym)}`)); } catch (_) {}
+    const running = L.snap && L.snap.status && L.snap.status.running;
+    OC.timer = setTimeout(loop, running ? 5000 : 60000);
+  };
+  loop();
+}
+function optcDraw(d) {
+  const sec = $("#optc"); if (!sec) return;
+  const opts = d.options || [], others = d.others || [];
+  sec.hidden = !opts.length && !others.length;
+  $("#optc-others").innerHTML = others.length ? `Open trades on other charts: ${others.map((x) => `<a href="#/chart?s=${encodeURIComponent(x)}">${esc(x)}</a>`).join(", ")}` : "";
+  $("#optc-grid").hidden = !opts.length;
+  $("#optc-pick").innerHTML = ""; $("#optc-pick").hidden = opts.length < 2;
+  if (!opts.length) { if (OC.chart) { try { OC.chart.remove(); } catch (_) {} OC.chart = null; } return; }
+  if (!opts.some((o) => o.key === OC.pick)) { OC.pick = opts[0].key; OC.fitted = false; }
+  if (opts.length > 1) {
+    $("#optc-pick").innerHTML = opts.map((o) => `<button data-ockey="${esc(o.key)}" aria-pressed="${o.key === OC.pick}">${esc(o.label || o.key)}</button>`).join("");
+    document.querySelectorAll("[data-ockey]").forEach((b) => b.onclick = () => { OC.pick = b.dataset.ockey; OC.fitted = false; optcDraw(d); });
+  }
+  const o = opts.find((x) => x.key === OC.pick);
+  const t0 = o.trades[0] || {};
+  $("#optc-sub").innerHTML = `<b>${esc(o.label || "")}</b> · ${o.trades.length} open trade${o.trades.length > 1 ? "s" : ""} · now ₹${fk(t0.last)} (${t0.gain_pct >= 0 ? "+" : ""}${t0.gain_pct}%, best +${t0.best_pct}%)`;
+  const LW = window.LightweightCharts;
+  const el = $("#optc-chart");
+  if (!LW || !el) return;
+  if (!(o.candles || []).length) {                       // no quotes of this option seen yet today
+    if (OC.chart) { try { OC.chart.remove(); } catch (_) {} OC.chart = null; }
+    el.innerHTML = `<p class="muted small" style="padding:12px">No candles yet: they start as soon as the live feed sends this option's price (today's recording fills the earlier minutes).</p>`;
+  } else if (!OC.chart) {
+    el.innerHTML = "";
+    OC.chart = LW.createChart(el, lwOpts({ timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 3 } }));
+    OC.s = OC.chart.addSeries(LW.CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down, priceLineVisible: false });
+    OC.mk = LW.createSeriesMarkers ? LW.createSeriesMarkers(OC.s, []) : null;
+  }
+  if (OC.chart) {
+  OC.s.setData(o.candles || []);
+  OC.lines.forEach((pl) => { try { OC.s.removePriceLine(pl); } catch (_) {} });
+  OC.lines = [];
+  const line = (price, color, title, style) => { if (price) OC.lines.push(OC.s.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); };
+  line(t0.entry, C.muted, "entry", 0);
+  line(t0.stop, C.down, "stop", 2);
+  line(t0.floor, C.amber, "keeps", 2);
+  line(t0.peak, C.up, "best", 1);
+  const ho = t0.handoff && t0.handoff.climax_floor;
+  if (ho && ho !== t0.floor) line(ho, C.amber, "climax floor", 1);
+  if (OC.mk) OC.mk.setMarkers(o.trades.map((t) => ({ time: Math.floor(t.entry_t / 60) * 60, position: "belowBar", color: C.signal, shape: "arrowUp", text: "in" })).sort((a, b) => a.time - b.time));
+  if (!OC.fitted && (o.candles || []).length) { OC.chart.timeScale().fitContent(); OC.fitted = true; }
+  }
+  const stage = (h) => h ? `${h.state === "runner" ? "Option in charge" : "Survival (chart stop in charge)"}${h.keep ? ` · keeps ${Math.round(h.keep * 100)}% of the best gain` : ""}${h.div ? " · chart went on, option did not" : ""}` : "";
+  $("#optc-side").innerHTML = o.trades.map((t) => `<div class="panel tight" style="margin:0 0 8px"><b>${esc(t.name)}</b> <span class="muted">· ${t.lots || "?"} lot${t.lots > 1 ? "s" : ""}</span>
+    <div>Entry ₹${fk(t.entry)} · now ₹${fk(t.last)} <b class="${t.gain_pct >= 0 ? "up" : "down"}">${t.gain_pct >= 0 ? "+" : ""}${t.gain_pct}%</b> · best +${t.best_pct}%</div>
+    <div class="muted">Stop ₹${fk(t.stop)}${t.floor ? ` · keeps ₹${fk(t.floor)}` : ""}${t.chart_stop ? ` · chart stop ${esc(CH.sym)} ${fk(t.chart_stop)} (5-min close)` : ""}</div>
+    ${t.handoff ? `<div class="muted">${esc(stage(t.handoff))}</div>` : ""}</div>`).join("")
+    + `<p class="muted" style="margin:4px 0 0">Paper only. Lines: entry, stop, the floor the trailing keeps, the best price. Candles before the app watched the trade are one quote a minute.</p>`;
 }
 
 /* 3.12 Footprint (live/footprint.py): inside every candle, "sell × buy" at each price row; box = POC (most volume),

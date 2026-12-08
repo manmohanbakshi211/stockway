@@ -1809,6 +1809,93 @@ def live_accounts(days: int | None = None, source: str | None = None):
     return clean(accounts.grid(e.store, src, levels=lv, days=max(1, min(365, days)) if days else None, wait=False))
 
 
+@router.get("/api/live/trade_chart/{sym}")
+def live_trade_chart(sym: str, source: str | None = None):
+    """3.45 (Mandeep, 8 Dec 2026: "when trade is open then the live chart of that option can place above fortune chart in
+    chart page"): every open paper trade on this stock / index (all accounts), grouped by option, with the option's
+    1-minute candles today (live from the paper watcher, earlier minutes from today's recording), the lines its exit
+    watches (entry, premium stop, the floor its trailing keeps, the best price) and, on accounts with the dual-chart
+    hand-off, its stage. Display only."""
+    import json as _json
+    from live.optbars import OB, from_minutes, merged
+    e = engine()
+    src = source or (e.source if e.paper else e.cfg()["live"]["source"])
+    sym = sym.upper()
+    try:
+        rows = [t for t in e.store.trades(status="open", limit=2000)
+                if t.get("source") == src or str(t.get("source") or "").startswith(src + "#")]
+    except Exception:
+        rows = []
+    mine = [t for t in rows if t.get("sym") == sym]
+    others = sorted({t["sym"] for t in rows if t.get("sym") and t["sym"] != sym})
+    try:
+        bs, live_ = _books(src)
+    except Exception:
+        bs, live_ = None, False
+    rec = getattr(e, "recorder", None)
+    today = e.clock.now().date().isoformat() if getattr(e, "clock", None) else dt.datetime.now(IST).date().isoformat()
+
+    def recorded(key):
+        if rec is None or getattr(rec, "closed", False) or getattr(rec, "day", None) != today or e.source != src:
+            return []
+        try:
+            with rec.lock:
+                return rec.db.execute("SELECT ts, ltp, bid FROM minutes WHERE key=? ORDER BY ts", (key,)).fetchall()
+        except Exception:
+            return []
+
+    def acct(t):
+        so = str(t.get("source") or "")
+        if "#" not in so:
+            return "main", "Main account", e.paper if (e.paper and e.source == src) else None
+        bid = so.split("#", 1)[1]
+        name = ((bs.specs.get(bid) or {}).get("name") if bs else None) or bid
+        return bid, name, (bs.books.get(bid) if (bs and live_) else None)
+
+    opts = []
+    by: dict = {}
+    for t in mine:
+        by.setdefault(t["opt_key"], []).append(t)
+    for key, ts in by.items():
+        bars = merged(from_minutes(recorded(key)), OB.get(src, key))
+        tr = []
+        for t in sorted(ts, key=lambda x: x["entry_ts"]):
+            bid_, name, bk = acct(t)
+            entry, peak = float(t["entry"]), float(t.get("peak") or t["entry"])
+            floor = None
+            if t.get("trail"):
+                try:
+                    a, k = (float(x) for x in str(t["trail"]).split(","))
+                    if (peak / entry - 1) * 100 >= a:
+                        floor = entry * (1 + k * (peak / entry - 1))
+                except Exception:
+                    pass
+            try:
+                pj = _json.loads(t.get("plan") or "null") or {}
+            except Exception:
+                pj = {}
+            ho = None
+            if bk is not None and hasattr(bk, "handoff_view"):
+                try:
+                    ho = bk.handoff_view(t["id"])
+                except Exception:
+                    ho = None
+            if ho and ho.get("ladder_floor"):
+                floor = max(floor or 0, ho["ladder_floor"])
+            last = float(t.get("last") or entry)
+            tr.append({"id": t["id"], "account": bid_, "name": name, "lots": t.get("lots"), "qty": t.get("qty"),
+                       "entry": entry, "entry_t": float(t["entry_ts"]) + 19800, "stop": t.get("stop"),
+                       "target": t.get("target") if t.get("target") and float(t["target"]) < entry * 50 else None,
+                       "peak": peak, "last": last, "floor": round(floor, 2) if floor else None,
+                       "gain_pct": round((last / entry - 1) * 100, 1), "best_pct": round((peak / entry - 1) * 100, 1),
+                       "chart_stop": pj.get("ustop") if isinstance(pj, dict) else None, "handoff": ho})
+        t0 = ts[0]
+        opts.append({"key": key, "label": t0.get("label"), "side": t0.get("side"),
+                     "candles": [{"time": b[0] + 19800, "open": b[1], "high": b[2], "low": b[3], "close": b[4]} for b in bars],
+                     "trades": tr})
+    return clean({"sym": sym, "options": opts, "others": others, "source": src})
+
+
 @router.get("/api/live/candles_now/{sym}")
 def live_candles_now(sym: str):
     """2.31: the latest closed candle's patterns on every timeframe for a symbol, and how each forming candle looks so far

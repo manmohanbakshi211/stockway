@@ -818,6 +818,92 @@
     "min_lots_from_pct": 10
    }
   },
+  "best_buy_dual": {
+   "name": "Best buy · dual chart (spot + option hand-off)",
+   "short": "Best buy's entries, sizing and spot rules; on the option's own price: keeps 55% of the best gain from +10% and 85% from +45%, a climax floor, spot-option divergence, floors counted after 2 s (index) / a minute's last price (stock), a 20-minute dead-trade cut, stock options capped at -20%",
+   "explain": "3.45 (Mandeep, 8 Dec 2026, from his Gemini discussion and its spec: 'spot or option dono ke charts saath lekar chalo taaki max profit booking ho sake peak ke baad or reversal aane par bhi loss naa jaaye'). The challenger to Best buy on the SAME trades: same alerts (model 50+, the 2x rule, one per stock), same sizing, same spot rules (stop on a 5-minute close past the chart level, the 5-minute reversal close once +10%), same -30% cap. Added on the option's own price (lab/handoff_exit.py), as the spec's stages: keep 55% of the best gain from +10% (stage 2, as Best buy) and 85% from +45% (stage 3); a minute that jumps over 2.2x the average minute move at a new best lifts a floor to the middle of that jump; when the stock / index makes a new best while the option stays under its own best, keep 90%; an option floor counts after 2 seconds below it (index) or on a minute's last price (stock); after 20 minutes, if the chart has not gone 0.3x its risk our way and the option is red, out; stock options capped at -20%. Checked before release (app's code, 42 Best buy trades on 11 recorded days, 6 Nov - 7 Dec, same entries): Best buy +Rs2,30,973, this one +Rs1,92,469 (-Rs38.5K). Trades that ran past +45% (9): -Rs48.5K, the 85% lock cut the biggest runners (INDIGO peak +137%: +Rs11.7K vs +Rs45.3K; DIVISLAB -Rs19.1K, IDFCFIRSTB -Rs14.3K) though it kept more on NIFTY 9 Nov (+Rs21K); trades that stayed under +45% (9): +Rs33.1K (the floor counted after 2 s / a minute's close, and the divergence keep); the stock cap -Rs14.3K, the climax floor -Rs11.5K, the no-move cut +Rs2.8K. Best buy's own rules were picked on these same days, so the replay leans its way: live days decide. Paper only.",
+   "on": true,
+   "capital": null,
+   "pick": {
+    "min_model_p": 50,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 15,
+    "max_trades_day": 15,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ],
+      [
+       45,
+       0.85
+      ]
+     ],
+     "climax": 2.2,
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3,
+     "stock_cap": 20
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   }
+  },
   "best_buy_pct": {
    "name": "Best buy · fixed -20% stop (to compare)",
    "short": "Best buy's entries and its 2x rule, with a fixed -20% premium stop instead of the chart-level stop",

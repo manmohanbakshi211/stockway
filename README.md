@@ -120,6 +120,40 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.45: dual-chart hand-off exit on trial (Best buy · dual chart) and the open trade's option chart (8 Dec 2026)
+- **Mandeep (8 Dec, 15:24):** "gemini ka kehna tha ki spot or option dono ke charts saath lekar chalo taaki max profit
+  booking ho sake peak ke baad or reversal aane par bhi loss naa jaaye" (with the spec summary of that chat), and "when
+  trade is open then the live chart of that option can place above fortune chart in chart page".
+- **What was already there:** Best buy reads both charts since 3.30: the stock / index decides the stop (a 5-minute
+  close past the alert's level) and the reversal (a 5-minute close past the previous candle once +10%); the option
+  decides the -30% cap and the floor (keep 55% of the best gain once +10%).
+- **Gun / bullet split:** gun = `lab/handoff_exit.py` (the hand-off state per trade) called from `PaperBook._handoff`
+  (an account's paper cfg "handoff", off unless set), `live/optbars.py` (1-minute candles of every open trade's option,
+  built from the paper watcher's prices; earlier minutes from today's recording), `/api/live/trade_chart/{sym}` and the
+  chart page section; bullet = the account **Best buy · dual chart** (`best_buy_dual`) in `rules/paper_books.json`.
+- **The hand-off, on top of Best buy's rules (same entries, sizing, spot stop and reversal, -30% cap):** keep 55% of
+  the best gain from +10% and 85% from +45% (the spec's stages 2 and 3); a minute that jumps over 2.2x the average minute
+  move at a new best lifts a floor to its middle (climax); the chart's new best while the option stays under its own
+  best keeps 90% (spot-option divergence); an option floor counts after 2 seconds below it on an index option, on a
+  minute's last price for a stock option (one quote flicker is not an exit); after 20 minutes, if the chart has not gone
+  0.3x its risk (entry to the level stop) our way and the option is red, out (dead trade); stock options capped at -20%.
+- **Checked before release (the app's own code, model 50+ alerts from a copy of live.db, recorded minute quotes; 42 Best
+  buy trades on 11 days, 6 Nov - 7 Dec, the same trades in both):** Best buy +Rs2,30,973, dual chart +Rs1,92,469
+  (**-Rs38.5K**). Trades that ran past +45% (9): -Rs48.5K: the 85% lock sold the biggest runners on their first pullback
+  (INDIGO best +137%: +Rs11.7K against Best buy's +Rs45.3K; DIVISLAB -Rs19.1K; IDFCFIRSTB -Rs14.3K), though it kept
+  more on NIFTY 9 Nov (+Rs21K). Trades that stayed under +45% (9): +Rs33.1K (floors counted after 2 s / a minute's
+  close, the divergence keep). Stock cap -Rs14.3K (INOXWIND dipped to -21.6% and came back), climax floor -Rs11.5K,
+  no-move cut +Rs2.8K. An earlier draft with "keep 75% from +25%" (the chat's first version) did worse (-Rs45K).
+  Best buy's own rules were picked on these same days, so this leans its way; the account runs on live paper next to
+  Best buy and live days decide. Nothing in Best buy changes (its defaults are Mandeep's call).
+- **Chart page: "Open trade · option chart"** (above the Fortune chart): every open paper trade on that stock / index,
+  from every account, grouped by option (a switch when there are several); the option's 1-minute candles today; lines
+  for entry, stop, the floor the trailing keeps (or the hand-off's, whichever is higher) and the best price; per trade
+  its account, lots, gain, best, the chart stop (level, 5-minute close) and, on the dual-chart account, its stage
+  ("survival" / "option in charge", the keep, divergence). Open trades on other charts are linked. Every 5 seconds
+  while the scanner runs. Candles from before the app watched the trade (or a restart) are one quote a minute.
+- Tests: 1004 passed (9 new in `tests/test_dualchart_345.py`); Lab regression 3862 / 3862 identical; headless Chart (with an open trade), Paper, System 1280 / 390 clean.
+
 ## 3.44: the Gemini discussion checked: exit ladder and rub-off tested, both recorded (8 Dec 2026)
 - **Mandeep (8 Dec, 14:37):** shared a long Gemini chat (entries, exits, reversal, rub-off, sizing, crypto) and asked for
   our view, how to use it and what to add; "don't just directly go for gemini's code build your own as per the app ...

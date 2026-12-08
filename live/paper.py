@@ -146,6 +146,7 @@ class PaperBook:
         self.facts = None               # 3.27: sym -> the engine's live facts (order flow, last 5 minutes), for the profit keeper
         self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
         self._rv: dict = {}             # 3.30: trade id -> the stock's / index's candle in progress (reversal confirmation)
+        self._ho: dict = {}             # 3.45: trade id -> dual-chart hand-off state (lab/handoff_exit.py)
 
     def _skip(self, why: str):
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -529,6 +530,11 @@ class PaperBook:
                     self._close(t, t["last"] or t["entry"], now, "market closed", und)
                 continue
             px = (inst.bid or inst.ltp) if d > 0 else (inst.ask or inst.ltp)       # what you would get closing now
+            try:                                          # 3.45: the option's candles for the chart page
+                from .optbars import OB
+                OB.update(str(self.source).split("#")[0], t["opt_key"], now.timestamp(), inst.ltp, inst.bid)
+            except Exception:
+                pass
             peak = max(t["peak"] or 0, inst.ltp) if d > 0 else min(t["peak"] or inst.ltp, inst.ltp)
             held = (now.timestamp() - t["entry_ts"]) / 60
             reason = None
@@ -574,6 +580,8 @@ class PaperBook:
                     reason = "trailing stop"
             if not reason and c.get("keeper") and d > 0 and t.get("manual") != 4:
                 reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
+            if not reason and c.get("handoff") and d > 0 and t.get("manual") != 4:
+                reason = self._handoff(t, und, inst, px, now)  # 3.45: the option takes over as the gain grows
             if not reason and (c.get("reversal") or '"lvl"' in str(t.get("plan") or "")) and d > 0 and t.get("manual") != 4:
                 reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade / its level broke
             if reason:
@@ -643,6 +651,31 @@ class PaperBook:
         st.update(prev=None if st["partial"] else (st["h"], st["l"]), partial=False, b=b, h=px, l=px, c=px)
         return why
 
+    def _handoff(self, t: dict, und, inst, px: float, now: dt.datetime) -> str | None:
+        """3.45 dual-chart hand-off (an account's bullet, paper cfg "handoff"; lab/handoff_exit.py): the spot rules stay
+        (chart stop, reversal close); on the option's own price a ladder that gives back less the bigger the gain, a
+        climax floor, the spot-option divergence, a dead-trade cut and a stock cap. Buys only."""
+        from lab.handoff_exit import Handoff, REASONS
+        ho = self._ho.get(t["id"])
+        if ho is None:
+            import json as _json
+            try:
+                pj = _json.loads(t.get("plan") or "null") or {}
+            except Exception:
+                pj = {}
+            ustop = pj.get("ustop") if isinstance(pj, dict) and pj.get("style") == "lvl" else None
+            ho = self._ho[t["id"]] = Handoff(self.cfg["handoff"], float(t["entry"]), float(t["entry_ts"]), t.get("side") or "CE",
+                                             t["sym"], t.get("und_entry"), ustop)
+            ho.peak = max(ho.peak, float(t.get("peak") or t["entry"]))     # after a restart: the saved best
+        why = ho.check(float(inst.ltp), float(px), float(und.ltp) if und is not None and getattr(und, "ltp", None) else None,
+                       now.timestamp())
+        return REASONS.get(why) if why else None
+
+    def handoff_view(self, tid) -> dict | None:
+        """3.45: the hand-off state of an open trade (stage, floors), for the chart page; None when not used."""
+        ho = self._ho.get(tid)
+        return ho.view() if ho is not None else None
+
     def _keeper(self, t: dict, px: float, now: dt.datetime) -> str | None:
         """3.27 profit keeper (an account's bullet, paper cfg "keeper"; Mandeep, 3 Dec 2026: "peak se kam se kam 60% book
         karle ... pehle profit book karlo"). The trade's profit if closed now (the bid, after every cost) against its best
@@ -699,6 +732,7 @@ class PaperBook:
     def _close(self, t, px, now, reason, und=None):
         self._mem.pop(t.get("id"), None)
         self._rv.pop(t.get("id"), None)
+        self._ho.pop(t.get("id"), None)
         d = t.get("dir") or 1
         qty = t["lot"] * t["lots"]
         gross = round(d * (px - t["entry"]) * qty, 2)
