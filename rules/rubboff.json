@@ -1,0 +1,29 @@
+{
+  "_note": "3.44 Rub-off (lab/rubboff.py): when a sector's big stock moves, do its smaller peers follow 15-45 minutes later? Clusters are written by hand from how the Indian market is organised (leaders = the big, liquid names institutions buy first; followers = the rest of the same business), written before any test; a stock sits in one cluster only. Facts on every Fusion Lab signal of a cluster member (direction-signed, % from yesterday's close): rub_lead (the strongest leader's day move), rub_lead45 (that leader's last 45 minutes), rub_sector (median of the other members), rub_own, rub_lag (lead - own), rub_follower (1 / 0), rub_armed (a follower while lead >= lead_min, sector >= sector_min and own between own_lo and own_hi: the leader has gone, the follower has not yet). The trigger (the follower's own break of its day high / low) is the Fusion Lab's entry ['level', 'day', 'break', 0, 30].",
+  "lead_min": 1.5,
+  "sector_min": 0.7,
+  "own_lo": 0.2,
+  "own_hi": 0.8,
+  "lookback_min": 45,
+  "clusters": {
+    "psu_banks": {"leaders": ["SBIN"], "followers": ["BANKBARODA", "PNB", "CANBK", "UNIONBANK", "BANKINDIA", "INDIANB", "MAHABANK"]},
+    "private_banks": {"leaders": ["HDFCBANK", "ICICIBANK"], "followers": ["AXISBANK", "KOTAKBANK", "INDUSINDBK", "FEDERALBNK", "IDFCFIRSTB", "AUBANK", "BANDHANBNK", "RBLBANK", "YESBANK", "CUB", "KARURVYSYA"]},
+    "nbfc": {"leaders": ["BAJFINANCE"], "followers": ["BAJAJFINSV", "CHOLAFIN", "SHRIRAMFIN", "MUTHOOTFIN", "MANAPPURAM", "LICHSGFIN", "PNBHOUSING", "LTF", "ABCAPITAL", "SBICARD", "JIOFIN"]},
+    "power": {"leaders": ["NTPC", "POWERGRID"], "followers": ["TATAPOWER", "NHPC", "JSWENERGY", "PFC", "RECLTD", "IRFC"]},
+    "adani": {"leaders": ["ADANIENT"], "followers": ["ADANIPORTS", "ADANIGREEN", "ADANIENSOL", "ADANIPOWER"]},
+    "it": {"leaders": ["TCS", "INFY"], "followers": ["HCLTECH", "WIPRO", "TECHM", "LTM", "MPHASIS", "COFORGE", "PERSISTENT", "KPITTECH", "OFSS", "TATAELXSI"]},
+    "metals": {"leaders": ["TATASTEEL", "HINDALCO", "JSWSTEEL"], "followers": ["SAIL", "NATIONALUM", "NMDC", "VEDL", "JINDALSTEL", "HINDZINC", "APLAPOLLO", "COALINDIA"]},
+    "omc": {"leaders": ["BPCL", "IOC"], "followers": ["HINDPETRO"]},
+    "oil_gas": {"leaders": ["ONGC", "RELIANCE"], "followers": ["OIL", "GAIL", "PETRONET"]},
+    "auto": {"leaders": ["M&M", "MARUTI", "TMPV"], "followers": ["ASHOKLEY", "BHARATFORG", "TVSMOTOR", "HEROMOTOCO", "EICHERMOT", "BAJAJ-AUTO", "MOTHERSON", "SONACOMS", "TIINDIA", "UNOMINDA", "BOSCHLTD", "HYUNDAI", "FORCEMOT"]},
+    "defence": {"leaders": ["HAL", "BEL"], "followers": ["BDL", "MAZDOCK", "COCHINSHIP", "DATAPATTNS", "SOLARINDS"]},
+    "capital_goods": {"leaders": ["LT", "SIEMENS", "ABB"], "followers": ["BHEL", "CUMMINSIND", "CGPOWER", "POWERINDIA", "GVT&D", "KEI", "POLYCAB", "HAVELLS", "SUZLON", "INOXWIND", "WAAREEENER", "PREMIERENE"]},
+    "realty": {"leaders": ["DLF"], "followers": ["GODREJPROP", "OBEROIRLTY", "LODHA", "PRESTIGE", "PHOENIXLTD", "NBCC"]},
+    "pharma": {"leaders": ["SUNPHARMA", "DRREDDY", "CIPLA"], "followers": ["LUPIN", "AUROPHARMA", "ZYDUSLIFE", "GLENMARK", "ALKEM", "BIOCON", "DIVISLAB", "TORNTPHARM", "LAURUSLABS", "MANKIND"]},
+    "cement": {"leaders": ["ULTRACEMCO"], "followers": ["AMBUJACEM", "SHREECEM", "GRASIM"]},
+    "capital_markets": {"leaders": ["BSE", "CDSL"], "followers": ["ANGELONE", "CAMS", "KFINTECH", "MOTILALOFS", "360ONE", "NAM-INDIA", "HDFCAMC", "ANANDRATHI", "MCX"]},
+    "fmcg": {"leaders": ["HINDUNILVR", "ITC"], "followers": ["DABUR", "MARICO", "GODREJCP", "COLPAL", "BRITANNIA", "NESTLEIND", "TATACONSUM", "PATANJALI", "VBL", "RADICO", "UNITDSPR"]},
+    "insurance": {"leaders": ["SBILIFE", "HDFCLIFE"], "followers": ["ICICILIFE", "ICICIGI", "LICI", "MFSL", "POLICYBZR"]},
+    "electronics": {"leaders": ["DIXON"], "followers": ["AMBER", "KAYNES", "SYRMA", "PGEL"]}
+  }
+}

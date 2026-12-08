@@ -120,6 +120,53 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.44: the Gemini discussion checked: exit ladder and rub-off tested, both recorded (8 Dec 2026)
+- **Mandeep (8 Dec, 14:37):** shared a long Gemini chat (entries, exits, reversal, rub-off, sizing, crypto) and asked for
+  our view, how to use it and what to add; "don't just directly go for gemini's code build your own as per the app ...
+  if it is mentioned that try with Pro V2 or something like that, you have to check thoroughly". Gemini had only the
+  README, not the code or the data.
+- **Checked against the live paper books (the app's API, 8 Dec):** Gemini's "proven" picks came from in-sample
+  replays. Pro v2 · stocks strict ("4x per lot", from the 7 days its defaults were picked on): live since 25 Nov 55
+  trades +Rs443. The spread gate (stocks <= 0.5%, indices <= 0.8%): sys_spread -Rs25.6K in 3 days, 0 green. First 10 a
+  day: sys_first10 -Rs5.6K. Best buy re-entry (+Rs20,603 in the replay): -Rs46.8K in 2 days. Against our own tests: its
+  VWAP-distance cap (the far-away trades did better, 3.26), its "Rs15K a day average" month (invented day mix; the
+  router ceiling is 2.4% a day with perfect direction) and "90% of divergences precede a reversal" (no source).
+  Rupee-risk sizing, a daily loss limit and the two-stop-loss cool-off were already in the app.
+- **Gun / bullet split:** gun = `lab/ladder.py` (a new exit kind in the Lab grammar, read on the option's minute path
+  and the stock's chart) and `lab/rubboff.py` (sector-impulse facts); bullets = `ladder_exits` and 4 written seeds in
+  `rules/fusion.json`, `ladder_exits` in `rules/fusion5y.json`, clusters and thresholds in `rules/rubboff.json`.
+- **The exit ladder** (`["ladder", stop, [[start %, keep], ...], hold, options]`): once the best gain reaches a slab's
+  start the exit keeps that share of it (keep 60% from +15%, 75% from +25%, 85% from +45%); options: climax (a 1-minute
+  jump over 2.2x the average minute move at a new best lifts the floor to its middle), divergence (the chart's new best
+  while the option stays under its own: keep 90%), persist (n minutes below), half (half sold at +p%, one more order
+  charged), no-move (out at m minutes if the chart has not gone 0.3 ATR our way and the option is red), chart hand-off
+  (the stock's 5-minute chart stop until the first slab, then the option's ladder). The first ladder is the control:
+  the premium trail +10% keep 55% written as a ladder; it equals the trail exactly (tested). The AI may propose ladders.
+- **Result, 17 recorded days (86,377 signals, 406 ways, 941,108 setups, training 5-19 Nov, unseen 23 Nov - 3 Dec):
+  0 passes.** Every signal, bought at once, net % a trade (training / unseen): trail +10% keep 55% -2.99 / -5.41;
+  Gemini's ladder -3.20 / -5.35; + climax -2.65 / -4.95; + divergence -3.37 / -5.30; + half at +25% -3.18 / -5.26; full
+  hand-off -2.48 / -5.06; plain 60-minute hold -2.46 / -4.55. Bought on the stock's own day-high break: ladder
+  -3.14 / -4.04, + climax -2.35 / -3.54. Only the climax rule helps (+0.4 to +0.8 points on both halves and both entries);
+  divergence and half booking add nothing; no exit beats the 2.75% a trade the spread and fees take.
+  Model 50+ with reward / risk 2+ (Gemini's best_buy_v2 entry): 40 training and 9 unseen trades in this copy, too few
+  (hand-off ladder +6.07% / +2.65%: not proven).
+- **Rub-off** (Gemini's challenge to the 5 Dec peers verdict, which tested a 1-2 minute lag): leader up 1.5%+, its
+  sector 0.7%+, the follower only +0.2% to +0.8% (`rub_armed`), then the follower's own day-high break within 30 minutes:
+  106 training trades -2.63%, 102 unseen -5.37%; bought at once -2.06% / -6.12%. **Failed, recorded.** A chandelier exit
+  showed +29% on the unseen days, all from 23 Nov (15 trades; median -3.7%): a trend-day lottery, not an edge. The
+  same holds for the 2-ATR chandelier on index options (+2.8% / +3.0% average, median -5%, carried by 3 trend days; on
+  five years every signal -2.59% / -2.66%).
+- **Risk layer** (half size after two losses in a day, stop at -4%), replayed on the last <= 200 closed trades of each of
+  45 accounts (3,061 trades): -Rs4.54L -> -Rs1.97L; the trades after two losses averaged -Rs262 against +Rs9 for the
+  rest; but on the one profitable account (Trailing) it costs Rs18.7K (-16%), and account by account it helped 9 and
+  hurt 8. It trades less on bad days; it does not make an edge. Not built (the app's daily loss limit and two-stop-loss
+  cool-off already exist; another account would add to the noise Gemini rightly pointed at); changing a default is
+  Mandeep's call.
+- **Five years next:** the 5-year cache keeps results, not paths, so the ladders need the 9 GB history read again. The
+  cache now records which ways made it (`fusion5y.ways_key`); files made with other ways are read again and never mixed
+  into a judgement, a stopped read waits for the next night (`needs_reading` also starts the weekly job early).
+- Tests: 995 passed (11 new in `tests/test_ladder_344.py`); Lab regression 3862 / 3862 identical; headless Fusion Lab and System 1280 / 390 clean.
+
 ## 3.43: Nazar list: indices, sectors and stocks under watch before, during and after the session (6 Dec 2026)
 - **Mandeep (6 Dec, 18:20):** "jaise hume co relation, news events or aur bhi jo new features add kiya hai toh kya ab app
   closed market ya new session se pehle ya session ke dauran koi index, stocks or sectors ki watch list ka supervision

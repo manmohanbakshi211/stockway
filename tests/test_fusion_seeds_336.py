@@ -57,8 +57,13 @@ def test_flags_and_votes_get_yes_no_and_against_atoms():
 def test_the_five_written_combos_are_well_formed():
     c = FL.cfg()
     exits = [list(e) for e in c["exits"]]
-    seeds = c["seeds"]
+    seeds = c["seeds"][:6]
     assert [s["id"] for s in seeds] == ["model_nifty", "vol_cheap", "ghanshyam_morning", "breadth_nochase", "room_to_run", "cheap_expiry_week"]
+    from lab import levelplay as LP
+    for s in c["seeds"][6:]:                              # 3.44: written seeds with their own entry and an exit ladder
+        assert s["id"] in ("bb_v2_ladder", "bb_v2_handoff", "rub_armed_break", "rub_armed_now") and s["why"] and s["name"]
+        assert LP.valid_entry(s["entry"]) and LP.valid_exit(s["exit"]) and 1 <= len(s["atoms"]) <= 2
+        assert all(re.match(r"^[a-z0-9_]+ [<>] -?[0-9.]+$", a) for a in s["atoms"])
     for s in seeds:
         assert (s["exit"] in exits or s["exit"] in [list(x) for x in c.get("level_exits") or []]) and s["delay"] in c["delays"] and s["why"] and s["name"]
         assert len(s["atoms"]) == 2 and all(a.rsplit(" ", 1)[1] in ("high", "low", "yes", "no", "against")

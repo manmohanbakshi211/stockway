@@ -324,6 +324,30 @@ def _cache_name(sym: str, f: Path) -> str:
     return f"{sym}__{f.stem}__{CACHE_V}.parquet"
 
 
+def ways_key(c: dict) -> str:
+    """3.44: a short fingerprint of the ways (entries x exits) a cache file was made with: new ways (the exit ladders)
+    need the history read again, because the cache keeps results, not paths."""
+    import hashlib
+    w = [[x["entry"], x["exit"]] for x in LP.ways(c)]
+    return hashlib.sha1(json.dumps(w, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def _side_ways(cf: Path) -> str | None:
+    try:
+        return json.loads(cf.with_suffix(".json").read_text()).get("ways")
+    except Exception:
+        return None
+
+
+def needs_reading(data_dir, c: dict | None = None, sample: int | None = None) -> bool:
+    """True when cache files were made with other ways than today's: read the history again (a stopped read goes on
+    the next night)."""
+    c = c or cfg()
+    key = ways_key(c)
+    files = sorted((Path(data_dir) / CACHE).glob(f"*__{CACHE_V}.parquet"))[:sample]
+    return bool(files) and any(_side_ways(f) != key for f in files)
+
+
 def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: False, budget_s: float | None = None,
             only: list | None = None) -> dict:
     """Make the cache for every raw file that is new or changed (oldest first per symbol, so yesterday is known).
@@ -331,6 +355,7 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
     c = c or cfg()
     model = c["spread_model"]
     ways = LP.ways(c)
+    wkey = ways_key(c)
     cache = Path(data_dir) / CACHE
     cache.mkdir(parents=True, exist_ok=True)
     for old in cache.glob("*__v*.*"):                      # the cache of an older code version is of no use any more
@@ -354,6 +379,8 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
                 fresh = cf.exists() and side.exists() and cf.stat().st_mtime >= f.stat().st_mtime
             except OSError:
                 continue
+            if fresh and _side_ways(cf) != wkey:           # 3.44: made with other ways: read again
+                fresh = False
             if fresh:
                 try:
                     prev = json.loads(side.read_text()).get("last") or prev
@@ -369,7 +396,7 @@ def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: Fals
                     if df[k].dtype == np.float64:
                         df[k] = df[k].astype(np.float32)
                 df.to_parquet(cf, index=False)
-                side.write_text(json.dumps({"last": last, "rows": len(df), "made": time.time()}))
+                side.write_text(json.dumps({"last": last, "rows": len(df), "made": time.time(), "ways": wkey}))
                 prev = last or prev
                 made += 1
             except Exception as e:
@@ -387,7 +414,9 @@ def load_all(data_dir, c: dict) -> pd.DataFrame:
     cache = Path(data_dir) / CACHE
     src = sources(data_dir, c)
     if src:
-        names = [cache / _cache_name(sym, f) for sym, files in src.items() for f in files]
+        key = ways_key(c)                                  # 3.44: only files made with today's ways
+        names = [cf for cf in (cache / _cache_name(sym, f) for sym, files in src.items() for f in files)
+                 if _side_ways(cf) == key]
     else:                                                  # the cache moved without the history (e.g. joined parts)
         names = sorted(cache.glob(f"*__{CACHE_V}.parquet"))
     parts = []
@@ -408,7 +437,11 @@ def run(data_dir, log=print, should_stop=lambda: False, c: dict | None = None, e
     """Extract what is new, then judge every combo x way on the five years (training first, unseen later)."""
     c = c or cfg()
     if extract_first:
-        extract(data_dir, c, log=log, should_stop=should_stop)
+        ex = extract(data_dir, c, log=log, should_stop=should_stop)
+        if not ex.get("done"):                             # 3.44: judge only a complete read (the last result stays)
+            log(f"fusion 5y: history read stopped at {ex.get('made', 0) + ex.get('kept', 0)} / {ex.get('files')} files; "
+                "judged when complete")
+            return {"ok": False, "why": "history read not complete", "extract": ex}
     d = load_all(data_dir, c)
     if not len(d):
         return FL._save(data_dir, {"ok": False, "why": "no 5-year history read yet", "as_of": time.time()}, out=OUT)

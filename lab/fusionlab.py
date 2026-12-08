@@ -292,6 +292,14 @@ def load(data_dir, day: str, c: dict) -> dict | None:
                 except Exception:
                     vcache[key] = {}
             f.update(vcache[key])
+    try:                                                    # 3.44: rub-off facts ("rub_", lab/rubboff.py)
+        if bars:
+            from . import rubboff as _rb
+            rd = _rb.Day(bars, prev)
+            for i, f in enumerate(D["facts"]):
+                f.update(rd.facts(str(D["sym"][i]), float(D["t0"][i]), 1.0 if dirs[i] == "up" else -1.0))
+    except Exception:
+        pass
     try:                                                    # 3.38: the option's own quote at the signal ("q_" facts)
         st0 = D["strikes"]["atm"]
         a0 = st0["ask"][:, 0].astype(float) if st0.get("ask") is not None else np.full(D["n"], np.nan)
@@ -407,7 +415,7 @@ def live_ready(fdef: dict) -> bool:
     for a in fdef.get("all") or []:
         if "kind" in a:
             continue
-        if a["fact"].startswith("news_") or a["fact"].startswith("q_"):   # research-only until the live offer has them
+        if a["fact"].startswith(("news_", "q_", "rub_")):   # research-only until the live offer has them (rub_: 3.44)
             return False
     return True
 
@@ -791,6 +799,7 @@ def with_ai_ways(c: dict, ideas: list) -> dict:
     c = dict(c)
     ents = [list(e) for e in (c.get("entries") or [["now"] if int(d) == 0 else ["late", int(d)] for d in c["delays"]])]
     prem, lev = [list(x) for x in c["exits"]], [list(x) for x in c.get("level_exits") or []]
+    lad = [list(x) for x in c.get("ladder_exits") or []]                     # 3.44
     cap = int(c.get("ai_ways", 5))
     ai_e, ai_x = [], []
     for idea in reversed(ideas or []):
@@ -798,11 +807,12 @@ def with_ai_ways(c: dict, ideas: list) -> dict:
         if en is not None and LP.valid_entry(en) and en not in ents and en not in ai_e and len(ai_e) < cap:
             ai_e.append(list(en))
         kind = LP.valid_exit(ex) if ex is not None else None
-        if kind and ex not in prem and ex not in lev and ex not in ai_x and len(ai_x) < cap:
+        if kind and ex not in prem and ex not in lev and ex not in lad and ex not in ai_x and len(ai_x) < cap:
             ai_x.append(list(ex))
     c["entries"] = ents + ai_e
     c["exits"] = prem + [x for x in ai_x if LP.valid_exit(x) == "prem"]
     c["level_exits"] = lev + [x for x in ai_x if LP.valid_exit(x) == "level"]
+    c["ladder_exits"] = lad + [x for x in ai_x if LP.valid_exit(x) == "ladder"]
     c["ai_entries"], c["ai_exits"] = ai_e, ai_x
     return c
 
@@ -867,7 +877,10 @@ def _scenario_prompt(v: dict, c: dict) -> str:
             "\"break\", 0-0.5 ATR, 5-45 min]. Exits on the premium: [\"tsh\", target 5-200 % or null, null, stop 5-60 % or "
             "null, hold 5-360 min or null]; [\"trail\", start 5-100 %, keep 0.2-0.9, stop 5-60 % or null, hold or null]. "
             "Exits on the chart: [STOP, TARGET, TRAIL, hold or null] with STOP one of sigbar, swing, vwap, atr1, lvl:KIND or "
-            "null; TARGET next, 2R, lvl:KIND or null; TRAIL structure, chand:1-5 or null. KIND is one of: " + kinds +
+            "null; TARGET next, 2R, lvl:KIND or null; TRAIL structure, chand:1-5 or null. Exit ladders: [\"ladder\", "
+            "stop 5-60 % or null, [[start 3-200 %, keep 0.2-0.95], ... 1-5 slabs, starts rising], hold or null, options "
+            "from \"climax:1-6\", \"div:0.5-0.98\", \"persist:2-5\", \"half:5-200\", \"nomove:5-60\", "
+            "\"chart:sigbar|swing|vwap|atr1\"]. KIND is one of: " + kinds +
             f". Propose up to {c.get('ai_scenarios', 5)} NEW scenarios (an entry, an exit, or both, optionally with 2-3 "
             "atoms), each with a one-line reason.")
 

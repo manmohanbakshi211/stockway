@@ -3588,7 +3588,7 @@ function waysHtml(r, pc) {
   const cells = wt["every signal"] || [];
   const rows = wt.ways.map((w, i) => ({ w, c: cells[i] || {} })).filter((x) => x.c.train != null)
     .sort((a, b) => b.c.train - a.c.train);
-  const pills = (w) => `${w.ai ? `<span class="pill p-amber">AI</span> ` : ""}${w.entry[0] === "level" || ["confirm5", "retest", "trail"].includes(w.entry[0]) ? `<span class="pill">waits</span> ` : ""}${w.exit_kind === "level" ? `<span class="pill">chart exit</span> ` : ""}`;
+  const pills = (w) => `${w.ai ? `<span class="pill p-amber">AI</span> ` : ""}${w.entry[0] === "level" || ["confirm5", "retest", "trail"].includes(w.entry[0]) ? `<span class="pill">waits</span> ` : ""}${w.exit_kind === "level" ? `<span class="pill">chart exit</span> ` : ""}${w.exit_kind === "ladder" ? `<span class="pill">exit ladder</span> ` : ""}`;
   const tr = (x) => `<tr><td>${pills(x.w)}<small><b>Entry:</b> ${esc(x.w.entry_words)}<br><b>Exit:</b> ${esc(x.w.exit_words)}</small></td>
       <td class="r">${pc(x.c.train)}<br><small class="muted">${fk(x.c.train_trades)}</small></td>
       <td class="r">${x.c.test == null ? "–" : pc(x.c.test)}<br><small class="muted">${fk(x.c.test_trades)}</small></td></tr>`;
@@ -3597,7 +3597,7 @@ function waysHtml(r, pc) {
   const dg = r.drag;
   const dragTxt = dg ? `<p class="small">Where an average signal's money goes (bought at once, held 60 min, ${dg.days} days): the option's own move ${pc(dg.mid)}, the spread ${pc(dg.spread)}, the fees ${pc(dg.fees)} = ${pc(dg.net)} a trade. A setup has to move the option more than ${Math.abs(dg.spread + dg.fees).toFixed(1)}% before it earns anything.</p>` : "";
   return `<h2>Entries and exits compared <small class="muted">${rows.length} ways · every signal</small></h2>
-    <p class="small muted" style="margin-top:-4px">Average net a signal, best on the training days first, then what it made on the unseen days. "Waits" entries buy only when the market does something (a bounce off or a break of a level, a 5-minute close, a retest, a trailing buy-stop); "chart exit" sells when the stock's chart says so, at the option's bid that minute.${nAi ? ` ${nAi} ways come from the AI's scenarios.` : ""}${r.level_signals ? ` ${fk(r.level_signals)} signals had the stock's recorded bars for chart levels.` : ""}</p>
+    <p class="small muted" style="margin-top:-4px">Average net a signal, best on the training days first, then what it made on the unseen days. "Waits" entries buy only when the market does something (a bounce off or a break of a level, a 5-minute close, a retest, a trailing buy-stop); "chart exit" sells when the stock's chart says so, at the option's bid that minute; an "exit ladder" gives back less of the gain the bigger it gets (3.44).${nAi ? ` ${nAi} ways come from the AI's scenarios.` : ""}${r.level_signals ? ` ${fk(r.level_signals)} signals had the stock's recorded bars for chart levels.` : ""}</p>
     ${dragTxt}
     <div class="table-wrap"><table>${head}<tbody>${rows.slice(0, 10).map(tr).join("")}</tbody></table></div>
     ${rows.length > 10 ? `<details class="fold"><summary>All ${rows.length} ways</summary><div class="table-wrap"><table>${head}<tbody>${rows.slice(10).map(tr).join("")}</tbody></table></div></details>` : ""}`;

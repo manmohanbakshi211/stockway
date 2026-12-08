@@ -68,8 +68,9 @@ def test_ai_scenarios_join_the_ways_and_are_marked():
     assert c2["ai_entries"] == [["level", "vwap", "break", 0, 20]]
     assert ["tsh", 40, None, 15, 45] in c2["exits"] and ["lvl:vwap", "lvl:pivot", None, 90] in c2["level_exits"]
     ws = LP.ways(c2)
-    assert len(ws) == (len(c["entries"]) + 1) * (len(c["exits"]) + len(c["level_exits"]) + 2)
-    assert sum(w["ai"] for w in ws) == len(ws) - len(c["entries"]) * (len(c["exits"]) + len(c["level_exits"]))
+    nl = len(c.get("ladder_exits") or [])                    # 3.44: the exit ladders are ways too
+    assert len(ws) == (len(c["entries"]) + 1) * (len(c["exits"]) + len(c["level_exits"]) + nl + 2)
+    assert sum(w["ai"] for w in ws) == len(ws) - len(c["entries"]) * (len(c["exits"]) + len(c["level_exits"]) + nl)
     assert LP.max_wait(c2) >= 31
     many = [{"entry": ["late", k]} for k in range(1, 11)]
     assert len(FL.with_ai_ways({**c, "ai_ways": 3}, many)["ai_entries"]) == 3

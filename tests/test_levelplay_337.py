@@ -95,7 +95,7 @@ def test_chart_exits_against_the_premium_ones():
 def test_the_fusion_lab_tests_every_way():
     c = FL.cfg()
     ws = LP.ways(c)
-    assert len(ws) == len(c["entries"]) * (len(c["exits"]) + len(c["level_exits"]))
+    assert len(ws) == len(c["entries"]) * (len(c["exits"]) + len(c["level_exits"]) + len(c.get("ladder_exits") or []))
     assert {w["entry"][0] for w in ws} == {"now", "late", "trail", "confirm5", "retest", "level"}
     assert all(w["live"] == (w["entry"][0] in ("now", "late") and w["exit_kind"] == "prem") for w in ws)
     assert LP.max_wait(c) >= 21

@@ -33,7 +33,8 @@ LEVEL_WORDS = {"vwap": "VWAP", "prev_day": "yesterday's high / low / close", "pi
 # ------------------------------------------------------------------ the ways (entry x exit) and their words
 def ways(c: dict) -> list:
     ents = [list(e) for e in (c.get("entries") or [["now"] if int(d) == 0 else ["late", int(d)] for d in c["delays"]])]
-    exs = [("prem", list(x)) for x in c["exits"]] + [("level", list(x)) for x in c.get("level_exits") or []]
+    exs = ([("prem", list(x)) for x in c["exits"]] + [("level", list(x)) for x in c.get("level_exits") or []]
+           + [("ladder", list(x)) for x in c.get("ladder_exits") or []])            # 3.44 the exit ladder
     out = []
     for en in ents:
         for kind, ex in exs:
@@ -87,6 +88,9 @@ _STOP = {"sigbar": "the signal bar", "swing": "the last swing", "vwap": "VWAP", 
 def exit_words(kind: str, ex: list) -> str:
     if kind == "prem":
         return MV.exit_words(tuple(ex))
+    if kind == "ladder":
+        from . import ladder as LD
+        return LD.words(ex)
     stop, tgt, trail, hold = (list(ex) + [None] * 4)[:4]
     sw = LEVEL_WORDS.get(str(stop)[4:], stop) if str(stop).startswith("lvl:") else _STOP.get(stop, stop)
     bits = [f"stop on a 5-min close beyond {sw}" if stop else "no chart stop"]
@@ -395,6 +399,28 @@ def ways_matrix(D: dict, W_list: list, U: dict | None, rates: dict, strike: str 
                 g = R[rows, te][:, None]
                 X[:, wi] = np.where(lok, MV.net_pct(g, lvv, rates)[:, 0], 0)
                 V[:, wi] = lok
+        lad = [wi for wi in wis if W_list[wi]["exit_kind"] == "ladder"]
+        if lad:                                          # 3.44 the exit ladder (lab/ladder.py)
+            from . import ladder as LD
+            rows = np.arange(n)
+            S2 = shifted(U, e, L) if U is not None else None
+            for wi in lad:
+                ex = W_list[wi]["exit"]
+                need = LD.needs_chart(ex)
+                if need and U is None:
+                    continue                             # no chart that day: the way did not trade
+                chart = None
+                if U is not None:
+                    o = LD.parse_opts(ex[4]) or {}
+                    ct = (level_exit_index([o["chart"], None, None, None], U, e, j_rel, L, S2) if "chart" in o
+                          else np.asarray(j_rel, int))
+                    chart = {"AH": S2["AH"], "AC": S2["AC"], "atr": U["lv"]["atr"], "chart_te": ct}
+                te, th = LD.exit_index(ex, R, j_rel, chart)
+                g, half = LD.gross(R, te, th)
+                net = MV.net_pct(g[:, None], lvv, rates)[:, 0] - np.where(half, LD.extra_order_pct(lvv, rates), 0)
+                ok = valid & (np.isfinite(U["lv"]["atr"]) if need else True)
+                X[:, wi] = np.where(ok, net, 0)
+                V[:, wi] = ok
     return X, V
 
 
@@ -450,9 +476,12 @@ def valid_entry(en) -> bool:
 
 
 def valid_exit(ex) -> str | None:
-    """'prem' / 'level' when the exit fits the grammar, None when it does not."""
+    """'prem' / 'level' / 'ladder' when the exit fits the grammar, None when it does not."""
     if not isinstance(ex, list):
         return None
+    if len(ex) == 5 and ex[0] == "ladder":
+        from . import ladder as LD
+        return "ladder" if LD.valid(ex) else None
     if len(ex) == 5 and ex[0] == "tsh":
         ok = _num(ex[1], 5, 200, True) and ex[2] is None and _num(ex[3], 5, 60, True) and _num(ex[4], 5, 360, True)
         return "prem" if ok else None

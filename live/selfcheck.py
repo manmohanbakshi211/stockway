@@ -596,14 +596,15 @@ def static_checks(cfg: dict | None = None) -> list:
         es35 = inspect.getsource(_eng.LiveEngine)
         c35 = _fl35.cfg()
         from lab import levelplay as _lp37
-        ok35 = (len(_lp37.ways(c35)) == len(c35.get("entries") or c35["delays"]) * (len(c35["exits"]) + len(c35.get("level_exits") or []))
+        ok35 = (len(_lp37.ways(c35)) == len(c35.get("entries") or c35["delays"]) * (len(c35["exits"]) + len(c35.get("level_exits") or [])
+                                                                                   + len(c35.get("ladder_exits") or []))
                 and "fusion" in _pr35.JOBS and "self._moments_tick(now)" in es35 and "_fl.metric_facts(" in es35
                 and 'proc.run("fusion"' in es35 and "fusion_pick" in (_bk.cfg().get("books") or {})
                 and hasattr(_mo35, "facts_at") and 0 < float(c35["train_share"]) < 1 and int(c35["top_k"]) > 0)
         out.append(_c("fusion_lab", "Fusion Lab: every combination on every recorded day, the AI's ideas, the moment record (3.35)", ok35,
                       f"nightly; picked on the first {int(100 * float(c35['train_share']))}% of the days, judged on the rest "
-                      f"(top {c35['top_k']}, Bonferroni); {len(c35.get('entries') or [])} entries x {len(c35['exits']) + len(c35.get('level_exits') or [])} exits "
-                      f"(chart levels too); {len(c35.get('seeds') or [])} combos written before the test; transcript votes "
+                      f"(top {c35['top_k']}, Bonferroni); {len(c35.get('entries') or [])} entries x {len(c35['exits']) + len(c35.get('level_exits') or []) + len(c35.get('ladder_exits') or [])} exits "
+                      f"(chart levels and {len(c35.get('ladder_exits') or [])} exit ladders too); {len(c35.get('seeds') or [])} combos written before the test; transcript votes "
                       "from the recorded bars; broken-quote days left out; moment record every 5 minutes in data/moments; passes go to the "
                       "paper account Fusion pick; paper only"))
     except Exception as e:
