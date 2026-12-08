@@ -119,6 +119,12 @@ def save_user_settings(changes: dict) -> dict:
             raise ValueError(f"Setting '{k}' can't be changed from the app")
         current[k] = f(v) if v is not None else v
     USER_SETTINGS.write_text(json.dumps(current, indent=2))
+    # 3.46: the settings file holds secrets (Telegram bot token, broker API keys, Dhan token) —
+    # keep it owner-only, like live/upstox.py's TokenStore does
+    try:
+        USER_SETTINGS.chmod(0o600)
+    except Exception:
+        pass
     return current
 
 
