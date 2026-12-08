@@ -120,6 +120,20 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.45.2: research note: execution checks a professional would make (8 Dec 2026)
+- **Mandeep (8 Dec, 17:05):** "tum agar protrader ho toh kya improvements karoge? option buying ke liye".
+- **Index against stock options** (`tools/research/execution_1208.py limit`, 17 recorded days, 74,878 signals, at-the-money,
+  pay the ask, sell at the bid 60 minutes later): index -0.82% a signal (median spread 0.32%), stocks -2.89% (median
+  spread 1.42%).
+- **A limit at the mid instead of paying the ask** (filled only once the ask itself comes down to it within 3 minutes;
+  one quote a minute): it fills 57% of index signals and 43% of stock signals, mostly the ones going against us. Index:
+  filled ones -4.03% at market (-3.82% with the mid fill), the ones that ran away would have made +3.41%. Selling with a
+  limit at the mid was worse again (-5.15%). **Saving the spread passively picks the losers (adverse selection): on
+  index options pay the ask.** Per signal the limit looks better on stocks (-1.98% vs -2.89%) only because it trades less.
+- **Wait 3 minutes for the move to hold** (`... confirm`, index): -1.14% training days / -1.31% unseen (green 3/10, 2/7):
+  the wait costs the move. Failed, recorded.
+- No code changed in the app.
+
 ## 3.45.1: research note: where each piece fits, three new placements tested (8 Dec 2026)
 - **Mandeep (8 Dec, 16:20):** "ek baar humne jo bhi banaya hai vo check karo ki konsi puzzle piece kaha better place
   hoke edge de sakta hai ... itna sab kuch toh bhot se traders ke paas ni hota. phir bhi hum ek edge tak nahi pahuche".
