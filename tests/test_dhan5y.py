@@ -58,6 +58,7 @@ class FakeDhan:
 def test_five_year_download_is_separate_and_resumable(tmp_path, monkeypatch):
     from lab import dhan_hist as H
     monkeypatch.setattr(H, "START", dt.date(2024, 7, 1))
+    monkeypatch.setattr(H, "MIN_FREE_GB", 0.0)         # the guard is a production rule; the test's tmp dir must not trip it on a full Mac
     monkeypatch.setattr(H, "stock_ids", lambda cache, syms, fetch=True: {"TESTCO": {"id": 1333, "lot": 500}})
     up = tmp_path / "history" / "NIFTY"
     up.mkdir(parents=True)
@@ -91,6 +92,7 @@ def test_daily_call_budget_stops_and_resumes(tmp_path, monkeypatch):
     from lab import dhan_budget as B
     from lab import dhan_hist as H
     monkeypatch.setattr(H, "START", dt.date(2026, 8, 1))
+    monkeypatch.setattr(H, "MIN_FREE_GB", 0.0)
     monkeypatch.setattr(H, "DAILY_CAP", 42 * 25)            # about 25 index days
     monkeypatch.setattr(B, "_used", 0)
     monkeypatch.setattr(B, "_day", dt.date.today().isoformat())
@@ -115,6 +117,7 @@ def test_holes_network_errors_and_empty_days(tmp_path, monkeypatch):
     from lab import dhan_budget as B
     from lab import dhan_hist as H
     monkeypatch.setattr(H, "START", dt.date(2026, 9, 1))
+    monkeypatch.setattr(H, "MIN_FREE_GB", 0.0)
     monkeypatch.setattr(H, "PAUSES", (0,))
     monkeypatch.setattr(H.time, "sleep", lambda s: None)
     monkeypatch.setattr(B, "_used", 0)
