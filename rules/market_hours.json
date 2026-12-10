@@ -1,11 +1,14 @@
 {
- "about": "Market hours (bullets, dated, 2.38): when each market on the Live page trades, in its own time zone, so a card can say Open / Closed / Lunch break and a price that stopped moving is not mistaken for a live one. sessions: name -> {tz, days (0 = Monday), open / close (HH:MM, local; close before open = runs past midnight), breaks [[from, to]], always (trades all the time), weekly [day, time, day, time] (opens on one weekday, closes on another: futures and currencies), holidays (a rules file with dated holidays)}. tickers: Yahoo ticker -> session; the rest of a group follows its group's session. stale_min: a market that should be open but has had no new price for this long shows 'no update' (a holiday this file does not know). Times change rarely; when one does, add a new session with a valid_from date instead of editing the old one.",
+ "about": "Market hours (bullets, dated, 2.38): when each market on the Live page trades, in its own time zone, so a card can say Open / Closed / Lunch break and a price that stopped moving is not mistaken for a live one. sessions: name -> {tz, days (0 = Monday), open / close (HH:MM, local; close before open = runs past midnight), breaks [[from, to]], always (trades all the time), weekly [day, time, day, time] (opens on one weekday, closes on another: futures and currencies), holidays (a rules file with dated holidays)}. tickers: Yahoo ticker -> session; the rest of a group follows its group's session. stale_min: a market that should be open but has had no new price for this long shows 'no update' (a holiday this file does not know). Times change rarely; when one does, add a dated change under the session's since list ([{from, the fields that changed, source}], 3.48) instead of editing the old hours.",
  "valid_from": "2026-11-04",
  "stale_min": 25,
  "sessions": {
   "NSE": {"tz": "Asia/Kolkata", "days": [0, 1, 2, 3, 4], "open": "09:15", "close": "15:30", "holidays": "health"},
-  "GIFT": {"tz": "Asia/Kolkata", "days": [0, 1, 2, 3, 4], "open": "06:30", "close": "02:45", "breaks": [["15:40", "16:35"]]},
-  "US": {"tz": "America/New_York", "days": [0, 1, 2, 3, 4], "open": "09:30", "close": "16:00"},
+  "GIFT": {"tz": "Asia/Kolkata", "days": [0, 1, 2, 3, 4], "open": "06:30", "close": "02:45", "breaks": [["15:40", "16:35"]],
+           "since": [{"from": "2026-11-02", "open": "05:15", "breaks": [["15:40", "16:05"]],
+                      "source": "NSE IX 23.5-hour trading from 2 Nov 2026: pre-open 05:00, session 1 05:15-15:40 (pre-close to 15:55), session 2 pre-open 15:58, trading 16:05-02:45"}]},
+  "US": {"tz": "America/New_York", "days": [0, 1, 2, 3, 4], "open": "09:30", "close": "16:00",
+         "note": "From 6-7 Dec 2026 Nasdaq and NYSE Arca also trade US stocks overnight (21:00-04:00 ET, Sunday-Thursday; 07:30-14:30 IST while the US is on winter time; pause 20:00-21:00 ET): 23 hours a day. The index levels and daily closes the app reads (^GSPC, ^IXIC, ^DJI) are still made in the regular session, and the data source does not carry the overnight prices, so the cards keep the regular hours. US index futures (ES=F, NQ=F, CME) remain the live overnight read."},
   "US_VIX": {"tz": "America/New_York", "days": [0, 1, 2, 3, 4], "open": "03:15", "close": "16:15"},
   "CME": {"tz": "America/New_York", "weekly": [6, "18:00", 4, "17:00"], "daily_break": ["17:00", "18:00"]},
   "ICE_BRENT": {"tz": "America/New_York", "weekly": [6, "20:00", 4, "18:00"], "daily_break": ["18:00", "20:00"]},

@@ -37,7 +37,7 @@ def days(data_dir, source: str = "upstox", limit: int = 30) -> list:
         if len(bits) < 2:
             continue
         day = bits[1]
-        part = bits[2] if len(bits) > 2 else ("live" if f.suffix == ".sqlite" else "?")
+        part = "_".join(bits[2:]) if len(bits) > 2 else ("live" if f.suffix == ".sqlite" else "?")   # 3.48: after_close
         x = out.setdefault(day, {"day": day, "parts": {}, "mb": 0.0})
         mb = f.stat().st_size / 1e6
         x["parts"][part] = round(x["parts"].get(part, 0) + mb, 1)

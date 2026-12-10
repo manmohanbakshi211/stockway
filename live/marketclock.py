@@ -48,6 +48,20 @@ def session_for(key: str | None) -> str | None:
     return (c.get("tickers") or {}).get(key)
 
 
+def dated(s: dict, now: dt.datetime) -> dict:
+    """3.48: a session's dated changes ("since": [{"from": "YYYY-MM-DD", ...the fields that changed}], each valid from
+    its date in the market's own time zone): times change rarely, and past dates keep their old hours."""
+    ch = s.get("since") or []
+    if not ch:
+        return s
+    day = (now.astimezone(ZoneInfo(s["tz"])) if s.get("tz") else now).date().isoformat()
+    out = dict(s)
+    for v in sorted(ch, key=lambda x: str(x.get("from") or "")):
+        if str(v.get("from") or "9999") <= day:
+            out.update({k: x for k, x in v.items() if k not in ("from", "source")})
+    return out
+
+
 def state(key: str | None, now: dt.datetime | None = None, last_ts: float | None = None) -> dict | None:
     """{"session", "open", "label"} for a ticker (or a session name); None when the market is unknown."""
     name = session_for(key)
@@ -57,6 +71,7 @@ def state(key: str | None, now: dt.datetime | None = None, last_ts: float | None
     now = now or dt.datetime.now(dt.timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=dt.timezone.utc)
+    s = dated(s, now)
     if s.get("always"):
         out = {"session": name, "open": True, "label": "Open"}
     else:

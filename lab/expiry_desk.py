@@ -201,19 +201,41 @@ class ExpiryDesk:
             if S is None:                 # the app was closed on expiry day: use the last close we know
                 S = (i.cp if i and i.cp else None) or t.get("spot")
                 how = "settled at the last known close (app was not running at expiry)"
-            fills, pts = [], 0.0
-            for l in t["legs"]:
-                intr = max(0.0, S - l["strike"]) if l["side"] == "CE" else max(0.0, l["strike"] - S)
-                pts += l["q"] * (intr - l["entry"])
-                fills.append((l["q"], l["entry"]))
-                if intr > 0:
-                    fills.append((-l["q"], intr))
-            q = t["lot"] * t["lots"]
-            gross = pts * q
-            cost = charges(fills, t["lot"]) * t["lots"]
-            t.update(status="closed", settle=round(S, 2), gross=round(gross, 0), costs=round(cost, 0),
-                     net=round(gross - cost, 0), exit_ts=now.timestamp(), reason=how)
-            self.e.log(f"Expiry desk settled {t['sym']} {t['expiry']}: net ₹{t['net']:,.0f}")
+            self._close_trade(t, S, how, now)
+
+    def _close_trade(self, t, S, how, now):
+        fills, pts = [], 0.0
+        for l in t["legs"]:
+            intr = max(0.0, S - l["strike"]) if l["side"] == "CE" else max(0.0, l["strike"] - S)
+            pts += l["q"] * (intr - l["entry"])
+            fills.append((l["q"], l["entry"]))
+            if intr > 0:
+                fills.append((-l["q"], intr))
+        q = t["lot"] * t["lots"]
+        gross = pts * q
+        cost = charges(fills, t["lot"]) * t["lots"]
+        t.update(status="closed", settle=round(S, 2), gross=round(gross, 0), costs=round(cost, 0),
+                 net=round(gross - cost, 0), exit_ts=now.timestamp(), reason=how)
+        self.e.log(f"Expiry desk settled {t['sym']} {t['expiry']}: net ₹{t['net']:,.0f}")
+
+    def settle_today(self, now: dt.datetime, price_fn) -> int:
+        """3.48: at the close of an expiry day, the trades expiring today settle at the exchange's settlement price for that
+        day (price_fn(sym) -> {"price", "how"}: live/settlement.py; from 7 Dec 2026 the VWAP of 15:00-15:30). Before 3.48
+        the live tick stopped at 15:30 and a trade settled the next session at the official close. A trade it cannot
+        price is left to that next-session path, as before."""
+        trades = self.trades()
+        n = 0
+        for t in trades:
+            if t["status"] != "open" or t.get("expiry") != now.date().isoformat():
+                continue
+            r = price_fn(t["sym"]) or {}
+            if not r.get("price"):
+                continue
+            self._close_trade(t, float(r["price"]), f"settled at {r.get('how') or 'the settlement price'}", now)
+            n += 1
+        if n:
+            self._save(trades)
+        return n
 
     def view(self) -> dict:
         tr = self.trades()

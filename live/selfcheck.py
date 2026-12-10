@@ -501,7 +501,7 @@ def static_checks(cfg: dict | None = None) -> list:
     try:                                                  # 3.30.8: what 3-4 Dec showed
         from live import engine as _en308, health as _h308, books as _b308
         ok308 = hasattr(_en308.LiveEngine, "_eod") and hasattr(_h308.Health, "_login") and hasattr(_h308.Health, "_database") \
-            and hasattr(_b308, "once_a_day") and 'self._eod("saving the recording"' in inspect.getsource(_en308.LiveEngine._end_of_day)
+            and hasattr(_b308, "once_a_day") and 'self._eod("saving the recording"' in inspect.getsource(_en308.LiveEngine._end_of_day_finish)   # 3.48: 2nd half
         out.append(_c("robust_close", "End of day keeps going past a failed step; login and database notices (3.30.8)", ok308,
                       "a notice before the open with no Upstox login, and at once when the database refuses to save"))
     except Exception as e:
@@ -1000,6 +1000,28 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       + (f"; calendar file error: {v['error']}" if v.get("error") else "")))
     except Exception as e:
         out.append(_c("market_calendar", "NSE calendar", False, str(e)[:160]))
+    try:                                                   # 3.48: the exchange's dated timings (CAS, F&O close, settlement)
+        import datetime as _dt48
+        from . import session as _S48, settlement as _st48, marketclock as _mc48, engine as _eng48
+        from .clock import IST as _IST48
+        from .record import Recorder as _R48
+        d48 = _dt48.datetime.now(_IST48).date()
+        e48 = _S48.era(d48)
+        eras48 = _S48.cfg().get("eras") or []
+        gift48 = _mc48.dated((_mc48.cfg().get("sessions") or {}).get("GIFT") or {}, _dt48.datetime.now(_dt48.timezone.utc))
+        ok48 = (bool(eras48) and all(x.get("from") and x.get("fo_close") and x.get("settlement") for x in eras48)
+                and e48.get("settlement") in ("close", "cas_close", "vwap_1500_1530")
+                and hasattr(_R48, "snapshot_after_close") and callable(_st48.estimate)
+                and "_record_after_close" in inspect.getsource(_eng48.LiveEngine._loop))
+        out.append(_c("exchange_timings", "Exchange timings by date: closing auction, F&O close, expiry settlement (3.48)", ok48,
+                      f"rules from {e48.get('from')}: stocks trade to {e48.get('cash_close')}, closing auction "
+                      f"{'-'.join(e48['cas']) if e48.get('cas') else 'none'}, F&O to {e48.get('fo_close')} (index contracts "
+                      f"expiring that day to {e48.get('expiring_index_close')}), settlement {e48.get('settlement')}; alerts and "
+                      f"paper trades stop at the 15:30 close, prices recorded to "
+                      f"{e48.get('fo_close') if _S48.cfg().get('after_close_recording') else '15:30'}; GIFT Nifty opens "
+                      f"{gift48.get('open')}"))
+    except Exception as e:
+        out.append(_c("exchange_timings", "Exchange timings by date (3.48)", False, f"could not load: {e}"))
     try:                                                   # 2.49: extra paper accounts (live/books.py, rules/paper_books.json)
         from . import books as _B
         c = _B.cfg()

@@ -17,7 +17,7 @@ def test_end_of_day_steps_are_isolated():
     assert LiveEngine._eod(e, "closing the paper trades", boom) is None
     assert logs == ["End of day: closing the paper trades failed: database disk image is malformed"]
     assert LiveEngine._eod(e, "x", lambda a, b=0: a + b, 2, b=3) == 5
-    src = inspect.getsource(LiveEngine._end_of_day)
+    src = inspect.getsource(LiveEngine._end_of_day) + inspect.getsource(LiveEngine._end_of_day_finish)   # 3.48: two halves
     for step in ("closing the paper trades", "saving the recording", "grading the alerts", "the last scan"):
         assert f'self._eod("{step}"' in src
 

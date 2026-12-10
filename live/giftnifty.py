@@ -1,6 +1,6 @@
 """GIFT Nifty: the near-month Nifty future on NSE International Exchange (GIFT City), from NSE IX's public site.
 
-Trades almost round the clock (two sessions, about 06:30-02:45 IST), so before 9:15 it is the best read of where Nifty
+Trades almost round the clock (two sessions; 3.48: 05:15-15:40 and 16:05-02:45 IST from 2 Nov 2026, rules/market_hours.json), so before 9:15 it is the best read of where Nifty
 will open. Upstox does not stream it, so the app reads the same public endpoint the nseix.com page uses, at most
 every 30 seconds. Read-only market data: nothing is sent to NSE IX except the page request.
 """

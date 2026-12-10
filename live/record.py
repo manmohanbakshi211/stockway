@@ -20,7 +20,7 @@ OPT_TARGET, OPT_STOP = 20.0, 20.0         # option +20% before -20% within 60 mi
 
 # ---------------------------------------------------------------- recorder
 # 2.42: what each part of a day file is keyed by (merging a later save into an earlier one never duplicates a row)
-PART_KEYS = {"minutes": ["ts", "key"], "metrics": ["ts", "sym"], "chains": ["ts", "sym", "expiry", "strike", "side"],
+PART_KEYS = {"minutes": ["ts", "key"], "after_close": ["ts", "key"], "metrics": ["ts", "sym"], "chains": ["ts", "sym", "expiry", "strike", "side"],
              "news": ["ts", "source", "title"], "context": ["ts", "kind"], "candles": ["ts", "sym", "tf", "bar_t", "pattern"],
              "bars": ["sym", "t"], "quality": ["ts", "key", "kind", "what"]}
 WINDOWED = ("minutes", "metrics", "chains", "candles", "bars", "quality")   # prices: only inside the session window
@@ -35,6 +35,21 @@ def session_window(day: str) -> tuple[float, float] | None:
         return None
     ist = _dt.timezone(_dt.timedelta(hours=5, minutes=30))
     return (_dt.datetime.combine(d, _dt.time(9, 0), ist).timestamp(), _dt.datetime.combine(d, _dt.time(15, 31), ist).timestamp())
+
+
+def after_close_window(day: str) -> tuple[float, float] | None:
+    """3.48: after the underlying's close until F&O stops (from 7 Dec 2026: 15:31 to 15:46 IST), when the day's session
+    records after the close (rules/market_calendar.json after_close_recording); None otherwise. F&O keeps trading while
+    the stocks are in the closing auction: those minutes go to their own part, so the day's minutes stay as they were."""
+    import datetime as _dt
+    try:
+        from .session import session
+        s = session(_dt.date.fromisoformat(day))
+    except Exception:
+        return None
+    if not s or s["record_until"] <= s["close"]:
+        return None
+    return ((s["close"] + _dt.timedelta(minutes=1)).timestamp(), (s["record_until"] + _dt.timedelta(minutes=1)).timestamp())
 
 
 def merge_write(path: Path, df, keys: list | None, log=print, merge: bool = True):
@@ -70,6 +85,7 @@ class Recorder:
         self.path = d / f"{source}_{day}.sqlite"
         self.day = day                            # 2.79: which day this recording is (the daily summary checks it)
         self.window = None if source == "sim" else session_window(day)      # 2.42: no stale night / after-close prices
+        self.ac_window = None if source in ("sim", "replay") else after_close_window(day)   # 3.48: F&O after the close
         self.db = sqlite3.connect(str(self.path), check_same_thread=False)
         try:                                       # 3.46: same durability behaviour as live/store.py's live.db
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -83,6 +99,9 @@ class Recorder:
             CREATE TABLE IF NOT EXISTS minutes (ts INTEGER, key TEXT, ltp REAL, vol REAL, oi REAL, iv REAL,
               bid REAL, ask REAL, tbq REAL, tsq REAL, cvd REAL);
             CREATE INDEX IF NOT EXISTS minutes_key ON minutes(key, ts);
+            -- 3.48: every price after the underlying's close while F&O still trades (the closing auction window)
+            CREATE TABLE IF NOT EXISTS after_close (ts INTEGER, key TEXT, ltp REAL, vol REAL, oi REAL, iv REAL,
+              bid REAL, ask REAL, tbq REAL, tsq REAL, cvd REAL);
             CREATE TABLE IF NOT EXISTS metrics (ts INTEGER, sym TEXT, data TEXT);
             CREATE INDEX IF NOT EXISTS metrics_sym ON metrics(sym, ts);
             -- 2.31 data vault: full option chains (every strike), every headline, the market around it
@@ -115,6 +134,19 @@ class Recorder:
             self.db.executemany("INSERT INTO metrics VALUES (?,?,?)", mrows)
             self.db.commit()
         self.rows += len(rows)
+
+    def snapshot_after_close(self, ts: int, state) -> int:
+        """3.48: one minute of every instrument's price after the close (no metrics: the analysis has stopped)."""
+        if self.ac_window is None or not (self.ac_window[0] <= float(ts) <= self.ac_window[1]) or self.closed:
+            return 0
+        with state.lock:
+            rows = [(ts, i.key, i.ltp, i.vol, i.oi, i.iv, i.bid, i.ask, i.tbq, i.tsq, i.cvd)
+                    for i in state.insts.values() if i.ltp]
+        with self.lock:
+            self.db.executemany("INSERT INTO after_close VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+            self.db.commit()
+        self.counts["after_close"] = self.counts.get("after_close", 0) + len(rows)
+        return len(rows)
 
     def chain(self, ts: int, res: dict):
         """One full option chain snapshot (every strike, both sides) as the app fetched it."""
@@ -219,7 +251,7 @@ class Recorder:
             base = self.path.with_suffix("")
             parts = {}
             with self.lock:
-                for t in ("minutes", "metrics", "chains", "news", "context", "candles", "bars", "quality"):
+                for t in ("minutes", "after_close", "metrics", "chains", "news", "context", "candles", "bars", "quality"):
                     try:
                         parts[t] = pd.read_sql(f"SELECT * FROM {t}", self.db)
                     except Exception:
@@ -230,6 +262,10 @@ class Recorder:
                     col = "t" if t == "bars" else "ts"
                     if df is not None and len(df) and col in df.columns:
                         parts[t] = df[(df[col] >= self.window[0]) & (df[col] <= self.window[1])]
+            ac = parts.get("after_close")                 # 3.48: only its own window (none: nothing kept)
+            if ac is not None and len(ac):
+                parts["after_close"] = ac[(ac["ts"] >= self.ac_window[0]) & (ac["ts"] <= self.ac_window[1])] \
+                    if self.ac_window is not None else ac.iloc[0:0]
             total = {}
             for t, df in parts.items():
                 if df is not None and len(df):

@@ -8,7 +8,7 @@
  "battery_warn": true,
  "keep_awake": true,
  "keep_awake_from": "08:50",
- "keep_awake_to": "15:45",
+ "keep_awake_to": "15:50",
  "daily_summary_at": "15:40",
  "repeat_min": 30,
  "holidays": {

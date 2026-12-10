@@ -1,5 +1,8 @@
 # Stockway
 
+> **11 Dec 2026 (3.48):** the exchange's timings are dated data: closing auction 15:30-15:40, F&O to 15:45 (recorded after
+> the 15:30 close), settlement on the 15:00-15:30 VWAP, GIFT Nifty from 05:15.
+>
 > **11 Dec 2026 (3.47):** research runs on the live recorded days only; the 5-year code is cut; every setup is tested
 > again in fresh paper accounts (the old trades are in `data/archive/before_3.47`).
 >
@@ -122,6 +125,42 @@ which AI is connected ("Powered by Claude Opus · your Pro plan"). Other choices
 Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
+
+## 3.48: the exchange's new rules as dated data: closing auction, F&O to 15:45, VWAP settlement, GIFT Nifty hours (11 Dec 2026)
+- **Mandeep (11 Dec, 01:57):** "abhi indian stock market ka new rule CAS aaya hai or jo bhi global markets ke bhi rules change
+  hue hain unko figure out kro or app uske hisab se upgrade karo".
+- **What changed** (checked against SEBI / NSE circulars and broker notes, 11 Dec 2026):
+  - 3 Aug 2026: SEBI's Closing Auction Session for F&O stocks. Their continuous trading ended at 15:15, the auction ran
+    15:15-15:35, F&O traded to 15:40, and expiring contracts settled on the auction prices.
+  - 7 Dec 2026 (SEBI circular 15 Oct 2026): every stock trades continuously to 15:30, the auction runs 15:30-15:40,
+    F&O trades to 15:45, and index contracts expiring that day stop at 15:30. Expiring contracts settle on the VWAP of
+    15:00-15:30 (an index from its stocks' VWAPs), so the settlement can differ from the index's auction close.
+  - 2 Nov 2026: GIFT Nifty trades 23.5 hours (05:15-15:40 and 16:05-02:45 IST).
+  - 6-7 Dec 2026: Nasdaq and NYSE Arca trade US stocks overnight (21:00-04:00 ET). The index closes the app reads are
+    unchanged, and the data source does not carry overnight prices, so the cards keep the regular hours. US index
+    futures stay the live overnight read.
+  - Already in the app and unchanged: STT 0.15% on option sales (1 Apr 2026), Nifty lot 65, Bank Nifty lot 30, and the
+    F&O pre-open session (futures only, 09:00-09:15).
+- **Built:**
+  - Dated eras in `rules/market_calendar.json`, read by `live/session.py`: each day's F&O close, the close of expiring
+    index contracts, the auction window and the settlement rule.
+  - Alerts and paper trades still stop at 15:30, unchanged. Then the scanner records every price, with no analysis, to
+    15:45 into the day recording's new `after_close` part (`<day>_after_close.parquet`). The day's minutes stay exactly
+    as before.
+  - The close is split in two: the trading day closes at 15:31 as before, and the recording is saved and the feed
+    stopped after the window.
+  - `live/settlement.py` estimates the settlement price by the day's rule. From 7 Dec it uses the members' VWAP over
+    15:00-15:30 by index weight, falling back to the index's own 15:00-15:30 average.
+  - The expiry desk now settles on the expiry day's close at that price. Before, its tick stopped at 15:30 and it
+    settled the next session at the official close.
+  - GIFT Nifty's new hours sit under `since` in `rules/market_hours.json`; `live/marketclock.py` reads dated changes.
+  - The Mac stays awake to 15:50. Self-check `exchange_timings`; tests `tests/test_rules_348.py`.
+- **Not changed, on purpose:**
+  - NSE's option transaction charge became 0.03552% of premium from 1 Mar 2026 (the investor-protection levy cut to
+    match, so the total is the same). The app's 0.03503% leaves out that levy: 5 paise on ₹10,000 of premium. The Lab
+    prices every day at today's rates, so changing it would move every saved Lab result a little. It goes in a release
+    of its own, so the regression can show exactly that change.
+  - NSE has not published the 2027 holiday list yet; tentative lists are not used.
 
 ## 3.47: the 5-year code is cut; research on the live recorded days only; fresh paper accounts (11 Dec 2026)
 - **Mandeep (11 Dec, 01:04):** "jo bhi abhi tak trainings or set-ups hai vo ab saare fresh paper account mein test honge.

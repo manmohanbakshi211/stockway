@@ -21,7 +21,9 @@ from .clock import IST
 FILE = Path(__file__).resolve().parents[1] / "rules" / "market_calendar.json"
 _C: dict = {}
 DEFAULT = {"regular": {"start_scanner": "09:00", "open": "09:15", "close": "15:30", "weekdays": [0, 1, 2, 3, 4]},
-           "extra_holidays": {}, "special_sessions": [], "paper_in_special": False}
+           "extra_holidays": {}, "special_sessions": [], "paper_in_special": False, "eras": [], "after_close_recording": False}
+ERA0 = {"from": "2000-01-01", "fo_close": "15:30", "expiring_index_close": "15:30", "cash_close": "15:30",
+        "cas_stocks_close": "15:30", "cas": None, "settlement": "close", "source": None}
 
 
 def cfg() -> dict:
@@ -67,12 +69,33 @@ def session(day: dt.date) -> dict | None:
     return _mk(day, "regular", "Regular session", r)
 
 
+def era(day: dt.date) -> dict:
+    """3.48: the exchange's timings valid on `day` (rules/market_calendar.json "eras", each from its date until the next):
+    fo_close, expiring_index_close, cash_close, cas_stocks_close, cas [from, to] or None, settlement, source."""
+    best = dict(ERA0)
+    for e in sorted(cfg().get("eras") or [], key=lambda x: str(x.get("from") or "")):
+        if str(e.get("from") or "9999") <= day.isoformat():
+            best = {**ERA0, **e}
+    return best
+
+
 def _mk(day, kind, name, s) -> dict:
     o = dt.datetime.combine(day, _t(s.get("open") or "09:15"), IST)
-    return {"kind": kind, "name": name, "date": day.isoformat(),
-            "start_scanner": dt.datetime.combine(day, _t(s.get("start_scanner") or s.get("open") or "09:00"), IST),
-            "open": o, "close": dt.datetime.combine(day, _t(s.get("close") or "15:30"), IST),
-            "source": s.get("source")}
+    close = dt.datetime.combine(day, _t(s.get("close") or "15:30"), IST)
+    out = {"kind": kind, "name": name, "date": day.isoformat(),
+           "start_scanner": dt.datetime.combine(day, _t(s.get("start_scanner") or s.get("open") or "09:00"), IST),
+           "open": o, "close": close, "source": s.get("source")}
+    # 3.48: the exchange's own timings that day (a special session keeps its own close for everything)
+    e = era(day) if kind == "regular" else {**ERA0, "fo_close": s.get("close") or "15:30",
+                                               "expiring_index_close": s.get("close") or "15:30"}
+    at = lambda k: max(close, dt.datetime.combine(day, _t(e.get(k) or "15:30"), IST)) if k == "fo_close" \
+        else dt.datetime.combine(day, _t(e.get(k) or "15:30"), IST)
+    out.update(fo_close=at("fo_close"), expiring_index_close=at("expiring_index_close"), cash_close=at("cash_close"),
+               cas_stocks_close=at("cas_stocks_close"), settlement=e.get("settlement") or "close",
+               cas=[dt.datetime.combine(day, _t(x), IST) for x in e["cas"]] if e.get("cas") else None,
+               era_from=e.get("from"), era_source=e.get("source"))
+    out["record_until"] = out["fo_close"] if (kind == "regular" and cfg().get("after_close_recording")) else close
+    return out
 
 
 def _ist(now: dt.datetime) -> dt.datetime:
@@ -131,7 +154,12 @@ def view(now: dt.datetime | None = None) -> dict:
     s = session(now.date())
     nxt = next_session(now)
     f = lambda d: d.strftime("%a %d %b %H:%M") if d else None
-    return {"today": None if not s else {"kind": s["kind"], "name": s["name"], "open": f(s["open"]), "close": f(s["close"])},
+    hm = lambda d: d.strftime("%H:%M") if d else None
+    return {"today": None if not s else {"kind": s["kind"], "name": s["name"], "open": f(s["open"]), "close": f(s["close"]),
+                                         "fo_close": hm(s["fo_close"]), "expiring_index_close": hm(s["expiring_index_close"]),
+                                         "cas": [hm(x) for x in s["cas"]] if s.get("cas") else None,
+                                         "settlement": s["settlement"], "record_until": hm(s["record_until"]),
+                                         "rules_from": s.get("era_from")},
             "open_now": is_open(now), "holiday": is_holiday(now.date()),
             "next": None if not nxt else {"name": nxt["name"], "kind": nxt["kind"], "start_scanner": f(nxt["start_scanner"]),
                                           "open": f(nxt["open"]), "close": f(nxt["close"])},

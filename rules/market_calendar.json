@@ -1,11 +1,67 @@
 {
-  "about": "2.48: when NSE F&O trades (bullets, dated). regular = a normal day's session; holidays come from rules/health.json plus extra_holidays here; special_sessions = extra sessions on non-trading days (Diwali Muhurat) or changed timings, with the exchange circular. live/session.py reads this: the live scanner starts and stops by it, and no alert or paper trade is made outside a session. paper_in_special: paper trades during special sessions (off: a one-hour symbolic session, thin and unusual).",
-  "valid_from": "2026-11-10",
-  "regular": {"start_scanner": "09:00", "open": "09:15", "close": "15:30", "weekdays": [0, 1, 2, 3, 4]},
-  "extra_holidays": {},
-  "special_sessions": [
-    {"date": "2026-11-08", "name": "Diwali Muhurat trading", "start_scanner": "14:00", "open": "14:20", "close": "15:40",
-     "source": "NSE circular FAOP76940 (142/2026): F&O pre-open 14:05, normal market 14:20-15:40"}
-  ],
-  "paper_in_special": false
+ "about": "2.48: when NSE F&O trades (bullets, dated). regular = a normal day's session; holidays come from rules/health.json plus extra_holidays here; special_sessions = extra sessions on non-trading days (Diwali Muhurat) or changed timings, with the exchange circular. live/session.py reads this: the live scanner starts and stops by it, and no alert or paper trade is made outside a session. paper_in_special: paper trades during special sessions (off: a one-hour symbolic session, thin and unusual). 3.48 eras: the exchange's own timings by date (each valid from its date until the next): fo_close = when F&O trades end on a normal day, expiring_index_close = when index contracts expiring that day stop, cash_close = end of continuous trading in the stocks (CAS stocks: cas_stocks_close), cas = the closing auction window, settlement = how expiring contracts settle (close = the index / stock close; cas_close = the closing-auction price; vwap_1500_1530 = the VWAP of 15:00-15:30, an index from its stocks' VWAPs). 'close' above stays the end of continuous trading in the underlying: alerts and paper trades stop there. after_close_recording: the scanner keeps recording every price (no alert, no trade) until fo_close, into the day recording's after_close part (data/recordings/<day>_after_close.parquet).",
+ "valid_from": "2026-11-10",
+ "regular": {
+  "start_scanner": "09:00",
+  "open": "09:15",
+  "close": "15:30",
+  "weekdays": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ]
+ },
+ "extra_holidays": {},
+ "special_sessions": [
+  {
+   "date": "2026-11-08",
+   "name": "Diwali Muhurat trading",
+   "start_scanner": "14:00",
+   "open": "14:20",
+   "close": "15:40",
+   "source": "NSE circular FAOP76940 (142/2026): F&O pre-open 14:05, normal market 14:20-15:40"
+  }
+ ],
+ "paper_in_special": false,
+ "eras": [
+  {
+   "from": "2000-01-01",
+   "fo_close": "15:30",
+   "expiring_index_close": "15:30",
+   "cash_close": "15:30",
+   "cas_stocks_close": "15:30",
+   "cas": null,
+   "settlement": "close",
+   "source": "NSE normal market 09:15-15:30 for cash and F&O; expiring contracts settled on the closing price (30-minute VWAP close)"
+  },
+  {
+   "from": "2026-08-03",
+   "fo_close": "15:40",
+   "expiring_index_close": "15:40",
+   "cash_close": "15:30",
+   "cas_stocks_close": "15:15",
+   "cas": [
+    "15:15",
+    "15:35"
+   ],
+   "settlement": "cas_close",
+   "source": "SEBI circular 16 Jan 2026 (Closing Auction Session): F&O stocks' continuous trading to 15:15, auction 15:15-15:35 (random close 15:28-15:30, matching to 15:35), F&O to 15:40, expiring contracts settled on CAS closing prices"
+  },
+  {
+   "from": "2026-12-07",
+   "fo_close": "15:45",
+   "expiring_index_close": "15:30",
+   "cash_close": "15:30",
+   "cas_stocks_close": "15:30",
+   "cas": [
+    "15:30",
+    "15:40"
+   ],
+   "settlement": "vwap_1500_1530",
+   "source": "SEBI circular 15 Oct 2026 (revised CAS), NSE live from 7 Dec 2026: all stocks trade continuously to 15:30; auction 15:30-15:40 (orders 15:31-15:36 market + limit, then limit only, random close 15:38-15:40); F&O to 15:45, index contracts expiring that day stop at 15:30; expiring contracts settle on the VWAP of 15:00-15:30 (an index: from its stocks' VWAPs, so it can differ from the index's CAS close); post-close session 15:50-16:00 unchanged. From 8 Feb 2027 unexecuted limit orders inside the CAS price band move into the auction (stop-loss orders do not)."
+  }
+ ],
+ "after_close_recording": true
 }

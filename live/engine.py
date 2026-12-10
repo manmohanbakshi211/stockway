@@ -1102,7 +1102,20 @@ class LiveEngine:
                 if self._every("secbars_err", 600, clock_time=False):
                     self.log(f"Seconds candles skipped: {e}")
             if ended:
-                self._end_of_day(now, mins)
+                if self._after_close_until(now) is not None:    # 3.48: F&O still trades (closing auction): record only
+                    if getattr(self, "_ac_day", None) != now.date():
+                        self._ac_day = now.date()
+                        self._end_of_day(now, mins, finish=False)   # the trading day closes now, exactly as before
+                        self.set_status(self.status.get("state") or "running",
+                                        f"Alerts and paper trades closed at {now:%H:%M}; recording F&O prices until "
+                                        f"{self._after_close_until(now):%H:%M} (closing auction)")
+                    self._record_after_close(now)
+                    self.stop_evt.wait(1.0)
+                    continue
+                if getattr(self, "_ac_day", None) == now.date():
+                    self._end_of_day_finish(now)
+                else:
+                    self._end_of_day(now, mins)
                 return
             minute = int(now.timestamp() // 60) * 60
             if minute != last_minute:
@@ -1255,7 +1268,32 @@ class LiveEngine:
             self.log(f"End of day: {what} failed: {e}")
             return None
 
-    def _end_of_day(self, now, mins):
+    def _after_close_until(self, now):
+        """3.48: the end of the record-only window after the close (rules/market_calendar.json after_close_recording, the
+        era's fo_close: 15:45 from 7 Dec 2026), or None (practice sources, other days, no recorder, past the window)."""
+        if is_practice(self.source) or getattr(self, "recorder", None) is None or getattr(self.recorder, "closed", False):
+            return None
+        try:
+            ses = SESSION.session(now.date())
+        except Exception:
+            return None
+        if not ses or ses["record_until"] <= ses["close"] or not (ses["close"] <= now < ses["record_until"] + dt.timedelta(minutes=1)):
+            return None
+        return ses["record_until"]
+
+    def _record_after_close(self, now):
+        """3.48: once a minute, every instrument's price into the recording's after_close part (no analysis, no alert)."""
+        minute = int(now.timestamp() // 60) * 60
+        if getattr(self, "_ac_last", None) == minute:
+            return
+        self._ac_last = minute
+        try:
+            self.recorder.snapshot_after_close(minute, self.state)
+        except Exception as e:
+            if self._every("ac_rec_err", 300, clock_time=False):
+                self.log(f"After-close recording failed: {e}")
+
+    def _end_of_day(self, now, mins, finish=True):
         self._eod("waiting for the last scan", self._scan_wait)   # 2.81: a 15:25 scan still running finishes first
         self._run_token = None                       # stops the data-vault chain sweep before the recording is closed
         self._eod("closing the paper trades", self.paper.update, self.state, now, force_close=True)
@@ -1314,6 +1352,15 @@ class LiveEngine:
             self._save_bars()
         except Exception:
             pass
+        if getattr(self, "expiry", None) is not None and not is_practice(self.source):   # 3.48: expiring trades settle today
+            from . import settlement as _stl
+            self._eod("settling the expiry desk", self.expiry.settle_today, now, lambda sym: _stl.estimate(self, sym, now.date()))
+        if finish:
+            self._end_of_day_finish(now)
+
+    def _end_of_day_finish(self, now):
+        """The close's second half (3.48: after the record-only window when there is one): the recording saved, the model
+        trained, the post-market review, the feed stopped."""
         self._eod("saving the recording", self.recorder.finalize, int(self.cfg()["live"].get("keep_recordings_days") or 365), self.log)
         try:
             if self.source != "replay":                  # 2.76: no model learns from a replayed day
@@ -3695,7 +3742,9 @@ class LiveEngine:
             t0 = dt.datetime.fromisoformat(day + "T09:15:00").replace(tzinfo=IST).timestamp()
             with self.state.lock:
                 raw = {sym: tuple(b.bars) for sym, b in list(self.state.bars.items())}
-            live_bars = {sym: [x for x in rows if x[0] >= t0] for sym, rows in raw.items()}
+            ses_ = SESSION.session(dt.date.fromisoformat(day))      # 3.48: the session's bars, not the after-close auction
+            t1 = ses_["close"].timestamp() if ses_ else dt.datetime.fromisoformat(day + "T15:30:00").replace(tzinfo=IST).timestamp()
+            live_bars = {sym: [x for x in rows if t0 <= x[0] <= t1] for sym, rows in raw.items()}
             live_bars = {k: v for k, v in live_bars.items() if v}
             now_ts = time.time()
             try:
