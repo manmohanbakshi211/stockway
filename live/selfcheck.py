@@ -1022,6 +1022,21 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       f"{gift48.get('open')}"))
     except Exception as e:
         out.append(_c("exchange_timings", "Exchange timings by date (3.48)", False, f"could not load: {e}"))
+    try:                                                   # 3.49: world markets' hours, holidays and the 2026 changes
+        import datetime as _dt49
+        from . import marketclock as _mc49
+        ss49 = _mc49.cfg().get("sessions") or {}
+        y49 = _dt49.date.today().year
+        us49 = ss49.get("US") or {}
+        have49 = {str(x)[:4] for x in us49.get("holidays") or []}
+        notes49 = [k for k, v in ss49.items() if v.get("note")]
+        ok49 = {str(y49), str(y49 + 1)} <= have49 if _dt49.date.today().month == 12 else str(y49) in have49
+        out.append(_c("world_hours", "World markets: hours, US holidays and early closes, the 2026 changes noted (3.49)", ok49,
+                      f"US holidays known for {', '.join(sorted(have49)) or 'no year'}; notes on {', '.join(notes49)}; "
+                      f"GIFT Nifty dated hours {'on' if (ss49.get('GIFT') or {}).get('since') else 'missing'}"
+                      + ("" if ok49 else f"; add the NYSE holidays for {y49 + 1} to rules/market_hours.json")))
+    except Exception as e:
+        out.append(_c("world_hours", "World markets' hours (3.49)", False, f"could not load: {e}"))
     try:                                                   # 2.49: extra paper accounts (live/books.py, rules/paper_books.json)
         from . import books as _B
         c = _B.cfg()

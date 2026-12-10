@@ -126,6 +126,25 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.49: world markets checked for 2026 changes; NYSE holidays and early closes as dated data (11 Dec 2026)
+- **Mandeep (11 Dec, 02:25):** "USA market or global markets mein bhi agar kuch changes hai toh dekho or build accordingly".
+- **Checked** (exchange notices and news, and the data the app actually receives, 11 Dec 2026):
+  - **US:** from 6 Dec 2026, Nasdaq, NYSE Arca, Cboe EDGX, MEMX and 24X trade stocks 23 hours a day (overnight
+    21:00-04:00 ET, about 07:30-14:30 IST). Yahoo's chart data still stops at 20:00 ET (INFY and QQQ checked), so the
+    overnight prices cannot be read. The cards keep the regular hours, the ADR table now says its price is from the last
+    US session, and ES / NQ futures stay the live overnight read.
+  - **Korea:** KRX runs an after-market 16:00-20:00 KST since 14 Sep 2026; the KOSPI data is still 09:00-15:30.
+  - **Germany:** Xetra runs 08:00-22:00 for private investors; the DAX data is still 09:00-17:30.
+  - **London:** LSE 24, a separate venue, is planned for H1 2027; the main market is unchanged.
+  - **Hong Kong:** only a discussion paper (Dec 2026) so far, and a longer derivatives after-hours session.
+  - **CME:** crypto, 1-ounce gold and 10-barrel WTI trade 24/7; the contracts the app reads keep their hours.
+  - **Taiwan:** no change.
+  - Every change is noted in its session in `rules/market_hours.json`.
+- **Built:** `live/marketclock.py` reads a market's own dated holiday list and early closes.
+  - The NYSE 2026-2027 holidays and early closes (27 Nov 2026, 24 Dec 2026, 26 Nov 2027) are in for the US cards and
+    the VIX. A US holiday now shows as Holiday, not "No update".
+  - Self-check `world_hours` (next year's US holidays due by December); tests `tests/test_world_349.py`.
+
 ## 3.48: the exchange's new rules as dated data: closing auction, F&O to 15:45, VWAP settlement, GIFT Nifty hours (11 Dec 2026)
 - **Mandeep (11 Dec, 01:57):** "abhi indian stock market ka new rule CAS aaya hai or jo bhi global markets ke bhi rules change
   hue hain unko figure out kro or app uske hisab se upgrade karo".

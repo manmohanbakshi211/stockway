@@ -3,39 +3,364 @@
  "valid_from": "2026-11-04",
  "stale_min": 25,
  "sessions": {
-  "NSE": {"tz": "Asia/Kolkata", "days": [0, 1, 2, 3, 4], "open": "09:15", "close": "15:30", "holidays": "health"},
-  "GIFT": {"tz": "Asia/Kolkata", "days": [0, 1, 2, 3, 4], "open": "06:30", "close": "02:45", "breaks": [["15:40", "16:35"]],
-           "since": [{"from": "2026-11-02", "open": "05:15", "breaks": [["15:40", "16:05"]],
-                      "source": "NSE IX 23.5-hour trading from 2 Nov 2026: pre-open 05:00, session 1 05:15-15:40 (pre-close to 15:55), session 2 pre-open 15:58, trading 16:05-02:45"}]},
-  "US": {"tz": "America/New_York", "days": [0, 1, 2, 3, 4], "open": "09:30", "close": "16:00",
-         "note": "From 6-7 Dec 2026 Nasdaq and NYSE Arca also trade US stocks overnight (21:00-04:00 ET, Sunday-Thursday; 07:30-14:30 IST while the US is on winter time; pause 20:00-21:00 ET): 23 hours a day. The index levels and daily closes the app reads (^GSPC, ^IXIC, ^DJI) are still made in the regular session, and the data source does not carry the overnight prices, so the cards keep the regular hours. US index futures (ES=F, NQ=F, CME) remain the live overnight read."},
-  "US_VIX": {"tz": "America/New_York", "days": [0, 1, 2, 3, 4], "open": "03:15", "close": "16:15"},
-  "CME": {"tz": "America/New_York", "weekly": [6, "18:00", 4, "17:00"], "daily_break": ["17:00", "18:00"]},
-  "ICE_BRENT": {"tz": "America/New_York", "weekly": [6, "20:00", 4, "18:00"], "daily_break": ["18:00", "20:00"]},
-  "FX": {"tz": "America/New_York", "weekly": [6, "17:00", 4, "17:00"]},
-  "CRYPTO": {"always": true},
-  "LONDON": {"tz": "Europe/London", "days": [0, 1, 2, 3, 4], "open": "08:00", "close": "16:30"},
-  "XETRA": {"tz": "Europe/Berlin", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "17:30"},
-  "PARIS": {"tz": "Europe/Paris", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "17:30"},
-  "TOKYO": {"tz": "Asia/Tokyo", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "15:30", "breaks": [["11:30", "12:30"]]},
-  "HONGKONG": {"tz": "Asia/Hong_Kong", "days": [0, 1, 2, 3, 4], "open": "09:30", "close": "16:00", "breaks": [["12:00", "13:00"]]},
-  "SHANGHAI": {"tz": "Asia/Shanghai", "days": [0, 1, 2, 3, 4], "open": "09:30", "close": "15:00", "breaks": [["11:30", "13:00"]]},
-  "KOREA": {"tz": "Asia/Seoul", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "15:30"},
-  "TAIWAN": {"tz": "Asia/Taipei", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "13:30"},
-  "SYDNEY": {"tz": "Australia/Sydney", "days": [0, 1, 2, 3, 4], "open": "10:00", "close": "16:00"},
-  "SINGAPORE": {"tz": "Asia/Singapore", "days": [0, 1, 2, 3, 4], "open": "09:00", "close": "17:00", "breaks": [["12:00", "13:00"]]}
+  "NSE": {
+   "tz": "Asia/Kolkata",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:15",
+   "close": "15:30",
+   "holidays": "health"
+  },
+  "GIFT": {
+   "tz": "Asia/Kolkata",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "06:30",
+   "close": "02:45",
+   "breaks": [
+    [
+     "15:40",
+     "16:35"
+    ]
+   ],
+   "since": [
+    {
+     "from": "2026-11-02",
+     "open": "05:15",
+     "breaks": [
+      [
+       "15:40",
+       "16:05"
+      ]
+     ],
+     "source": "NSE IX 23.5-hour trading from 2 Nov 2026: pre-open 05:00, session 1 05:15-15:40 (pre-close to 15:55), session 2 pre-open 15:58, trading 16:05-02:45"
+    }
+   ]
+  },
+  "US": {
+   "tz": "America/New_York",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:30",
+   "close": "16:00",
+   "note": "From Sunday 6 Dec 2026 (21:00 ET) Nasdaq, NYSE Arca, Cboe EDGX, MEMX and 24X trade US stocks 23 hours a day, five days a week: an overnight session 21:00-04:00 ET (07:30-14:30 IST in US winter time) with a pause 20:00-21:00 ET. The index levels and daily closes the app reads (^GSPC, ^IXIC, ^DJI) are still made in the regular session, and the data source carries no overnight prices (checked 11 Dec 2026: Yahoo's chart data for INFY and QQQ has bars from 04:00 to 20:00 ET only), so the cards keep the regular hours and the Indian ADRs (INFY, HDB, IBN, WIT) show their US-session prices. US index futures (ES=F, NQ=F, CME) stay the live overnight read.",
+   "holidays": [
+    "2026-01-01",
+    "2026-01-19",
+    "2026-02-16",
+    "2026-04-03",
+    "2026-05-25",
+    "2026-06-19",
+    "2026-07-03",
+    "2026-09-07",
+    "2026-11-26",
+    "2026-12-25",
+    "2027-01-01",
+    "2027-01-18",
+    "2027-02-15",
+    "2027-03-26",
+    "2027-05-31",
+    "2027-06-18",
+    "2027-07-05",
+    "2027-09-06",
+    "2027-11-25",
+    "2027-12-24"
+   ],
+   "early_close": {
+    "2026-11-27": "13:00",
+    "2026-12-24": "13:00",
+    "2027-11-26": "13:00"
+   },
+   "holidays_source": "NYSE holiday and early-close calendar for 2026-2028 (nyse.com/trade/hours-calendars); add 2028 when needed"
+  },
+  "US_VIX": {
+   "tz": "America/New_York",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "03:15",
+   "close": "16:15",
+   "holidays": [
+    "2026-01-01",
+    "2026-01-19",
+    "2026-02-16",
+    "2026-04-03",
+    "2026-05-25",
+    "2026-06-19",
+    "2026-07-03",
+    "2026-09-07",
+    "2026-11-26",
+    "2026-12-25",
+    "2027-01-01",
+    "2027-01-18",
+    "2027-02-15",
+    "2027-03-26",
+    "2027-05-31",
+    "2027-06-18",
+    "2027-07-05",
+    "2027-09-06",
+    "2027-11-25",
+    "2027-12-24"
+   ]
+  },
+  "CME": {
+   "tz": "America/New_York",
+   "weekly": [
+    6,
+    "18:00",
+    4,
+    "17:00"
+   ],
+   "daily_break": [
+    "17:00",
+    "18:00"
+   ],
+   "note": "CME's crypto futures and options trade 24/7 since 29 May 2026 (1-ounce gold from July, 10-barrel WTI from 30 Aug 2026); the contracts the app reads (ES, NQ, YM, CL, GC, SI, HG, NG) keep the Sunday-Friday hours."
+  },
+  "ICE_BRENT": {
+   "tz": "America/New_York",
+   "weekly": [
+    6,
+    "20:00",
+    4,
+    "18:00"
+   ],
+   "daily_break": [
+    "18:00",
+    "20:00"
+   ]
+  },
+  "FX": {
+   "tz": "America/New_York",
+   "weekly": [
+    6,
+    "17:00",
+    4,
+    "17:00"
+   ]
+  },
+  "CRYPTO": {
+   "always": true
+  },
+  "LONDON": {
+   "tz": "Europe/London",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "08:00",
+   "close": "16:30",
+   "note": "LSE 24, a separate near-round-the-clock venue, is planned for H1 2027; the main market keeps 08:00-16:30."
+  },
+  "XETRA": {
+   "tz": "Europe/Berlin",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "17:30",
+   "note": "Xetra trades 08:00-22:00 for private investors since Dec 2025; the DAX in the data source is still 09:00-17:30 (checked 11 Dec 2026)."
+  },
+  "PARIS": {
+   "tz": "Europe/Paris",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "17:30"
+  },
+  "TOKYO": {
+   "tz": "Asia/Tokyo",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "15:30",
+   "breaks": [
+    [
+     "11:30",
+     "12:30"
+    ]
+   ]
+  },
+  "HONGKONG": {
+   "tz": "Asia/Hong_Kong",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:30",
+   "close": "16:00",
+   "breaks": [
+    [
+     "12:00",
+     "13:00"
+    ]
+   ],
+   "note": "HKEX published a discussion paper on longer stock trading hours in Dec 2026 (earlier open, possibly no lunch break); nothing decided. Its derivatives after-hours session was extended from Nov 2026."
+  },
+  "SHANGHAI": {
+   "tz": "Asia/Shanghai",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:30",
+   "close": "15:00",
+   "breaks": [
+    [
+     "11:30",
+     "13:00"
+    ]
+   ]
+  },
+  "KOREA": {
+   "tz": "Asia/Seoul",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "15:30",
+   "note": "KRX added a continuous after-market 16:00-20:00 KST from 14 Sep 2026 (pre-market on hold); the KOSPI index in the data source is still made in the regular session 09:00-15:30 (checked 11 Dec 2026), so the card keeps those hours."
+  },
+  "TAIWAN": {
+   "tz": "Asia/Taipei",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "13:30"
+  },
+  "SYDNEY": {
+   "tz": "Australia/Sydney",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "10:00",
+   "close": "16:00"
+  },
+  "SINGAPORE": {
+   "tz": "Asia/Singapore",
+   "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "open": "09:00",
+   "close": "17:00",
+   "breaks": [
+    [
+     "12:00",
+     "13:00"
+    ]
+   ]
+  }
  },
  "tickers": {
-  "ES=F": "CME", "NQ=F": "CME", "YM=F": "CME", "CL=F": "CME", "GC=F": "CME", "SI=F": "CME", "HG=F": "CME", "NG=F": "CME",
-  "BZ=F": "ICE_BRENT", "DX-Y.NYB": "FX",
-  "^DJI": "US", "^IXIC": "US", "^GSPC": "US", "INFY": "US", "HDB": "US", "IBN": "US", "WIT": "US",
-  "^TNX": "US", "^FVX": "US", "^IRX": "US", "^VIX": "US_VIX",
-  "INR=X": "FX", "EURUSD=X": "FX", "JPY=X": "FX", "CNH=X": "FX", "GBPUSD=X": "FX",
-  "BTC-USD": "CRYPTO", "ETH-USD": "CRYPTO",
-  "^FTSE": "LONDON", "^GDAXI": "XETRA", "^STOXX50E": "XETRA", "^FCHI": "PARIS",
-  "^N225": "TOKYO", "^HSI": "HONGKONG", "000001.SS": "SHANGHAI", "^KS11": "KOREA", "^TWII": "TAIWAN",
-  "^AXJO": "SYDNEY", "^STI": "SINGAPORE",
-  "^BSESN": "NSE", "^NSEI": "NSE", "^NSEBANK": "NSE", "NIFTY_FIN_SERVICE.NS": "NSE", "NIFTY_MID_SELECT.NS": "NSE", "^INDIAVIX": "NSE",
-  "GIFT": "GIFT", "SENSEX": "NSE", "NIFTY": "NSE", "BANKNIFTY": "NSE", "FINNIFTY": "NSE", "MIDCPNIFTY": "NSE"
+  "ES=F": "CME",
+  "NQ=F": "CME",
+  "YM=F": "CME",
+  "CL=F": "CME",
+  "GC=F": "CME",
+  "SI=F": "CME",
+  "HG=F": "CME",
+  "NG=F": "CME",
+  "BZ=F": "ICE_BRENT",
+  "DX-Y.NYB": "FX",
+  "^DJI": "US",
+  "^IXIC": "US",
+  "^GSPC": "US",
+  "INFY": "US",
+  "HDB": "US",
+  "IBN": "US",
+  "WIT": "US",
+  "^TNX": "US",
+  "^FVX": "US",
+  "^IRX": "US",
+  "^VIX": "US_VIX",
+  "INR=X": "FX",
+  "EURUSD=X": "FX",
+  "JPY=X": "FX",
+  "CNH=X": "FX",
+  "GBPUSD=X": "FX",
+  "BTC-USD": "CRYPTO",
+  "ETH-USD": "CRYPTO",
+  "^FTSE": "LONDON",
+  "^GDAXI": "XETRA",
+  "^STOXX50E": "XETRA",
+  "^FCHI": "PARIS",
+  "^N225": "TOKYO",
+  "^HSI": "HONGKONG",
+  "000001.SS": "SHANGHAI",
+  "^KS11": "KOREA",
+  "^TWII": "TAIWAN",
+  "^AXJO": "SYDNEY",
+  "^STI": "SINGAPORE",
+  "^BSESN": "NSE",
+  "^NSEI": "NSE",
+  "^NSEBANK": "NSE",
+  "NIFTY_FIN_SERVICE.NS": "NSE",
+  "NIFTY_MID_SELECT.NS": "NSE",
+  "^INDIAVIX": "NSE",
+  "GIFT": "GIFT",
+  "SENSEX": "NSE",
+  "NIFTY": "NSE",
+  "BANKNIFTY": "NSE",
+  "FINNIFTY": "NSE",
+  "MIDCPNIFTY": "NSE"
  }
 }

@@ -102,6 +102,11 @@ def state(key: str | None, now: dt.datetime | None = None, last_ts: float | None
                     start_day, is_open = lt.date(), False
             if is_open and s.get("holidays") == "health" and _nse_holiday(start_day):
                 is_open, label = False, "Holiday"
+            elif is_open and isinstance(s.get("holidays"), list) and start_day.isoformat() in s["holidays"]:
+                is_open, label = False, "Holiday"          # 3.49: the market's own dated holiday list (e.g. NYSE)
+            ec = (s.get("early_close") or {}).get(start_day.isoformat())
+            if is_open and ec and c > o and tm >= _mins(ec):
+                is_open = False                            # 3.49: an early close (e.g. the day after Thanksgiving)
             if is_open and any(_mins(f) <= tm < _mins(t) for f, t in (s.get("breaks") or [])):
                 is_open, label = False, "Break"
         out = {"session": name, "open": bool(is_open), "label": label or ("Open" if is_open else "Closed")}
