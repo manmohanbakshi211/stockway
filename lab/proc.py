@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "idxflow", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "reach", "nextopen", "fusion", "fusion5y", "echo")
+        "patlearn", "scenario", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "reach", "nextopen", "fusion", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -102,9 +102,6 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "fusion":                                  # 3.35: every combination on every recorded day (lab/fusionlab.py)
         from . import fusionlab
         return fusionlab.run(data_dir, log=log, should_stop=should_stop)
-    if job == "fusion5y":                                # 3.41: the Fusion judge on five years of option history
-        from . import fusion5y
-        return fusion5y.run(data_dir, log=log, should_stop=should_stop)
     if job == "reach":                                   # 3.32: how far it can go in an hour, day's high / low in (lab/reach.py)
         from . import reach
         return reach.learn(data_dir, log=log, should_stop=should_stop)
@@ -129,9 +126,6 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "patlearn":                                # 2.93: which candle patterns pay, in which situation (lab/pattern_learn.py)
         from . import pattern_learn
         return pattern_learn.run(data_dir, log=log, should_stop=should_stop, out_dir=kw.get("out_dir"))
-    if job == "idxflow":                                 # 3.11: index volume from its stocks: does it help? (lab/idxflow_study.py)
-        from . import idxflow_study
-        return idxflow_study.run(data_dir, log=log, should_stop=should_stop)
     if job == "extremes":                                # 3.14: the 11:00 check's odds (lab/extremes.py)
         from . import extremes
         return extremes.study(data_dir, log=log)

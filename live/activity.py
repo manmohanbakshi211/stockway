@@ -39,7 +39,6 @@ JOBS = {
     "expmove": ("market", "Expected move today (model)", "size of the index's day from pre-open facts", "expmove.json"),
     "newsreact": ("market", "News reaction book", "NSE announcements x price and options", "newsreact.json"),
     "fusion": ("results", "Fusion Lab", "every combination on every recorded day; the AI's ideas", "fusion.json"),
-    "fusion5y": ("results", "Fusion 5Y", "every combination on five years of option history; weekly", "fusion5y.json"),
     "daytype": ("lab", "Day-type forecaster", "trend / range / quiet day at 09:45", "daytype.json"),
     "disha": ("lab", "Disha direction read", "will the index close above here", "disha.json"),
     "disha_data": ("lab", "Disha data sources", "participant OI, global markets, bhavcopy", None),
@@ -51,7 +50,6 @@ JOBS = {
     "mlstrat": ("lab", "ML strategies", "model-based strategies", None),
     "rider": ("lab", "Trend Rider test", "Trend Rider on every Lab day", None),
     "patlearn": ("lab", "Pattern learning", "which candle patterns pay", None),
-    "idxflow": ("lab", "Index volume study", "index volume from its stocks", None),
     "multiverse": ("lab", "Multiverse", "every bench signal down every timeline", "multiverse.json"),
     "candlecast": ("lab", "Candle forecast models", "the Fortune chart's forecast", None),
     "paths": ("lab", "Trade journeys", "paths from the day's recording", None),
@@ -133,7 +131,7 @@ def _job_num(job: str, v: dict | None) -> str | None:
             return f"{v.get('stocks')} stocks"
         if job == "expmove":
             return f"{v.get('days')} index-days"
-        if job in ("fusion", "fusion5y"):
+        if job == "fusion":
             return f"{v.get('setups'):,} setups, {v.get('passes')} passed"
         if job == "newsreact":
             return f"{v.get('matched'):,} announcements"

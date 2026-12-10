@@ -2012,7 +2012,7 @@ async function pageDesk() {
         </div>
         <div class="btn-row" style="margin-top:14px"><button class="btn" id="l-uptest" ${st.upstox ? "" : "disabled"}>Check access</button>
           <button class="btn primary" id="l-dl" ${st.upstox ? "" : "disabled"}>Download history</button></div>
-        <details style="margin-top:12px" ${st.dhan ? "" : "open"}><summary><b>Dhan keys</b> <span class="muted small">for the 5-year Lab and the 200-level order book ${st.dhan ? "· saved" : ""}</span></summary>
+        <details style="margin-top:12px" ${st.dhan ? "" : "open"}><summary><b>Dhan keys</b> <span class="muted small">for the 200-level order book, news, movers and the index volume ${st.dhan ? "· saved" : ""}</span></summary>
         <div class="form-grid" style="margin-top:10px">
           <label class="field">Dhan client ID<input type="text" id="l-cid" value="${q(settings["lab.dhan_client_id"])}" autocomplete="off"></label>
           <label class="field">Access token<input type="password" id="l-tok" value="${q(settings["lab.dhan_token"])}" autocomplete="off"><small>Either paste a token from web.dhan.co → Profile → DhanHQ Trading APIs → Access Token (24 h), or use <b>Log in with Dhan</b> below. Only market data is read: no orders, no holdings.</small></label>
@@ -2030,9 +2030,7 @@ async function pageDesk() {
           <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="l-auto-on">Turn on automatic login</button>${st.dhan_token && st.dhan_token.auto && st.dhan_token.auto.on ? `<button class="btn" id="l-auto-off">Turn off</button>` : ""}</div>
         </div>
         <div class="btn-row" style="margin-top:10px"><button class="btn" id="l-save">Save</button><button class="btn" id="l-test">Test Dhan</button>
-          <button class="btn" id="l-dlogin">Log in with Dhan</button><button class="btn" id="l-renew">Renew now</button>
-          <a class="btn" href="#/lab">Go to 5-year Lab →</a></div>
-        <p class="small muted">The 5-year download is on Strategy Lab → 5-year Lab: it keeps Dhan's data in its own folder, so the current Lab is not changed.</p></details>
+          <button class="btn" id="l-dlogin">Log in with Dhan</button><button class="btn" id="l-renew">Renew now</button></div></details>
         <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Index</th><th class="r">Months</th><th>Range</th><th class="r">Size</th></tr></thead><tbody>${dataRows}</tbody></table></div>
         <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="l-bt" ${Object.values(st.data).some((v) => v.months) ? "" : "disabled"}>Run backtest</button>
           ${!st.synthetic && !Object.values(st.data).some((v) => v.months) ? `<button class="btn" id="lab-demo2">Demo on synthetic data</button>` : ""}</div>
@@ -2714,7 +2712,7 @@ function castSide(c, d) {
   const head = `<p style="margin:0 0 4px"><b>Candle forecast</b> <span class="pill p-amber">trial</span></p>`;
   if (c.status === "symbol") return `<div class="fo-cast">${head}<p class="muted small" style="margin:0">${esc(c.message || "")}</p></div>`;
   if (c.status !== "ready") return `<div class="fo-cast">${head}<p class="muted small" style="margin:0">${c.training || c.status === "training"
-    ? "Learning from 5 years of 1-minute candles in the background (about 15 minutes, the first time only)…" : c.status === "error" ? esc(c.error || "Not available.") : "Starts learning in a moment…"}</p></div>`;
+    ? "Learning from the index's 1-minute history in the background (about 15 minutes, the first time only)…" : c.status === "error" ? esc(c.error || "Not available.") : "Starts learning in a moment…"}</p></div>`;
   const p = c.now, rep = c.report || {};
   const running = !!(L.snap && L.snap.status && L.snap.status.running);
   if (!p) return `<div class="fo-cast">${head}<p class="muted small" style="margin:0">${running ? `Starts when the first ${esc(rep.from || "")} candle of the next ${esc(d.tf)} candle closes.`
@@ -3371,7 +3369,7 @@ function smartPanel(sm, spot) {
       <span class="muted">Colour: <span style="color:#2F6FDE">holds</span> · <span style="color:#E07B00">breaks</span> · <span style="color:#8A95A1">50/50</span> · ★ = the line itself beats random lines here.</span></p>
     ${above.length ? `<h4 class="smart-h">Above (resistance)</h4><ul class="plain smart-ul">${above.map(line).join("")}</ul>` : ""}
     ${below.length ? `<h4 class="smart-h">Below (support)</h4><ul class="plain smart-ul">${below.map(line).join("")}</ul>` : ""}
-    ${(sm.trendlines || []).length ? `<h4 class="smart-h">Trendlines</h4><ul class="plain smart-ul">${sm.trendlines.map((t) => `<li class="smart-li"><span class="smart-dot" style="background:${t.color}"></span><div><b>${fx(t.price_now)}</b> now · ${esc(t.label)}<br><small class="muted">${t.slope_per_hour > 0 ? "rising" : "falling"} ${Math.abs(t.slope_per_hour)} points an hour; not in the 5-year book yet, graded live from today</small></div></li>`).join("")}</ul>` : ""}
+    ${(sm.trendlines || []).length ? `<h4 class="smart-h">Trendlines</h4><ul class="plain smart-ul">${sm.trendlines.map((t) => `<li class="smart-li"><span class="smart-dot" style="background:${t.color}"></span><div><b>${fx(t.price_now)}</b> now · ${esc(t.label)}<br><small class="muted">${t.slope_per_hour > 0 ? "rising" : "falling"} ${Math.abs(t.slope_per_hour)} points an hour; not in the line book yet, graded live from today</small></div></li>`).join("")}</ul>` : ""}
     ${liveRecord(sm.live)}
     <p class="note" style="margin-top:6px">Tested on ${(bk.touches || 0).toLocaleString("en-IN")} line touches (${esc(Object.keys(bk.syms || {}).join(" + ") || "Nifty + Bank Nifty")}, ${bk.syms && bk.syms.NIFTY ? esc(bk.syms.NIFTY.from) + " → " + esc(bk.syms.NIFTY.to) : ""}; ${bk._file === "yours" ? "rebuilt from your Mac's history" : "book shipped with the app"}). Plain lines held about as often as random lines; how price comes to a line decides more. Words only: nothing is traded from these lines.</p>`;
 }
@@ -3581,15 +3579,12 @@ async function pageMoves() {
 /* 3.35 Fusion Lab: every combination of what the app knows, tested on every recorded day (lab/fusionlab.py) */
 async function pageFusion() {
   stopPageTimer();
-  const src = (location.hash.split("?")[1] || "").includes("src=5y") ? "5y" : "rec";     // 3.41: recorded days or 5 years
-  const v = await api(src === "5y" ? "/api/fusion5y" : "/api/fusion");
+  const v = await api("/api/fusion");                          // 3.47: recorded days only (the 5-year Fusion is cut)
   const r = v.run || {};
-  const srcSeg = `<div class="seg" role="group" aria-label="Data">${[["rec", "Recorded days"], ["5y", "5 years of history"]].map(([k, l]) => `<button data-src="${k}" aria-pressed="${src === k}">${l}</button>`).join("")}</div>`;
-  const bindSrc = () => main.querySelectorAll("button[data-src]").forEach((b) => b.onclick = () => { location.hash = "#/fusion" + (b.dataset.src === "5y" ? "?src=5y" : ""); });
   const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(1)}%</span>`;
   // 3.36: hand-written combos (rules/fusion.json "seeds"): written before any result, one exit each, judged once
   const SEED_PILL = { passed: `<span class="pill p-up">passed</span>`, "not proven": `<span class="pill">not proven</span>`, failed: `<span class="pill p-down">failed</span>`, waiting: `<span class="pill p-amber">waiting for data</span>` };
-  const seedRows = src === "5y" ? [] : (r.ok && r.seeds ? r.seeds : ((v.rules || {}).seeds || []).map((x) => ({ ...x, status: "waiting", note: "first run tonight" })));
+  const seedRows = r.ok && r.seeds ? r.seeds : ((v.rules || {}).seeds || []).map((x) => ({ ...x, status: "waiting", note: "first run tonight" }));
   const seedRow = (x, i) => `<tr class="click" data-si="${i}"><td>${SEED_PILL[x.status] || SEED_PILL.waiting}</td>
       <td><b>${esc(x.name || x.id)}</b><br><small>${esc((x.atoms || []).join(" + "))}</small><br><small class="muted">${esc(x.why || "")}</small><br><small class="muted">${esc(x.how || "")}${x.note ? ` · ${esc(x.note)}` : ""}</small></td>
       <td class="r">${x.train && x.train.days ? `${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small>` : "–"}</td>
@@ -3597,11 +3592,9 @@ async function pageFusion() {
   const seedsHtml = seedRows.length ? `<h2>Combos written before the test <small class="muted">${seedRows.length}</small></h2>
     <p class="small muted" style="margin-top:-4px">Each one names its facts and its one exit before any result; judged once on the unseen days, the p multiplied by how many were judged.</p>
     <div class="table-wrap"><table><thead><tr><th></th><th>Combo</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${seedRows.map(seedRow).join("")}</tbody></table></div><div id="fu-sdetail"></div>` : "";
-  const lede5 = "The same test on five years of 1-minute option history (the 5-year Lab's files): signals rebuilt from the chart the same way for every year, bought at the next minute's open plus the half-spread measured on the recorded days, sold at the close minus it, after fees.";
   if (!r.ok) {
-    main.innerHTML = `<div class="toolbar"><h1 class="page-title">Fusion Lab</h1>${srcSeg}</div><p class="lede">${src === "5y" ? lede5 : "Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask."}</p>
-      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || (src === "5y" ? "It runs once a week at night; the first run reads every history file (about 30 minutes), later runs only the new ones." : "It runs every night after the close; the first run after this update builds it."))}</p></div>${seedsHtml}`;
-    bindSrc();
+    main.innerHTML = `<div class="toolbar"><h1 class="page-title">Fusion Lab</h1></div><p class="lede">Every alert type and every fact the app keeps (the signal's own, the market and the stock at that minute, the alert's reads and the transcripts' votes, news, the moment record), alone, in pairs and in the AI's 2-3 fact ideas, under each entry and exit, on the recorded days' real bid / ask.</p>
+      <div class="empty"><h2>Not run yet</h2><p>${esc(r.why || "It runs every night after the close; the first run after this update builds it.")}</p></div>${seedsHtml}`;
     return;
   }
   const fam = Object.entries(r.families || {}).filter(([, n]) => n).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ");
@@ -3612,38 +3605,24 @@ async function pageFusion() {
       <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
   const ideas = (v.ideas || []).map((x) => `<li>${x.scenario ? `<span class="pill p-amber">scenario</span> ` : ""}<b>${esc([(x.atoms || []).join(" + "), x.entry_words ? "entry: " + x.entry_words : "", x.exit_words ? "exit: " + x.exit_words : ""].filter(Boolean).join(" · "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
   const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td>${new Date(x.as_of * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
-  const u = r.universe || {};
-  const kindsTxt = Object.entries(u.kinds || {}).map(([k, n]) => `${esc(k.replace(/_/g, " "))} ${fk(n)}`).join(" · ");
-  const yrs = Object.values(r.by_year || {});
-  const yrKeys = [...new Set(yrs.flatMap((x) => Object.keys(x.years || {})))].sort();
-  const byYear = src === "5y" && yrs.length ? `<h2>Year by year <small class="muted">every signal, best 5 ways on training</small></h2>
-    <div class="table-wrap"><table><thead><tr><th>Entry and exit</th>${yrKeys.map((y) => `<th class="r">${y}</th>`).join("")}</tr></thead><tbody>${yrs.map((x) => `<tr><td><small>${esc(x.words)}</small></td>${yrKeys.map((y) => { const c = (x.years || {})[y]; return `<td class="r">${c ? pc(c.avg) + `<br><small class="muted">${c.days} days</small>` : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : "";
-  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">${src === "5y" ? lede5 + ` Picked on the first ${r.train_days.length} trading days (${esc(r.train_days[0])} to ${esc(r.train_days[r.train_days.length - 1])}), judged on the ${r.test_days.length} later ones.` : `Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw.`} Paper only.</p></div>${srcSeg}</div>
-    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>${src === "5y" ? `trading days · ${u.symbols || "?"} symbols` : "recorded days"} · ${fk(r.signals)} signals</span></div>
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw. Paper only.</p></div></div>
+    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>recorded days · ${fk(r.signals)} signals</span></div>
       <div class="kpi"><b>${fk(r.setups)}</b><span>setups tried (${fk(r.combos)} combos × ${r.ways} entries / exits)</span></div>
       <div class="kpi"><b class="${r.passes ? "up" : ""}">${r.passes}</b><span>passed on the unseen days · ${(r.live_picks || []).length} in the paper account</span></div>
-      ${src === "5y" ? `<div class="kpi"><b>${esc((u.first || "").slice(0, 4))}–${esc((u.last || "").slice(0, 4))}</b><span>years of history · weekly at night</span></div>` : `<div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div>`}</div>
-    ${src === "5y" ? `<p class="small">Signals: ${kindsTxt}. Facts used: ${fam}. Spread: measured on ${esc(String(((v.rules || {}).spread_model || {}).days || "?"))} recorded days (${esc(((v.rules || {}).spread_model || {}).measured_on || "")}). Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).</p>` : ""}
-    <p class="small"${src === "5y" ? ' hidden' : ""}>Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
+      <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
+    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
     ${seedsHtml}
     ${waysHtml(r, pc)}
-    ${byYear}
     <h2>Best setups on the training days, judged on the unseen days</h2>
     <div class="table-wrap"><table><thead><tr><th></th><th>Setup</th><th class="r">Training days</th><th class="r">Unseen days</th></tr></thead><tbody>${(r.top || []).map(row).join("") || `<tr><td colspan="4" class="muted">Nothing had enough trades.</td></tr>`}</tbody></table></div>
     <div id="fu-detail"></div>
     ${ideas ? `<details class="fold"><summary>The AI's ideas (${v.ideas.length})</summary><ul class="plain small">${ideas}</ul><p class="small muted">The AI sees the training days only, never the unseen ones; its combos face the same test.</p></details>` : ""}
     ${runs ? `<details class="fold"><summary>Every run (${v.runs.length})</summary><div class="table-wrap"><table><thead><tr><th>Night</th><th class="r">Days</th><th class="r">Signals</th><th class="r">Setups</th><th class="r">Passed</th><th>Best on training</th></tr></thead><tbody>${runs}</tbody></table></div></details>` : ""}
-    <p class="note">${esc(r.note || "")} ${src === "5y" ? "History has trades, not quotes: the spread is a model from the recorded days, so a pass here is checked again on the recorded days before anything trades on paper." : "With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month."}</p>`;
-  bindSrc();
-  const byMonth = (bd) => {                                     // 5 years: the day-by-day line as months
-    const m = {};
-    Object.entries(bd || {}).forEach(([d, [a, n]]) => { const k = d.slice(0, 7); (m[k] = m[k] || []).push([a, n]); });
-    return Object.fromEntries(Object.entries(m).map(([k, xs]) => [k, [xs.reduce((s_, x) => s_ + x[0], 0) / xs.length, xs.reduce((s_, x) => s_ + x[1], 0)]]));
-  };
+    <p class="note">${esc(r.note || "")} With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month.</p>`;
   main.querySelectorAll("tr[data-fi]").forEach((t) => t.onclick = () => {
     const x = r.top[Number(t.dataset.fi)];
-    const days = Object.entries(src === "5y" ? byMonth(x.by_day) : (x.by_day || {})).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${src === "5y" ? (d >= r.test_days[0].slice(0, 7) ? " · unseen" : "") : r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
-    $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${src === "5y" ? " · history research (facts from the chart)" : x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, ${src === "5y" ? "month by month" : "day by day"}: ${days}</p></div>`;
+    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, day by day: ${days}</p></div>`;
   });
   main.querySelectorAll("tr[data-si]").forEach((t) => t.onclick = () => {
     const x = seedRows[Number(t.dataset.si)];
@@ -4164,7 +4143,7 @@ async function labRider() {
     const t = bits.join(", "); return t.charAt(0).toUpperCase() + t.slice(1);
   };
   const block = (lab, r) => {
-    if (!r) return `<p class="small muted">${lab === "5y" ? "5-year Nifty / Bank Nifty: runs once that archive is downloaded." : "Not run yet: it runs every night after the Lab (market hours never), or Run now."}</p>`;
+    if (!r) return `<p class="small muted">Not run yet: it runs every night after the Lab (market hours never), or Run now.</p>`;
     if (r.error) return `<p class="small down">${esc(r.error)}</p>`;
     const vs = r.variants || {}, w = r.walk || {}, best = r.best_on_train;
     const keys = ["w15_nm3_em35", "fixed", best, "ema:w15_nm3_em35", "trig:w15_nm3_em35", "w15_nm3_em35_t10"].filter((k, i, a) => k && vs[k] && a.indexOf(k) === i);
@@ -4177,7 +4156,6 @@ async function labRider() {
   el.innerHTML = `<h3 style="margin-top:0">Trend Rider on the Lab's history <span class="pill p-amber">on trial</span></h3>
     <p class="small" style="margin:0 0 8px">The option-buying setup and its exit replayed on every day of option history, 1 lot of each signal, real charges, judged by days (a day's trades are not independent). Reports only: no rule changes until you say so.</p>
     <h4 style="margin:8px 0 4px">Stocks and indices, 1 year</h4>${block("1y", v["1y"])}
-    <h4 style="margin:12px 0 4px">Nifty and Bank Nifty, 5 years</h4>${block("5y", v["5y"])}
     <h4 style="margin:12px 0 4px">Live record by confidence (every factor at once, incl. Ghanshyam)</h4>${confBlock(v.live_by_conf)}
     <p style="margin:8px 0 0"><button class="btn" id="rider-run" ${v.busy ? "disabled" : ""}>${v.busy ? "Running…" : "Run now"}</button>${v.error ? ` <span class="small down">${esc(v.error)}</span>` : ""}</p>`;
   const b = $("#rider-run"); if (!b) return;
@@ -4186,32 +4164,14 @@ async function labRider() {
     setTimeout(poll, 4000); };
 }
 async function labIxflow() {
-  // 3.11: the index's volume from its stocks (lab/idxflow.py), and whether it helps (lab/idxflow_study.py); shadow only
+  // 3.11: the index's volume from its stocks (lab/idxflow.py); 3.47: recent member data only (the 5-year study is cut)
   const el = $("#lab-ixf"); if (!el) return;
   let v; try { v = await api("/api/lab/idxflow"); } catch (e) { el.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
-  const mb = v.members || {}, st = v.study || {};
-  const pct = (x) => x == null ? "–" : `<span class="nw ${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}%</span>`;
-  const row = (name, g) => !g || !g.n ? "" : `<tr><td>${esc(name)}</td><td class="r">${g.n}</td><td class="r">${pct(g.fwd30)}</td><td class="r">${pct(g.fwd60)}</td><td class="r">${g.eod !== undefined ? pct(g.eod) : "–"}</td><td class="r">${g.win != null ? g.win + "%" : "–"}</td><td class="r">${(g.halves || []).map(pct).join(" · ") || "–"}</td></tr>`;
-  const head = `<thead><tr><th>Group</th><th class="r">Times</th><th class="r">30 min</th><th class="r">60 min</th><th class="r">To 15:15</th><th class="r">Up</th><th class="r">First half · second half</th></tr></thead>`;
-  const G = (st.breakout || {}).groups || {}, K = (st.aseem_24 || {}).kinds || {}, D = st.daytype || {};
-  const NAMES = { all: "All breakouts", busy: "Busy stock volume in the break bar (1.3×+)", thin: "Thin stock volume (0.8× or less)",
-    busy_day: "Busy day so far", thin_day: "Thin day so far", breadth_with: "Stocks' breadth with the break", breadth_against: "Breadth against it",
-    flow_with: "Up / down volume with it", flow_against: "Up / down volume against it", busy_and_with: "Busy and breadth with it" };
-  const KN = { rsi_dip: "RSI dip, alone (buy)", rsi_dip_vo: "RSI dip + volume drying up (book 2.4)", rsi_peak: "RSI peak, alone (sell)", rsi_peak_vo: "RSI peak + volume drying up" };
-  const dtRows = Object.values(D).filter((x) => x && x.base).map((x) => `<tr><td>${esc(x.hhmm)}</td><td class="r">${x.base.tested_days ?? "–"}</td><td class="r">${x.base.logloss_skill ?? "–"} → <b>${x.with.logloss_skill ?? "–"}</b></td><td class="r">${(x.base.call || {}).caught ?? "–"}% → <b>${(x.with.call || {}).caught ?? "–"}%</b></td><td class="r">${(x.base.call || {}).right ?? "–"}% → ${(x.with.call || {}).right ?? "–"}%</td></tr>`).join("");
+  const mb = v.members || {}, rf = v.refresh || {};
+  const when = rf.running ? "refreshing now" : rf.result_day ? `last complete day ${esc(rf.result_day)}` : "once a day outside market hours, after the Dhan login";
   el.innerHTML = `<h3 style="margin-top:0">Index volume from its stocks <span class="pill p-amber">on trial</span></h3>
-    <p class="small" style="margin:0 0 8px">An index has no volume of its own; its stocks do. Nifty's ${(v.indexes || {}).NIFTY ? v.indexes.NIFTY.members : 50} and Bank Nifty's ${(v.indexes || {}).BANKNIFTY ? v.indexes.BANKNIFTY.members : 14} stocks give its volume, breadth and up / down volume (live: also buyers vs sellers). Shown on the Live page and the chart; tested here on 5 years. Nothing trades on it.</p>
-    <p class="small" style="margin:0 0 8px">Member stocks on your Mac: <b>${mb.on_disk || 0} of ${mb.stocks || 0}</b>${mb.first ? `, ${esc(mb.first)} to ${esc(mb.last)}` : ""}${(mb.missing || []).length ? ` · still to fetch: ${esc(mb.missing.join(", "))}` : ""}. The 5-year download fetches them first (about 1,400 Dhan calls once, then one a stock a day).</p>
-    ${st.verdict && st.verdict.length ? `<ul class="small" style="margin:0 0 8px">${st.verdict.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="small muted">${esc(st.note || "Not run yet: it runs every night after the 5-year Lab, or Run now once the stocks are downloaded.")}</p>`}
-    ${dtRows ? `<h4 style="margin:8px 0 4px">Day type: own facts → own facts + the stocks' facts (days never seen)</h4><div class="table-wrap"><table class="small"><thead><tr><th>Time</th><th class="r">Days</th><th class="r">Skill</th><th class="r">Trend days caught</th><th class="r">Right when called</th></tr></thead><tbody>${dtRows}</tbody></table></div>` : ""}
-    ${G.all ? `<h4 style="margin:12px 0 4px">Opening-range breakouts on the index</h4><p class="small muted" style="margin:0 0 4px">${esc(st.breakout.rule || "")}</p><div class="table-wrap"><table class="small">${head}<tbody>${Object.keys(NAMES).map((k) => row(NAMES[k], G[k])).join("")}</tbody></table></div>` : ""}
-    ${K.rsi_dip ? `<h4 style="margin:12px 0 4px">Aseem 2.4: RSI + Volume Oscillator</h4><p class="small muted" style="margin:0 0 4px">${esc(st.aseem_24.rule || "")}</p><div class="table-wrap"><table class="small">${head.replace("<th class=\"r\">To 15:15</th>", "<th class=\"r\">–</th>")}<tbody>${Object.keys(KN).map((k) => row(KN[k], K[k])).join("")}</tbody></table></div>` : ""}
-    <p class="small muted" style="margin:6px 0 0">Index moves in % without option prices or costs: they show whether the stocks' facts separate good moments from bad. ${esc(st.survivorship || "")}</p>
-    <p style="margin:8px 0 0"><button class="btn" id="ixf-run" ${v.busy ? "disabled" : ""}>${v.busy ? "Running…" : "Run now"}</button></p>`;
-  const b = $("#ixf-run"); if (!b) return;
-  b.onclick = async () => { b.disabled = true; b.textContent = "Running…"; try { await api("/api/lab/idxflow/run", { method: "POST" }); } catch (e) { toast(e.message); }
-    const poll = async () => { if (state.page !== "lab") return; let x; try { x = await api("/api/lab/idxflow"); } catch (_) { return; } if (x.busy) setTimeout(poll, 5000); else labIxflow(); };
-    setTimeout(poll, 4000); };
+    <p class="small" style="margin:0 0 8px">An index has no volume of its own; its stocks do. Nifty's ${(v.indexes || {}).NIFTY ? v.indexes.NIFTY.members : 50} and Bank Nifty's ${(v.indexes || {}).BANKNIFTY ? v.indexes.BANKNIFTY.members : 14} stocks give its volume, breadth and up / down volume (live: also buyers vs sellers). Shown on the Live page and the chart. Nothing trades on it.</p>
+    <p class="small" style="margin:0">Member stocks on your Mac: <b>${mb.on_disk || 0} of ${mb.stocks || 0}</b>${mb.first ? `, ${esc(mb.first)} to ${esc(mb.last)}` : ""}${(mb.missing || []).length ? ` · still to fetch: ${esc(mb.missing.join(", "))}` : ""}. Their recent 5-minute bars give the usual volume; refresh: ${when}.</p>`;
 }
 async function labPatterns() {
   // 2.93: pattern learning (lab/pattern_learn.py): which candle patterns pay, in which situation; shadow only
@@ -4247,7 +4207,6 @@ async function labPatterns() {
     <p class="small" style="margin:0 0 8px">Every candle pattern is tagged with its situation (daily trend with or against it, time of day, key levels, volume, VWAP, Nifty, other timeframes' candles, expiry ...). The system learns, pattern by pattern, which situations make it pay after every cost, then is judged on later days it never learned from. Live, each pattern the test bench takes gets a quality 0-100; nothing alerts or trades on it until it beats taking every pattern.</p>
     <h4 style="margin:8px 0 4px">Live test bench (15-min to weekly candles, honest 1-lot fills, R after costs)</h4>${block(v.bench, R, "Bought its way, 1 lot")}
     <h4 style="margin:12px 0 4px">Years of history (5-minute candles, the at-the-money option, real prices and charges)</h4>${block(v.lab, P, `${(v.lab || {}).syms || "–"} symbols, % of the premium paid`)}
-    ${v.lab5 ? `<h4 style="margin:12px 0 4px">Five years (the 5-year archive)</h4>${block(v.lab5, P, `${v.lab5.syms || "–"} symbols, % of the premium paid`)}` : ""}
     <h4 style="margin:12px 0 4px">Forward check (the only test the model could not have seen)</h4>${fwd}
     ${runs ? `<details style="margin-top:10px"><summary class="small"><b>Learning curve</b> <span class="muted">every run: is the picking getting better as days pile up?</span></summary>
       <div class="table-wrap"><table class="mini"><thead><tr><th>Run</th><th>Source</th><th class="r">Days</th><th class="r">All</th><th class="r">Top quality</th><th></th></tr></thead><tbody>${runs}</tbody></table></div></details>` : ""}
@@ -4318,9 +4277,8 @@ async function pageLab() {
         <label class="check small"><input type="checkbox" id="lab-40" ${only40 ? "checked" : ""}><span>Only option buying and iron fly (needs the least money)</span></label></div>
       <div class="table-wrap"><table class="lab"><thead><tr><th>Result</th><th>Rule</th><th>Train<br><small class="muted">trades · avg · t · green</small></th><th>Validation</th><th>Holdout</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6" class="muted">Run research to fill this.</td></tr>`}</tbody></table></div>
-      <details class="lab-adv" id="lab-data" style="margin-top:20px"><summary><b>Data on your Mac</b> <span class="muted small">stock options (1 year) and the 5-year archive: download status</span></summary>
-        <div class="panel tight" id="lab-stocks" style="margin-top:10px"></div>
-        <div class="panel tight" id="lab-5y" style="margin-top:14px"></div></details>
+      <details class="lab-adv" id="lab-data" style="margin-top:20px"><summary><b>Data on your Mac</b> <span class="muted small">stock options (1 year): download status</span></summary>
+        <div class="panel tight" id="lab-stocks" style="margin-top:10px"></div></details>
       <details class="lab-adv" style="margin-top:10px"><summary><b>Advanced</b> <span class="muted small">exit styles, ML models, strategy library, ebooks, research runs</span></summary>
       ${labExits(f)}${labML(f)}
       ${(f.library || []).length ? `<h2>Strategy library <span class="muted small">famous setups from top traders and books (incl. your basics books, marked "book"), every exit and indicator setting tested</span></h2>
@@ -4348,7 +4306,6 @@ async function pageLab() {
       draw(); };
     main.querySelectorAll("[data-read]").forEach((b) => b.onclick = () => job("/api/factory/ebook/read", { name: b.dataset.read }));
     drawStocks();
-    draw5y();
     drawMass();
     drawPacks();
     labSituation();
@@ -4360,17 +4317,14 @@ async function pageLab() {
       row.hidden = !row.hidden; if (!row.hidden && !row.dataset.done) { row.dataset.done = "1"; labRuleDetail(row.firstElementChild, [tr.dataset.rexp], ["1y"]); } });
     main.querySelectorAll("[data-rlive]").forEach((c) => c.onchange = async () => { try { await post(`/api/factory/rule/${c.dataset.rlive}`, { on: c.checked }); toast(c.checked ? "Rule live on paper" : "Rule switched off"); } catch (e) { toast(e.message); } });
   };
-  let t5 = null;
   const drawMass = async () => {                 // 2.60: mass search (lab/mass.py)
     const el = $("#lab-mass"); if (!el) return;
-    const lab = LS.get("massLab", "5y");
-    let m; try { m = await api(`/api/lab/mass?lab=${lab}`); } catch (e) { el.innerHTML = `<span class="muted small">${esc(e.message)}</span>`; return; }
+    let m; try { m = await api("/api/lab/mass"); } catch (e) { el.innerHTML = `<span class="muted small">${esc(e.message)}</span>`; return; }
     if (state.page !== "lab") return;
     const rs = (v) => v == null ? "–" : `<span class="nw ${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "−"}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}</span>`;
     const nf = (v) => v == null ? "–" : Number(v).toLocaleString("en-IN");
-    const seg = `<div class="seg" role="group" aria-label="Which Lab">${[["5y", "5 years"], ["1y", "1 year"]].map(([v, l]) => `<button data-mlab="${v}" aria-pressed="${lab === v}">${l}</button>`).join("")}</div>`;
     const head = `<div class="toolbar" style="margin:0"><h3 style="margin:0">Mass search <span class="muted small">every fact, alone and paired, × time window × direction × exit, all at once</span></h3>
-      <div class="btn-row" style="margin:0">${seg}<button class="btn" id="mass-run">Run now</button></div></div>`;
+      <div class="btn-row" style="margin:0"><button class="btn" id="mass-run">Run now</button></div></div>`;
     if (!m.best) { el.innerHTML = head + `<p class="small muted">${esc(m.note || "Not run yet.")}</p>`; }
     else {
       const wt = m.walk_total || {};
@@ -4389,8 +4343,7 @@ async function pageLab() {
         <details class="lab-adv" style="margin-top:8px"><summary><b>Best rules found</b> <span class="muted small">ranked on train; "later months" is what came after</span></summary><ol class="small mv-list">${best}</ol></details>
         <p class="note">A rule beating the luck line on train is a lead; the walk-forward months and the Lab's holdout exam are the proof. The best go to the Lab as ideas (source "mass search") and must pass all three exams like every rule.</p>`;
     }
-    el.querySelectorAll("[data-mlab]").forEach((b) => b.onclick = () => { LS.set("massLab", b.dataset.mlab); drawMass(); });
-    const rb = $("#mass-run"); if (rb) rb.onclick = async () => { try { await post(`/api/lab/mass/run?lab=${lab}`, {}); state.jobSince = 0; $("#job-log").textContent = ""; watchJob(); } catch (e) { toast(e.message); } };
+    const rb = $("#mass-run"); if (rb) rb.onclick = async () => { try { await post("/api/lab/mass/run", {}); state.jobSince = 0; $("#job-log").textContent = ""; watchJob(); } catch (e) { toast(e.message); } };
   };
   const drawPacks = async () => {                // 2.43: strategy files (lab/packs.py)
     const el = $("#lab-packs"); if (!el) return;
@@ -4412,20 +4365,20 @@ async function pageLab() {
         <div class="toolbar pack-head" style="margin:0"><div class="pack-tg" role="button" tabindex="0" aria-expanded="${op}" title="${op ? "Close" : "Open"} this file">
           <span class="pack-car" aria-hidden="true">▸</span> <b>${esc(p.name || p.id)}</b> <small class="muted">v${esc(String(p.version || 1))} · ${esc(p.id)} · ${p.n_rules} Lab rules${p.made ? " · made " + esc(p.made) : ""}</small>
           ${p.source ? `<br><small class="muted">${esc(p.source)}</small>` : ""}
-          <div class="small pack-sum">${ss.length} strateg${ss.length === 1 ? "y" : "ies"}${nNo ? ` (${nNo} can't be tested yet)` : ""} · 1-year Lab: ${labSum(p, "1y")} · 5-year Lab: ${labSum(p, "5y")}${p.fatal ? ` · <span class="down">problem: open to see</span>` : ""}</div></div>
+          <div class="small pack-sum">${ss.length} strateg${ss.length === 1 ? "y" : "ies"}${nNo ? ` (${nNo} can't be tested yet)` : ""} · Lab: ${labSum(p, "1y")}${p.fatal ? ` · <span class="down">problem: open to see</span>` : ""}</div></div>
           <label class="check small"><input type="checkbox" data-pack="${esc(p.id)}" ${p.on ? "checked" : ""}><span>On (Lab + test bench)</span></label></div>
         <div class="pack-body"${op ? "" : " hidden"}>
         ${p.fatal ? `<p class="small down">${esc(p.fatal)}</p>` : ""}
-        <div class="table-wrap" style="margin-top:6px"><table class="mini"><thead><tr><th>Strategy</th><th>1-year Lab</th><th>5-year Lab</th></tr></thead><tbody>
+        <div class="table-wrap" style="margin-top:6px"><table class="mini"><thead><tr><th>Strategy</th><th>Lab</th></tr></thead><tbody>
           ${(p.strategies || []).map((s) => `<tr${s.status === "ok" && (s.ids || []).length ? ` class="click" data-sexp="${esc((s.ids || []).join(","))}" title="Show every version and every stock / index it was tested on"` : ""}><td class="small"><b>${esc(s.name)}</b>${s.status === "ok" ? ` <small class="muted">▸</small>` : ""}${s.status !== "ok" ? `<br><span class="${s.status === "cannot" ? "muted" : "down"}">${s.status === "cannot" ? "Can't test yet: " : ""}${esc(s.why)}</span>` : `<br><small class="muted">${s.rules} version(s)</small>`}</td>
-            <td class="small">${s.status === "ok" ? res((s.labs || {})["1y"]) : "–"}</td><td class="small">${s.status === "ok" ? res((s.labs || {})["5y"]) : "–"}</td></tr>${s.status === "ok" ? `<tr class="exp" hidden><td colspan="3"></td></tr>` : ""}`).join("")}
+            <td class="small">${s.status === "ok" ? res((s.labs || {})["1y"]) : "–"}</td></tr>${s.status === "ok" ? `<tr class="exp" hidden><td colspan="2"></td></tr>` : ""}`).join("")}
         </tbody></table></div>
         ${(p.cannot_test || []).length ? `<p class="small muted" style="margin:6px 0 0">Can't test yet: ${p.cannot_test.slice(0, 6).map((c) => esc(c.idea) + (c.needs ? ` (needs ${esc(c.needs)})` : "")).join("; ")}</p>` : ""}
         ${(p.problems || []).length ? `<details class="small" style="margin-top:4px"><summary>${p.problems.length} note(s) from the check</summary><ul>${p.problems.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
       </div></div>`; }).join("");
     const nPk = (x.packs || []).length, allOpen = nPk && (x.packs || []).every((p) => openPk[p.id]);
     el.innerHTML = `<div class="toolbar" style="margin:0"><div><h3 style="margin:0">Strategy files <span class="pill">no app update needed</span></h3>
-        <p class="small muted" style="margin:4px 0 0">Upload a strategy file (.json) made from a book, video, transcript or script. The app checks it against the facts and exits it knows, keeps every upload, tests each strategy in the 1-year and 5-year Lab on the next run (train / validation / holdout) and paper-tests it live on the test bench. It never goes on live paper or in your alerts by itself. Data only: nothing in a file is ever run as code, and there is no field for orders.</p></div>
+        <p class="small muted" style="margin:4px 0 0">Upload a strategy file (.json) made from a book, video, transcript or script. The app checks it against the facts and exits it knows, keeps every upload, tests each strategy in the Lab on the next run (train / validation / holdout) and paper-tests it live on the test bench. It never goes on live paper or in your alerts by itself. Data only: nothing in a file is ever run as code, and there is no field for orders.</p></div>
         <div class="btn-row" style="margin:0"><input type="file" id="pack-file" accept=".json,application/json"><button class="btn primary" id="pack-up">Upload</button></div></div>
       ${nPk > 1 ? `<div class="toolbar" style="margin:10px 0 0"><span class="small muted">${nPk} files · click a file to open or close it</span>
         <button class="link-btn" id="pack-all" type="button">${allOpen ? "Close all" : "Open all"}</button></div>` : ""}
@@ -4449,45 +4402,8 @@ async function pageLab() {
       } catch (e) { toast(e.message); }
       drawPacks(); };
     el.querySelectorAll("[data-sexp]").forEach((tr) => tr.onclick = () => { const row = tr.nextElementSibling; if (!row || !row.classList.contains("exp")) return;
-      row.hidden = !row.hidden; if (!row.hidden && !row.dataset.done) { row.dataset.done = "1"; labRuleDetail(row.firstElementChild, tr.dataset.sexp.split(","), ["1y", "5y"]); } });
+      row.hidden = !row.hidden; if (!row.hidden && !row.dataset.done) { row.dataset.done = "1"; labRuleDetail(row.firstElementChild, tr.dataset.sexp.split(","), ["1y"]); } });
     el.querySelectorAll("[data-pack]").forEach((c) => c.onchange = async () => { try { await post(`/api/packs/${c.dataset.pack}/on`, { on: c.checked }); toast(c.checked ? "Strategy file on" : "Strategy file off (results kept)"); drawPacks(); } catch (e) { toast(e.message); } });
-  };
-  const draw5y = async () => {
-    const el = $("#lab-5y"); if (!el) return;
-    let x; try { x = await api("/api/factory/lab5y"); } catch (e) { el.innerHTML = `<span class="muted small">${esc(e.message)}</span>`; return; }
-    const ms = x.months || {}, nm = Object.values(ms).reduce((a, b) => a + b, 0);
-    const ov = x.overview || {}, tk = x.token || {}, f30 = ov.first30 || {};
-    const pct = ov.pct || 0;
-    const c = x.compare || {}, A = c.current || {}, B = c.five_year || {};
-    const row = (k, l) => `<tr><td>${l}</td><td class="r">${A[k] ?? "–"}</td><td class="r">${B[k] ?? "–"}</td></tr>`;
-    const n = (v) => (v ?? 0).toLocaleString("en-IN");
-    const why = tk.dead ? `<span class="down"><b>Dhan token expired${tk.expires ? " (" + esc(tk.expires) + ")" : ""}.</b> <a href="/dhan/login" target="_blank">Log in with Dhan</a> (if your API key is saved), or paste a new token in Strategy desk → Dhan keys. The download resumes by itself.</span>`
-      : x.running ? `Downloading · ${esc((x.log || []).slice(-1)[0] || "starting…")}`
-      : x.user_stop ? `Stopped by you. Press <b>Update</b> to continue (it also resumes by itself tomorrow).`
-      : x.status === "budget" ? `Today's Dhan budget is used. It continues by itself after midnight.`
-      : x.status === "disk" ? `<span class="down">Less than 10 GB free on the Mac.</span> Free some space and press Update.`
-      : x.status === "failed" ? `<span class="down">${esc(x.error || "failed")}</span> · retries by itself in a few minutes`
-      : ov.months_pending === 0 && ov.months_total ? `Complete up to yesterday. Each new day is added by itself.`
-      : nm ? `Waiting · it resumes by itself while the app is open` : "";
-    el.innerHTML = `<div class="toolbar" style="margin:0"><div><h3 style="margin:0">5-year Lab <span class="pill p-amber">challenger</span> <span class="muted small">${ov.months_total ? `${n(ov.months_complete)} of ${n(ov.months_total)} months complete (${pct}%) · ${ov.symbols} symbols` : nm ? `${nm} months from Dhan on your Mac` : "no Dhan data yet"}</span></h3>
-        <p class="small muted" style="margin:4px 0 0">Dhan's archive of 1-minute options from 2021: Nifty and Bank Nifty (ATM ±10) and every NSE stock with options (the 30 most liquid first; top 80 by turnover ATM ±3, the rest ATM ±1), joined with the Upstox history and tested in its own folder. Dhan serves one trading day per call and allows 100,000 calls a day, so the speed is set by that limit. Every missing day is fetched, also after the app was closed, the Mac slept or the internet dropped. The current Lab and its live rules are not touched; switching is your call. Market data only.</p></div>
-        <div class="btn-row" style="margin:0">${x.running ? `<button class="btn" id="d5-stop">Stop</button>` : `<button class="btn ${nm ? "" : "primary"}" id="d5-go" ${x.dhan && !tk.dead ? "" : "disabled title='Add a valid Dhan token on Strategy desk → Dhan keys'"}>${nm ? "Update" : "Download 5 years"}</button>`}<button class="btn ${nm ? "primary" : ""}" id="d5-run" ${nm && !x.running ? "" : "disabled"}>Run 5-year research</button></div></div>
-      ${ov.months_total ? `<div style="margin-top:8px"><div class="bar"><i style="width:${pct}%"></i></div>
-        <small>${why}</small>
-        <div class="small muted" style="margin-top:4px;line-height:1.6">
-          Months: <b>${n(ov.months_complete)}</b> complete · <b>${n(ov.months_partial)}</b> partly on disk · <b>${n(ov.months_pending)}</b> pending (${n(ov.days_missing)} trading days, about ${n(ov.calls_left)} calls)<br>
-          Nifty, Bank Nifty and the first 30 stocks: ${n(f30.complete)} / ${n(f30.total)} months<br>
-          Dhan calls today: <b>${n(x.calls_today)}</b> / ${n(ov.cap)} for the download (Dhan's limit ${n(ov.dhan_limit)}) · about ${ov.eta_days ?? "–"} day(s) of calls left · disk free ${ov.free_gb ?? "–"} GB<br>
-          Token: ${tk.dead ? `<span class="down">expired</span>` : tk.expires ? `valid till ${esc(tk.expires)} (${tk.hours_left} h), renews by itself${tk.renewed ? " · last renewed " + esc(tk.renewed) : ""}` : "–"}
-        </div></div>` : why ? `<p class="small" style="margin:8px 0 0">${why}</p>` : ""}
-      ${B.updated ? `<div class="table-wrap" style="margin-top:8px"><table class="mini"><thead><tr><th></th><th class="r">Current (2 years)</th><th class="r">5-year</th></tr></thead><tbody>
-        ${row("days", "Days of history")}${row("tried", "Rules tried")}${row("promoted", "Passed all 3 periods")}${row("luck", "Would pass by luck")}${row("strong", "Moderate / strong evidence")}${row("buy_strong", "…of which option buying")}</tbody></table></div>` : ""}`;
-    const go = $("#d5-go"), stp = $("#d5-stop"), run = $("#d5-run");
-    if (go) go.onclick = async () => { try { await post("/api/factory/lab5y/download", {}); toast("5-year download started (Dhan)"); draw5y(); } catch (e) { toast(e.message); } };
-    if (stp) stp.onclick = async () => { await post("/api/factory/lab5y/stop", {}); toast("Stopping: finished months are kept"); draw5y(); };
-    if (run) run.onclick = async () => { try { await post("/api/factory/lab5y/run", { n: 8000 }); state.jobSince = 0; $("#job-log").textContent = ""; watchJob(); } catch (e) { toast(e.message); } };
-    clearTimeout(t5);
-    t5 = setTimeout(() => { if (document.getElementById("lab-5y")) draw5y(); }, x.running ? 5000 : 30000);
   };
   let stTimer = null;
   const drawStocks = async () => {
@@ -4522,9 +4438,9 @@ async function labRuleDetail(el, ids, labs) {
   labs.forEach((lab, i) => {
     const d = got[i]; if (!d) return;
     const rules = Object.values(d.rules || {}).filter((r) => !r.missing);
-    if (!rules.length) { parts.push(`<p class="small muted">${lab === "5y" ? "5-year" : "1-year"} Lab: not tested yet (on the next run).</p>`); return; }
+    if (!rules.length) { parts.push(`<p class="small muted">Lab: not tested yet (on the next run).</p>`); return; }
     const per = d.period ? ` <span class="muted small">train ${esc(d.period.train[0])} → ${esc(d.period.train[1])} · holdout ${esc(d.period.hold[0])} → ${esc(d.period.hold[1])}</span>` : "";
-    parts.push(`<h4 style="margin:10px 0 4px">${lab === "5y" ? "5-year Lab" : "1-year Lab"}${per}</h4>` + rules.map((r) => {
+    parts.push(`<h4 style="margin:10px 0 4px">Lab${per}</h4>` + rules.map((r) => {
       const bs = Object.entries(r.by_sym || {}).sort((a, b) => (b[1][2][1] || 0) - (a[1][2][1] || 0));
       const pos = bs.filter(([, v]) => v[0][1] > 0 && v[1][1] > 0 && v[2][1] > 0).length;
       const symT = bs.length ? `<details style="margin:4px 0 8px"><summary class="small">${bs.length} stock${bs.length === 1 ? "" : "s"} / indices · positive in all three exams: <b>${pos}</b></summary>
@@ -4720,9 +4636,9 @@ function ghRec(r, money = true) {
 }
 
 function ghLab(lab) {
-  const one = (k) => { const x = (lab || {})[k] || {}; if (!x.tested) return `<span class="muted">${k}: not tested</span>`;
-    const h = x.hold || {}; return `${k}: <span class="pill ${x.stage === "promoted" ? "p-up" : ""}">${esc(x.stage || "tested")}</span>${h.n ? ` <small class="muted">holdout ${h.n} · ${h.avg != null ? rupees(h.avg) : "–"}/trade</small>` : ""}`; };
-  return `${one("5y")}<br>${one("1y")}`;
+  const one = (k) => { const x = (lab || {})[k] || {}; if (!x.tested) return `<span class="muted">not tested</span>`;
+    const h = x.hold || {}; return `<span class="pill ${x.stage === "promoted" ? "p-up" : ""}">${esc(x.stage || "tested")}</span>${h.n ? ` <small class="muted">holdout ${h.n} · ${h.avg != null ? rupees(h.avg) : "–"}/trade</small>` : ""}`; };
+  return one("1y");                                       // 3.47: one Lab (the 5-year Lab is cut)
 }
 
 function drawGhanshyam(d, first) {
@@ -4765,7 +4681,7 @@ function drawGhanshyam(d, first) {
       <tbody>${open || `<tr><td colspan="8" class="muted">No open Ghanshyam trades.</td></tr>`}</tbody></table></div>
     <h2>Strategy accountability <span class="muted small">${(d.strategies || []).length} strategies</span></h2>
     <p class="muted small" style="margin-top:-6px">Three records side by side: the Lab on past days it never saw (real option prices, all charges), the test bench live (every signal, 1 lot), and the Ghanshyam account. Tap a name for its rules.</p>
-    <div class="table-wrap"><table class="gh-acc"><thead><tr><th>Strategy</th><th>Lab (5 years / 1 year)</th><th>Test bench live</th><th>Ghanshyam account</th><th>So far</th></tr></thead>
+    <div class="table-wrap"><table class="gh-acc"><thead><tr><th>Strategy</th><th>Lab</th><th>Test bench live</th><th>Ghanshyam account</th><th>So far</th></tr></thead>
       <tbody>${strat || `<tr><td colspan="5" class="muted">Load his strategy file to start.</td></tr>`}</tbody></table></div>
     <h2>Alerts <span class="muted small">${(d.signals || []).length} signals on Nifty and Bank Nifty, last ${d.days} days</span></h2>
     <ul class="gh-sigs">${sigs || `<li class="muted">No signal yet. They appear here as his setups fire live.</li>`}</ul>
@@ -4869,7 +4785,7 @@ async function pageSystem() {
       <div class="panel tight" style="margin-top:12px"><h3>Which source does what (and its limits)</h3>
         <div class="table-wrap"><table class="mini"><thead><tr><th>Source</th><th>Used for</th><th>Limits</th><th>Login</th></tr></thead><tbody>
           <tr><td>Upstox</td><td>Live prices of indices, stocks and options; option chains (and the data vault's stock chains every 30 min, spare calls only); instrument list</td><td>2,000 live options (app uses ≤1,900); REST calls paced under its 30-minute limit</td><td>Daily (Upstox ends it at 3:30 AM)</td></tr>
-          <tr><td>Dhan Pro</td><td>5-year history, 200-level order book, news, market movers</td><td>5 calls/s and 100,000/day shared by all parts (download ≤92,000)</td><td>Automatic (TOTP), token 24 h</td></tr>
+          <tr><td>Dhan Pro</td><td>200-level order book, news, market movers, the index members' recent bars</td><td>5 calls/s and 100,000/day shared by all parts (background ≤92,000)</td><td>Automatic (TOTP), token 24 h</td></tr>
           <tr><td>Claude</td><td>Notes, Ask Stockway, Lab ideas, ebook / transcript reading</td><td>Your Claude plan's usage</td><td>Claude Code on this Mac</td></tr>
           <tr><td>Telegram</td><td>Alerts and notices on your phone</td><td>–</td><td>Bot token (once)</td></tr>
           <tr><td>Yahoo Finance</td><td>World markets, VIX history</td><td>Free, unofficial</td><td>None</td></tr>
@@ -4957,7 +4873,7 @@ function speedPanel(p) {
   const lab = p.lab_last;
   return `<div class="panel tight" style="margin-top:12px"><h3>Speed <span class="pill ${p.slow_last_hour_running ? "p-down" : p.slow_last_hour ? "p-amber" : "p-up"}">${p.slow_last_hour ? `${p.slow_last_hour} slow in the last hour${p.slow_last_hour_running == 0 ? " (all just after start)" : ""}` : "quick"}</span></h3>
     <p class="small muted" style="margin:0 0 6px">Every screen's data call is timed; over ${(p.slow_ms / 1000).toFixed(1)} s counts as slow. ${(p.calls || 0).toLocaleString("en-IN")} calls since ${t(p.since)}.
-      The Strategy Lab runs in its own low-priority process${lab ? ` (last: ${esc(lab.job)}, ${esc(lab.how)}, ${Math.round(lab.secs / 60)} min, ended ${t(lab.at)})` : ""}; the 5-year Dhan download gives way to screens, news and movers${p.dhan_gave_way ? ` (${p.dhan_gave_way.toLocaleString("en-IN")} times so far)` : ""}.</p>
+      The Strategy Lab runs in its own low-priority process${lab ? ` (last: ${esc(lab.job)}, ${esc(lab.how)}, ${Math.round(lab.secs / 60)} min, ended ${t(lab.at)})` : ""}; background Dhan downloads give way to screens, news and movers${p.dhan_gave_way ? ` (${p.dhan_gave_way.toLocaleString("en-IN")} times so far)` : ""}.</p>
     ${slow ? `<div class="table-wrap"><table class="mini"><thead><tr><th>When</th><th>Slow call</th><th class="r">Took</th></tr></thead><tbody>${slow}</tbody></table></div>` : ""}
     ${top ? `<details><summary class="small muted">Slowest kinds of call (average)</summary><div class="table-wrap"><table class="mini"><tbody>${top}</tbody></table></div>
       ${(p.parts || []).length ? `<p class="small muted" style="margin:6px 0 2px">Inside them (2.94):</p><div class="table-wrap"><table class="mini"><tbody>${p.parts.slice(0, 8).map((x) => `<tr><td class="small">${esc(x.part)}</td><td class="r small">${x.avg_ms} ms</td><td class="r small muted">max ${x.max_ms} ms · ${x.n}×</td></tr>`).join("")}</tbody></table></div>` : ""}</details>` : ""}
@@ -5638,9 +5554,9 @@ async function drawDayType() {
   if (state.page !== "board") return;
   const sg = (v) => v == null ? "–" : `<b class="${v > 0 ? "up" : "down"}">${v > 0 ? "+" : ""}${v}%</b>`;
   const labs = Object.entries(d.labs || {}).map(([k, r]) => { const w = r.walk;
-    if (!w) return `<li><b>${k === "5y" ? "5-year Lab" : "1-year Lab"}</b>: <span class="muted">${esc(r.note || "not trained yet")}</span></li>`;
+    if (!w) return `<li><b>Lab</b>: <span class="muted">${esc(r.note || "not trained yet")}</span></li>`;
     const ch = (r.runs || []).filter((x) => x.tested_days).map((x) => `${esc(x.model)} ${sg(x.logloss_skill)}`).join(" · ");
-    return `<li><b>${k === "5y" ? "5-year Lab" : "1-year Lab"}</b> <span class="muted">(${(r.syms || []).map((s) => DT_NAME[s] || s).join(", ")}, ${r.days} index days, ${esc(r.first || "")} to ${esc(r.last || "")})</span>: ${w.tested_days} unseen days, ${sg(w.logloss_skill)} better than the usual shares.
+    return `<li><b>Lab</b> <span class="muted">(${(r.syms || []).map((s) => DT_NAME[s] || s).join(", ")}, ${r.days} index days, ${esc(r.first || "")} to ${esc(r.last || "")})</span>: ${w.tested_days} unseen days, ${sg(w.logloss_skill)} better than the usual shares.
       The 20% most trend-like mornings trended <b>${w.trend_top20}%</b> (all days ${w.trend_all}%, least trend-like 20%: ${w.trend_bottom20}%); the 20% most quiet-looking were quiet <b>${w.quiet_top20}%</b> (all days ${w.quiet_all}%).
       <span class="muted">Models tried: ${ch}. ${r.trusted ? "Clears the walk-forward trust rule; trusted only after 20+ live days agree too." : "Below the walk-forward trust rule: on trial."}</span>${ckTable(r.checkpoints)}</li>`; }).join("");
   const lv = d.live || {};
@@ -5679,11 +5595,11 @@ async function drawRouter() {
       <td class="r">${v.green_pct}%</td><td class="r">${v.target_days_pct}%</td><td class="r">${rs(v.max_dd)}</td>
       <td class="r small">${(v.halves || []).map((h) => rs(h.avg_day)).join(" / ")}</td></tr>`).join("");
     const pl = Object.entries((r.variants.router || {}).plays || {}).map(([p, x]) => `${esc(RT_PLAY[p] || p)}: ${x.n} × ${rs(x.avg_lot)} a lot (${x.win_pct}% won)`).join(" · ");
-    return `<p class="small" style="margin:6px 0 2px"><b>${k === "5y" ? "5-year Lab" : "1-year Lab"}</b> <span class="muted">${r.days} days no read had seen (${esc(r.first || "")} to ${esc(r.last || "")}), on ${rupees(r.capital)}</span></p>
+    return `<p class="small" style="margin:6px 0 2px"><b>Lab</b> <span class="muted">${r.days} days no read had seen (${esc(r.first || "")} to ${esc(r.last || "")}), on ${rupees(r.capital)}</span></p>
       <div class="table-wrap"><table class="tbl small"><thead><tr><th>Rules</th><th class="r">₹ a day</th><th class="r">% a day</th><th class="r">Green days</th><th class="r">Days at ${tgt}%+</th><th class="r">Max drawdown</th><th class="r">1st / 2nd half</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${pl ? `<p class="small muted" style="margin:2px 0">Plays (as it trades): ${pl}</p>` : ""}`; };
-  const labs = ["5y", "1y"].map((k) => lab(k, (d.labs || {})[k])).join("") || `<p class="small muted">The Router Lab runs after the nightly Lab (or Run now).</p>`;
-  const ds = d.disha || {}, dl = (ds.labs || {})["5y"] || (ds.labs || {})["1y"];
+  const labs = ["1y"].map((k) => lab(k, (d.labs || {})[k])).join("") || `<p class="small muted">The Router Lab runs after the nightly Lab (or Run now).</p>`;
+  const ds = d.disha || {}, dl = (ds.labs || {})["1y"];
   const ck = dl ? Object.values(dl.checkpoints || {}).filter((x) => x && x.champion).map((x) => { const c = x.champion;
     return `${esc(x.hhmm)}: right <b>${c.acc}%</b> vs ${c.acc_base}% usual, most confident 30% ${c.acc_conf}% <span class="muted">(${esc(c.model)} on ${esc(c.set)}, ${c.n} unseen days, ${x.trusted ? "trusted" : "on trial"})</span>`; }).join("<br>") : "";
   const src = ds.sources || {}, sp = src.participants || {}, sg = src.global || {}, sb = src.bhav || {};

@@ -2,7 +2,7 @@
 
     python3 tools/seller_study.py <lab_dir> [structure risk daytype momentum]
 
-<lab_dir> is a Lab folder with lab/factory_bars.parquet (the 5-year one: data/lab5y). For "daytype" the app's own
+<lab_dir> is a Lab folder with lab/factory_bars.parquet (3.47: the 5-year Lab it first ran on is cut). For "daytype" the app's own
 day-type forecaster (lab/daytype.py) is walked forward month by month on the same table, so every read is from a
 month it never saw. "momentum" needs <lab_dir>/../history/<index>/minutes.parquet (or <lab_dir>/history). P&L is the
 Lab's own simulation: 1-minute option closes, slippage, every charge, rupees per lot.

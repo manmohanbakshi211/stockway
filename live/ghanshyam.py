@@ -139,8 +139,7 @@ def view(e, books, source: str, live: bool, days: int = 30) -> dict:
 
 def verdict(lab: dict, bench: dict, acct: dict) -> str:
     """One honest line: what the record says so far."""
-    y5, y1 = lab.get("5y") or {}, lab.get("1y") or {}
-    best = y5 if y5.get("tested") else y1
+    best = lab.get("1y") or {}                         # 3.47: one Lab (the 5-year Lab is cut)
     if best.get("passed"):
         return "passed the Lab on unseen data: can be switched on (your call)"
     if best.get("tested"):

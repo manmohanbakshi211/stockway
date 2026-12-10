@@ -131,7 +131,7 @@ class MTF:
     def _sec(self, sym):
         if sym in INDEX_IDS:
             return INDEX_IDS[sym], "IDX_I", "INDEX"
-        from lab.dhan_hist import stock_ids
+        from lab.dhan_ids import stock_ids
         ids = stock_ids(Path(self.e.data_dir), [sym], fetch=False)
         return (ids[sym]["id"], "NSE_EQ", "EQUITY") if sym in ids else None
 

@@ -920,14 +920,14 @@ class LiveEngine:
     def daytype_first(self) -> dict:
         """3.10: the day-type reads at 10:15-12:15 need the forecaster learnt with checkpoints; a model file from before
         3.10 has none, so it learns once now (its own low-priority process) instead of waiting for the nightly Lab."""
-        from lab import dhan_hist, proc
+        from lab import proc
         from .practice import is_practice
         if is_practice(self.source) or getattr(self, "_dt_busy", False):
             return {"skipped": True}
         self._dt_busy = True
         out = {}
         try:
-            for d in (self.data_dir, dhan_hist.root(self.data_dir)):
+            for d in (self.data_dir,):                    # 3.47: one Lab (the 5-year Lab is cut)
                 try:
                     info = json.loads((Path(d) / "daytype.json").read_text())
                 except Exception:
@@ -941,7 +941,7 @@ class LiveEngine:
                 from lab import disha_facts as _df16
                 if not (_df16.hist(self.data_dir) / _df16.PART_FILE).exists():
                     out["disha_data"] = proc.run("disha_data", self.data_dir, log=lambda m: self.log(f"Disha data: {m}")) or {}
-                for d in (self.data_dir, dhan_hist.root(self.data_dir)):
+                for d in (self.data_dir,):
                     if (Path(d) / "lab" / "factory_bars.parquet").exists() and not (Path(d) / "disha.json").exists():
                         out[f"disha:{Path(d).name}"] = proc.run("disha", d, log=lambda m: self.log(f"Disha: {m}")) or {}
             except Exception as e:
@@ -1971,20 +1971,6 @@ class LiveEngine:
             except Exception:
                 pass
             self._fact_rules = (time.time(), rules)
-        return rules
-
-    def factory_rules_5y(self) -> list:
-        """Rules promoted by the 5-year Lab (data/lab5y) that are not already live from the 1-year Lab. They run live as
-        ideas on trial (registry "lab5y", shadow): recorded and graded only, until you switch one on."""
-        at, rules = getattr(self, "_fact_rules5", (0.0, []))
-        if time.time() - at > 600:
-            try:
-                from lab import dhan_hist, factory
-                live_ids = {r["id"] for r in self.factory_rules()}
-                rules = [r for r in factory.promoted(dhan_hist.root(self.data_dir)) if r["id"] not in live_ids]
-            except Exception:
-                rules = []
-            self._fact_rules5 = (time.time(), rules)
         return rules
 
     def signal_facts(self, sym, direction, now) -> dict:
@@ -3954,11 +3940,27 @@ class LiveEngine:
         b = ses["close"] + dt.timedelta(minutes=int(lab.get("resume_after_min", 5)))
         return a <= now < b
 
+    def _recorded_research(self, log):
+        """3.47 (Mandeep, 11 Dec 2026: "bas live recorded days, jisme barik se barik information analysis ke liye hogi"):
+        the research on the app's own recorded days runs every night, whether or not the Lab's option history is on
+        this Mac: the Fusion Lab (every alert type x every recorded fact, judged on days it never saw; the AI's new
+        combos on the training days first). Before 3.47 it sat behind the history check and never ran without it."""
+        try:
+            from lab import fusionlab as _fl35, proc
+            if self.ai.enabled() and (Path(self.data_dir) / _fl35.OUT).exists():
+                q35 = _fl35.ask_ideas(self.data_dir, self.ai)
+                log(f"Fusion Lab: the AI proposed {q35.get('queued', 0)} new combos")
+            proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
+        except Exception as e:
+            log(f"Fusion Lab failed: {e}")
+
     def _nightly_lab(self):
-        """Every evening: fetch new expiries (if logged in), switch off rules losing money live, ask Claude for a few
-        new ideas, then a research round. Results on the Strategy Lab page. Paper only."""
+        """Every evening: the research on the recorded days (3.47: always), then, when the Lab's option history is on
+        this Mac, fetch new expiries (if logged in), switch off rules losing money live, ask Claude for a few new ideas
+        and a research round on the history. Results on the Fusion Lab and Strategy Lab pages. Paper only."""
         from lab import factory
         log = lambda m: self.log(f"Strategy Lab: {m}")
+        self._recorded_research(log)
         try:
             hist = self.data_dir / "history"
             if not any(hist.glob("*/raw_*.parquet")):
@@ -4009,21 +4011,6 @@ class LiveEngine:
                     proc.run(job32, self.data_dir, log=log, pause=self.lab_paused)
                 except Exception as e:
                     log(f"{job32} failed: {e}")
-            try:                                          # 3.35: Fusion Lab: the AI's new combos (training days only), then every combo
-                from lab import fusionlab as _fl35
-                if self.ai.enabled() and (Path(self.data_dir) / _fl35.OUT).exists():
-                    q35 = _fl35.ask_ideas(self.data_dir, self.ai)
-                    log(f"Fusion Lab: the AI proposed {q35.get('queued', 0)} new combos")
-                proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
-            except Exception as e:
-                log(f"Fusion Lab failed: {e}")
-            try:                                          # 3.41: Fusion 5Y once a week (new history files read, all judged again)
-                from lab import fusion5y as _f5
-                p5 = Path(self.data_dir) / _f5.OUT
-                if not p5.exists() or time.time() - p5.stat().st_mtime > 6 * 86400 or _f5.needs_reading(self.data_dir):
-                    proc.run("fusion5y", self.data_dir, log=log, pause=self.lab_paused)
-            except Exception as e:
-                log(f"Fusion 5Y failed: {e}")
             try:                                          # 3.31: the correlation map (which stocks move together)
                 proc.run("peers", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
@@ -4059,41 +4046,6 @@ class LiveEngine:
                 proc.run("patlearn", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:
                 log(f"Pattern learning failed: {e}")
-            try:                                          # the 5-year Lab (challenger) keeps searching too, once it has data
-                from lab import dhan_hist
-                r5 = dhan_hist.root(self.data_dir)
-                if any(r5.glob("history/*/raw_*.parquet")):
-                    from lab import library
-                    factory.queue_untested(r5, library.rules(), source="library")
-                    try:                                  # 2.60: the 5-year mass search (the most days: the real proof)
-                        proc.run("mass", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
-                    except Exception as e:
-                        log(f"[5y] Mass search failed: {e}")
-                    try:                                  # 2.66: and on the 5-year table (more days)
-                        proc.run("daytype", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
-                    except Exception as e:
-                        log(f"[5y] Day-type forecaster failed: {e}")
-                    try:                                  # 3.11: index volume from its stocks, tested (shadow, reports only)
-                        proc.run("idxflow", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
-                    except Exception as e:
-                        log(f"[5y] Index volume study failed: {e}")
-                    for job16 in ("disha", "router_lab"):  # 3.16: the direction read and the Day Router on five years
-                        try:
-                            proc.run(job16, r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused,
-                                     **({"capital": cap16} if job16 == "router_lab" else {}))
-                        except Exception as e:
-                            log(f"[5y] {job16} failed: {e}")
-                    proc.run("factory", r5, log=lambda m: log("[5y] " + m), n_random=3000, n_mutate=1500, pause=self.lab_paused)
-                    try:                                  # 2.87: Trend Rider on five years of Nifty / Bank Nifty
-                        proc.run("rider", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
-                    except Exception as e:
-                        log(f"[5y] Trend Rider test failed: {e}")
-                    try:                                  # 2.93: pattern learning on five years of 5-minute candles
-                        proc.run("patlearn", r5, log=lambda m: log("[5y] " + m), pause=self.lab_paused)
-                    except Exception as e:
-                        log(f"[5y] Pattern learning failed: {e}")
-            except Exception as e:
-                log(f"5-year Lab failed: {e}")
             self._fact_rules = (0.0, [])
         except Exception as e:
             log(f"nightly run failed: {e}")

@@ -64,7 +64,7 @@ def stats(bids: list, asks: list) -> dict | None:
 
 def futures_ids(cache_dir, syms=("NIFTY", "BANKNIFTY"), today: dt.date | None = None) -> dict:
     """sym -> Dhan security id of its nearest index future, from Dhan's public scrip master."""
-    from lab.dhan_hist import SCRIP_MASTER
+    from lab.dhan_ids import SCRIP_MASTER
     today = today or dt.date.today()
     f = Path(cache_dir) / f"dhan_scrips_{today:%Y%m%d}.csv"
     if not f.exists():

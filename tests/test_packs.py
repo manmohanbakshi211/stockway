@@ -77,7 +77,7 @@ def test_store_keeps_every_upload_switches_and_feeds_the_lab_queue(tmp_path):
     assert P.rules(tmp_path) == [] and len(P.rules(tmp_path, only_on=False)) == 3
     v = P.view(tmp_path)
     assert v["packs"][0]["on"] is False and v["packs"][0]["strategies"][0]["labs"]["1y"]["tested"] == 0
-    assert P.root(tmp_path / "lab5y") == P.root(tmp_path)                            # the 5-year Lab reads the same files
+    assert P.root(tmp_path) == tmp_path / "packs"                                     # 3.47: one Lab (5-year cut)
 
 
 def test_file_rules_never_go_live_by_themselves():

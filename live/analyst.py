@@ -90,7 +90,7 @@ def facts(engine, data_dir, day: str) -> dict:
                              "brain": {k: (mv.get("brain") or {}).get(k) for k in ("walk", "trusted", "walk_top_avg", "walk_all_avg")}}
     except Exception:
         pass
-    for lab in ("lab", "lab5y/lab"):
+    for lab in ("lab",):                                  # 3.47: the 5-year Lab is cut
         try:
             ms = json.loads((data_dir / lab / "mass.json").read_text())
             out[f"mass_{lab.split('/')[0]}"] = {"tested": ms.get("tested"), "luck": ms.get("luck_lcb"),

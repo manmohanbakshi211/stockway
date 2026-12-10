@@ -1,5 +1,5 @@
 """3.11: an index's volume, breadth and buyer / seller flow from its member stocks (lab/idxflow.py), the same code live
-and in the Lab; the members' download; the chart's volume bars; the study (shadow)."""
+and on saved days; the members' download (3.47: recent days only, in data/members); the chart's volume bars."""
 import datetime as dt
 import json
 import math
@@ -156,9 +156,9 @@ class _FakeDhan:
 
 def test_download_is_resumable_once_a_day_and_through_the_client(two_stock_index, monkeypatch):
     tmp = two_stock_index
-    from lab import dhan_hist
-    monkeypatch.setattr(dhan_hist, "stock_ids", lambda cache, syms, fetch=True: {"AAA": {"id": 1, "lot": 1}})
-    monkeypatch.setattr(X, "START", dt.date(2026, 6, 1))
+    from lab import dhan_ids
+    monkeypatch.setattr(dhan_ids, "stock_ids", lambda cache, syms, fetch=True: {"AAA": {"id": 1, "lot": 1}})
+    monkeypatch.setattr(X, "MEMBER_DAYS", (DAY - dt.date(2026, 6, 1)).days)
     d = _FakeDhan()
     r = X.download(d, tmp, log=lambda s: None, today=DAY)
     assert r["fetched"] == 1 and d.calls >= 2                       # 90-day windows
@@ -173,14 +173,14 @@ def test_download_is_resumable_once_a_day_and_through_the_client(two_stock_index
     X.download(d, tmp, log=lambda s: None, today=nxt)                # next day: only from the last saved day
     assert d.calls == n0 + 1 and d.bodies[-1]["fromDate"] == DAY.isoformat()
     df2 = pd.read_parquet(X.member_file(tmp, "AAA"))
-    assert df2["ts"].is_unique and len(df2) > len(df)
+    assert df2["ts"].is_unique and df2["ts"].max() > df["ts"].max()      # new days added (3.47: the window slides)
 
 
 def test_download_stops_on_network_trouble_and_keeps_what_it_has(two_stock_index, monkeypatch):
     tmp = two_stock_index
-    from lab import dhan_hist
-    monkeypatch.setattr(dhan_hist, "stock_ids", lambda cache, syms, fetch=True: {"AAA": {"id": 1, "lot": 1}, "BBB": {"id": 2, "lot": 1}})
-    monkeypatch.setattr(X, "START", dt.date(2026, 3, 1))
+    from lab import dhan_ids
+    monkeypatch.setattr(dhan_ids, "stock_ids", lambda cache, syms, fetch=True: {"AAA": {"id": 1, "lot": 1}, "BBB": {"id": 2, "lot": 1}})
+    monkeypatch.setattr(X, "MEMBER_DAYS", (DAY - dt.date(2026, 3, 1)).days)
     r = X.download(_FakeDhan(fail_after=1), tmp, log=lambda s: None, today=DAY)
     assert r["result"] == "network"
     man = json.loads((X.members_dir(tmp) / "manifest.json").read_text())
@@ -191,18 +191,26 @@ def test_download_stops_on_network_trouble_and_keeps_what_it_has(two_stock_index
     assert r["result"] == "done" and d.bodies[0]["fromDate"] > "2026-03-01"
 
 
-def test_full_5y_download_fetches_members_first(tmp_path, monkeypatch):
-    from lab import dhan_hist as H
-    seen = []
-    monkeypatch.setattr(X, "download", lambda dhan, data_dir, log=print, should_stop=None: seen.append(data_dir) or {})
-    monkeypatch.setattr(H, "universe", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop here")))
-    with pytest.raises(RuntimeError):
-        H.download(object(), tmp_path, None, log=lambda s: None)
-    assert seen == [tmp_path]
-    seen.clear()
-    with pytest.raises(RuntimeError):
-        H.download(object(), tmp_path, ["TESTCO"], log=lambda s: None)   # a download of chosen stocks: not
-    assert seen == []
+def test_members_live_in_data_members_and_keep_recent_days_only(two_stock_index, monkeypatch):
+    """3.47: the 5-year member archive is cut: files sit in data/members (never data/lab5y) and a refresh drops rows
+    older than MEMBER_DAYS; the first fetch asks only for those days."""
+    tmp = two_stock_index
+    from lab import dhan_ids
+    monkeypatch.setattr(dhan_ids, "stock_ids", lambda cache, syms, fetch=True: {"AAA": {"id": 1, "lot": 1}})
+    assert X.members_dir(tmp) == tmp / "members" and not (tmp / "lab5y").exists()
+    old = _days(5, DAY - dt.timedelta(days=400))                     # an old file with year-old rows
+    _write_member(tmp, "AAA", old + [DAY - dt.timedelta(days=10)])
+    d = _FakeDhan()
+    X.download(d, tmp, log=lambda s: None, today=DAY)
+    df = pd.read_parquet(X.member_file(tmp, "AAA"))
+    first = dt.datetime.fromtimestamp(int(df["ts"].min()) + X.IST_OFFSET, dt.timezone.utc).date()
+    assert first >= DAY - dt.timedelta(days=X.MEMBER_DAYS + 1) and df["ts"].is_unique
+    (tmp / "members" / "AAA.parquet").unlink()
+    (tmp / "members" / "manifest.json").unlink()
+    d2 = _FakeDhan()
+    X.download(d2, tmp, log=lambda s: None, today=DAY)
+    assert d2.bodies[0]["fromDate"] == (DAY - dt.timedelta(days=X.MEMBER_DAYS)).isoformat() and d2.calls <= 2
+    assert not hasattr(X, "START") and not hasattr(X, "DHAN_YEARS")
 
 
 def test_live_facts_from_the_feed(two_stock_index):
@@ -278,26 +286,9 @@ def test_engine_tick_attaches_and_alerts_keep_it(two_stock_index):
     assert 'a["data"]["ixflow"] = _ix_slim(ixr)' in src and "ts - float(ixr.get(\"as_of\") or 0) <= 300" in src
 
 
-def test_study_runs_on_member_files_without_breaking(two_stock_index, monkeypatch):
-    tmp = two_stock_index
-    from lab import data as LD, idxflow_study as S
-    days = _days(30)
-    _write_member(tmp, "AAA", days, 100, 1000, 0.05)
-    _write_member(tmp, "BBB", days, 50, 1000, 0.02)
-    sp = {d: 1000 + np.cumsum(np.where(np.arange(375) % 7 < 4, 0.6, -0.5)) for d in days}
-    monkeypatch.setattr(LD, "spot_map", lambda data_dir, sym: sp if sym == "TEST" else {})
-    r = S.run(tmp, log=lambda s: None)
-    res = S.load(tmp)
-    assert res["days"] == {"TEST": 30} and "note" in res["daytype"]          # no Lab bar table here: says so
-    g = res["breakout"]["groups"]
-    assert g["all"]["n"] == 30 and "eod" in g["all"]
-    assert res["aseem_24"].get("kinds") or res["aseem_24"].get("note")
-    assert isinstance(r["verdict"], list)
-
-
 def test_static_selfcheck_and_lab_job():
     from lab import proc
     from live import selfcheck
-    assert "idxflow" in proc.JOBS
+    assert "idxflow" not in proc.JOBS                                 # 3.47: the 5-year study is cut
     c = {x["id"]: x for x in selfcheck.static_checks()}
     assert c["index_volume"]["ok"] is True, c["index_volume"]

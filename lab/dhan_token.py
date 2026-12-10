@@ -55,7 +55,7 @@ def mark_dead(token: str | None = None):
     if on_dead:
         try:
             on_dead("Stockway: the Dhan token has expired. Make a new one on web.dhan.co (Profile -> DhanHQ Trading APIs) "
-                    "and paste it in Strategy desk -> Dhan keys. The 5-year download, news and movers resume by themselves.")
+                    "and paste it in Strategy desk -> Dhan keys. News, movers and the index-member refresh resume by themselves.")
         except Exception:
             pass
 

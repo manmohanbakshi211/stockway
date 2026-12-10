@@ -158,28 +158,8 @@ def test_rub_off_facts():
     assert FL.live_ready({"all": [{"fact": "rub_armed"}]}) is False
 
 
-def test_the_5y_cache_is_read_again_when_the_ways_change(tmp_path):
-    from lab import fusion5y as F5
-    from tests.test_fusion5y_341 import _world, _c
-    _world(tmp_path, n_days=14)
-    c = _c()
-    c["ladder_exits"] = []
-    r = F5.extract(tmp_path, c, log=lambda m: None)
-    assert r["made"] == r["files"] == 2 and not F5.needs_reading(tmp_path, c)
-    c2 = dict(c, ladder_exits=[["ladder", 25, G, None, ["climax:2.2"]]])
-    assert F5.ways_key(c2) != F5.ways_key(c) and F5.needs_reading(tmp_path, c2)
-    assert len(F5.load_all(tmp_path, c2)) == 0                          # old-ways files are not judged
-    r2 = F5.extract(tmp_path, c2, log=lambda m: None)
-    assert r2["made"] == 2 and not F5.needs_reading(tmp_path, c2)
-    d = F5.load_all(tmp_path, c2)
-    E = len(LP.ways(c2))
-    assert f"X{E - 1}" in d.columns and len(d)
-    stopped = F5.run(tmp_path, log=lambda m: None, should_stop=lambda: True, c=dict(c2, ladder_exits=[]))
-    assert stopped["ok"] is False and not (tmp_path / "fusion5y.json").exists()
-
-
 def test_selfcheck_counts_the_ladders():
     import inspect
     from live import selfcheck, engine
     assert "ladder_exits" in inspect.getsource(selfcheck)
-    assert "_f5.needs_reading(self.data_dir)" in inspect.getsource(engine.LiveEngine)
+    assert "fusion5y" not in inspect.getsource(engine.LiveEngine)          # 3.47: the 5-year Fusion is cut

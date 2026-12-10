@@ -181,14 +181,17 @@ def extract_file(path: Path, c: dict) -> pd.DataFrame:
 
 
 def sources(data_dir) -> dict:
-    """symbol -> its raw option files: stocks from the 5-year Lab (data/lab5y/history), the indices from the weekly
-    history (data/history): the nearest expiry is what an option buyer trades."""
+    """symbol -> its raw option files in the app's own history (data/history): the stocks' monthly files and the
+    indices' weekly ones; the nearest expiry is what an option buyer trades. 3.47: the 5-year Lab's files
+    (data/lab5y/history) are no longer read: the 5-year code was cut on Mandeep's order of 11 Dec 2026."""
     data_dir = Path(data_dir)
     out = {}
-    for sym in sorted(p.name for p in (data_dir / "lab5y" / "history").glob("*") if p.is_dir()):
+    for sym in sorted(p.name for p in (data_dir / "history").glob("*") if p.is_dir()):
         if sym in INDEX or sym == "INDIAVIX":
             continue
-        out[sym] = sorted((data_dir / "lab5y" / "history" / sym).glob("raw_*.parquet"))
+        fs = sorted((data_dir / "history" / sym).glob("raw_*.parquet"))
+        if fs:
+            out[sym] = fs
     for sym in ("NIFTY", "BANKNIFTY"):
         fs = sorted((data_dir / "history" / sym).glob("raw_*.parquet"))
         if fs:
@@ -342,7 +345,7 @@ def learn(data_dir, log=print, should_stop=lambda: False, d: pd.DataFrame | None
     if d is None:
         d = extract(data_dir, c, log=log, should_stop=should_stop)
     if d is None or not len(d):
-        res = {"ok": False, "why": "no option history yet (5-year Lab / data/history)", "as_of": time.time()}
+        res = {"ok": False, "why": "no option history yet (data/history)", "as_of": time.time()}
         _save(data_dir, res)
         return res
     d = labels(table(d), c)

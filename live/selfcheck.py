@@ -17,16 +17,16 @@ def _c(id_, name, ok, detail=""):
 
 
 def static_checks(cfg: dict | None = None) -> list:
-    from lab import dhan, dhan_budget, dhan_hist, dhan_token
+    from lab import dhan, dhan_budget, dhan_token
     out = []
     src = inspect.getsource(dhan.Dhan._wait)
     out.append(_c("dhan_shared_pace", "All Dhan calls share one speed limit and one daily counter",
                   "dhan_budget.wait" in src and "dhan_budget.spend" in src and dhan_budget.RATE <= 5.0,
                   f"{dhan_budget.RATE} calls/s for everything together (Dhan allows 5)"))
-    reserve = dhan_budget.DAY_LIMIT - dhan_hist.DAILY_CAP
-    out.append(_c("dhan_day_split", "The 5-year download leaves room for live news and movers",
-                  0 < dhan_hist.DAILY_CAP <= dhan_budget.DAY_LIMIT and reserve >= 5000,
-                  f"download up to {dhan_hist.DAILY_CAP:,} a day, {reserve:,} kept for live (Dhan limit {dhan_budget.DAY_LIMIT:,})"))
+    reserve = dhan_budget.DAY_LIMIT - dhan_budget.DOWNLOAD_CAP
+    out.append(_c("dhan_day_split", "Background downloads (the daily index-member refresh) leave room for live news and movers",
+                  0 < dhan_budget.DOWNLOAD_CAP <= dhan_budget.DAY_LIMIT and reserve >= 5000,
+                  f"background up to {dhan_budget.DOWNLOAD_CAP:,} a day, {reserve:,} kept for live (Dhan limit {dhan_budget.DAY_LIMIT:,})"))
     out.append(_c("dhan_one_keeper", "One token keeper: token changes happen one at a time",
                   hasattr(dhan_token, "LOCK") and "with LOCK" in inspect.getsource(dhan_token.maybe_renew),
                   "renew, TOTP, paste and Log in with Dhan all go through the same lock"))
@@ -151,7 +151,7 @@ def static_checks(cfg: dict | None = None) -> list:
         out.append(_c("mass_search", "Lab mass search: every fact alone and paired x window x direction x exit, walk-forward",
                       bool(mc.get("windows")) and bool(mc.get("quantiles")),
                       f"{len(mc['quantiles'])} thresholds a fact, {len(mc['windows'])} windows, pairs for the best {mc.get('pair_top')}; "
-                      f"runs before each nightly Lab round (1-year and 5-year); the best {mc.get('to_lab')} face the usual three exams"))
+                      f"runs before each nightly Lab round (when the Lab history is on this Mac); the best {mc.get('to_lab')} face the usual three exams"))
     except Exception as e:
         out.append(_c("mass_search", "Lab mass search", False, f"could not load: {e}"))
     try:                                             # 2.59: "Signals agree" alert
@@ -240,9 +240,9 @@ def static_checks(cfg: dict | None = None) -> list:
     out.append(_c("lab_own_process", "Strategy Lab rounds run in their own low-priority process (screens stay quick)",
                   "proc.run(" in nsrc and "factory.run(" not in nsrc and hasattr(_proc, "_child"),
                   f"nightly and manual rounds: a child process at nice {_proc.NICE}; the same code, the same results"))
-    out.append(_c("dhan_priority", "Screens, news and movers go before the 5-year Dhan download on the shared pace",
+    out.append(_c("dhan_priority", "Screens, news and movers go before background Dhan downloads on the shared pace",
                   "priority=not self.background" in inspect.getsource(_dh.Dhan._wait),
-                  "the download waits while a screen's Dhan call is waiting or ran in the last 2 s"))
+                  "the index-member refresh waits while a screen's Dhan call is waiting or ran in the last 2 s"))
     from live import indication as _ind
     ic = _ind.cfg()
     wsrc = inspect.getsource(_eng.LiveEngine._watch_loop)
@@ -621,17 +621,19 @@ def static_checks(cfg: dict | None = None) -> list:
                       "information only"))
     except Exception as e:
         out.append(_c("nazar", "Nazar list", False, f"could not load: {e}"))
-    try:                                                  # 3.41: Fusion 5Y
-        from lab import fusion5y as _f541, proc as _pr41
-        c41 = _f541.cfg()
-        sm = c41.get("spread_model") or {}
-        ok41 = ("fusion5y" in _pr41.JOBS and bool(sm.get("cells")) and "fusion5y" in inspect.getsource(_eng.LiveEngine)
-                and len(_lp37.ways(c41)) > 0)
-        out.append(_c("fusion_5y", "Fusion 5Y: the same judge on five years of option history (3.41)", ok41,
-                      f"weekly at night; history since {c41.get('since')}; spread measured on {sm.get('days')} recorded days "
-                      f"({sm.get('measured_on')}); results in data/fusion5y.json; research only"))
+    try:                                                  # 3.47: the 5-year code is cut; research runs on the recorded days
+        import importlib.util as _iu47
+        from lab import proc as _pr47
+        gone47 = [m for m in ("lab.dhan_hist", "lab.fiveroot", "lab.fusion5y", "lab.idxflow_study") if _iu47.find_spec(m)]
+        es47 = inspect.getsource(_eng.LiveEngine._nightly_lab)
+        ok47 = (not gone47 and not {"fusion5y", "idxflow"} & set(_pr47.JOBS) and "self._recorded_research(log)" in es47
+                and es47.index("self._recorded_research(log)") < es47.index('hist = self.data_dir / "history"')
+                and 'proc.run("fusion"' in inspect.getsource(_eng.LiveEngine._recorded_research))
+        out.append(_c("recorded_days_only", "Research on the live recorded days only: the 5-year code is cut (3.47)", ok47,
+                      "the Fusion Lab judges every recorded day each night, with or without the Lab's history; no 5-year "
+                      "download, Lab, Fusion 5Y or rules" + (f"; still there: {', '.join(gone47)}" if gone47 else "")))
     except Exception as e:
-        out.append(_c("fusion_5y", "Fusion 5Y", False, f"could not load: {e}"))
+        out.append(_c("recorded_days_only", "Research on the live recorded days only (3.47)", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)
         from live import opengap as _og28, indication as _in28
         es28 = inspect.getsource(_eng.LiveEngine)
@@ -746,12 +748,12 @@ def static_checks(cfg: dict | None = None) -> list:
         ixs = _ixf.indexes()
         ws = {i: _ixf.members(i) for i in ixs}
         ok11 = (bool(ixs) and all(abs(sum(w.values()) - 1) < 1e-6 and len(w) >= 10 for w in ws.values())
-                and "idxflow" in __import__("lab.proc", fromlist=["JOBS"]).JOBS
-                and "idxflow.download" in inspect.getsource(dhan_hist.download))
+                and 0 < _ixf.MEMBER_DAYS <= 400 and callable(_ixf.download))
         out.append(_c("index_volume", "Index volume, breadth and flow from its member stocks (3.11, on trial)", ok11,
                       ", ".join(f"{i}: {len(w)} stocks from {_ixf.entry(i).get('since')}" for i, w in ws.items())
-                      + "; members' 5-minute bars come with the 5-year download (Dhan Data API through lab/dhan.py); "
-                        "shown on Live and the chart, kept with index alerts, tested in the Lab; nothing trades on it"))
+                      + f"; members' 5-minute bars of the last {_ixf.MEMBER_DAYS} days, refreshed once a day outside market "
+                        "hours (Dhan Data API through lab/dhan.py); shown on Live and the chart, kept with index alerts; "
+                        "nothing trades on it"))
     except Exception as e:
         out.append(_c("index_volume", "Index volume from its member stocks", False, f"could not load: {e}"))
     try:                                             # 3.15: seller engine (expiry-day straddle sell, paper only)
@@ -867,10 +869,10 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         ms = _ixf.status(Path(data_dir))
         live_ix = (getattr(engine, "ixflow", None) or {}) if engine is not None else {}
         cov = {k: v.get("cover") for k, v in live_ix.items()}
-        out.append(_c("index_volume_data", "Index members' 5-minute history on disk (for usual volume and the Lab test)",
+        out.append(_c("index_volume_data", "Index members' recent 5-minute history on disk (for the usual volume)",
                       (ms["on_disk"] >= ms["stocks"] - len(ms.get("not_at_dhan") or [])) if ms["on_disk"] else None,
                       (f"{ms['on_disk']} of {ms['stocks']} stocks, {ms['first']} to {ms['last']}" if ms["on_disk"]
-                       else "not fetched yet: the 5-year download fetches them first")
+                       else "not fetched yet: the daily member refresh fetches them (Dhan login needed)")
                       + (f"; live weight with a price: " + ", ".join(f"{k} {round(100 * (v or 0))}%" for k, v in cov.items()) if cov else "")))
     except Exception as e:
         out.append(_c("index_volume_data", "Index members' history on disk", None, f"could not read: {e}"))
@@ -934,10 +936,6 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       (bool(h.get("minutes")) if h else None),
                       (f"{h.get('minutes') or 0} minutes, {h.get('instruments') or 0} instruments, {h.get('chain_snaps') or 0} chain "
                        f"snapshots, {h.get('news') or 0} headlines" if h else "scanner not running")))
-    d5, research5 = jobs.get("dhan5y_running"), jobs.get("research5y_running")
-    out.append(_c("download_vs_research", "5-year download and 5-year research not on the same data at once",
-                  not (d5 and research5) if (d5 or research5) else None,
-                  "both running: research would use half-downloaded data" if d5 and research5 else "fine"))
     sched = jobs.get("scheduler_age_s")
     out.append(_c("scheduler", "Background scheduler alive (auto-renew, auto-resume)",
                   (sched is not None and sched < 180) if sched is not None else None,

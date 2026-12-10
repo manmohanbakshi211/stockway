@@ -35,7 +35,7 @@ class Dhan:
         self.last = 0.0
         self.lock = threading.Lock()
         self.calls = collections.deque(maxlen=1000)
-        self.background = False          # 2.38: the 5-year download sets this: it gives way to screens, news and movers
+        self.background = False          # 2.38: background downloads set this: they give way to screens, news and movers
         self.tries = 5                   # 2.56.2: a screen's client sets 2: a busy Dhan falls back to saved bars in seconds, not 30+ s
 
     def _wait(self):

@@ -32,11 +32,5 @@
    "weights": {"HDFCBANK": 18.18, "ICICIBANK": 14.99, "KOTAKBANK": 11.28, "AXISBANK": 9.97, "SBIN": 9.94, "FEDERALBNK": 7.02,
                "INDUSINDBK": 4.62, "AUBANK": 4.14, "IDFCFIRSTB": 4.01, "BANKBARODA": 3.71, "CANBK": 3.4, "PNB": 3.2,
                "YESBANK": 3.0, "UNIONBANK": 2.54}}
- ],
- "study": {
-  "about": "What lab/idxflow_study.py tests on the 5-year Lab (shadow: it changes nothing anyone trades). Each result is on days the models never saw (walk-forward by month) or split in two halves of the years, to see if it holds.",
-  "breakout": {"or_bars": 3, "last_tod": 225, "fwd_min": [30, 60], "rvol_high": 1.3, "rvol_low": 0.8},
-  "aseem_24": {"rsi_n": 14, "rsi_low": 32, "rsi_high": 68, "vo_fast": 5, "vo_slow": 10, "vo_max": -25, "fwd_min": [30, 60], "gap_bars": 6},
-  "daytype_facts": ["ix_rvol_cum", "ix_breadth_abs", "ix_breadth_dir", "ix_flow_dir"]
- }
+ ]
 }

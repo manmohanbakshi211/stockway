@@ -473,8 +473,8 @@ def setup_words(delay: int, ex) -> str:
 
 def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None, c: dict | None = None,
         ideas: list | None = None, loader=None, out: str | None = None, runs: str | None = None) -> dict:
-    """loader(day) -> the day's signals (default: the recorded day, load()); out / runs: the result files (3.41: the
-    5-year Fusion writes its own)."""
+    """loader(day) -> the day's signals (default: the recorded day, load()); out / runs: the result files (3.41; the
+    5-year Fusion that wrote its own is cut in 3.47)."""
     c = c or cfg()
     out, runs_f = out or OUT, runs or RUNS
     _sv = lambda r: _save(data_dir, r, out=out)

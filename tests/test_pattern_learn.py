@@ -179,7 +179,7 @@ def test_wired_in_nightly_lab_api_page_and_self_check():
     from live import engine, selfcheck
     assert "patlearn" in proc.JOBS and "pattern_learn.run" in inspect.getsource(proc._inproc)
     src = inspect.getsource(engine.LiveEngine._nightly_lab)
-    assert 'proc.run("patlearn", self.data_dir' in src and 'proc.run("patlearn", r5' in src
+    assert 'proc.run("patlearn", self.data_dir' in src and 'proc.run("patlearn", r5' not in src     # 3.47: 5-year run cut
     assert "def pattern_quality" in inspect.getsource(engine.LiveEngine)
     srv = (ROOT / "webapp" / "server.py").read_text()
     assert '@app.get("/api/lab/patlearn")' in srv and '@app.post("/api/lab/patlearn/run")' in srv

@@ -17,7 +17,7 @@ One exit in stages, sold at the bid in the minute it fires:
 
 The recordings keep one quote a minute, so a "1-minute candle" here is the move from one minute's bid to the next:
 the nearest honest version of a candle rule on this data. Gun: this file. Bullets: "ladder_exits" in rules/fusion.json
-and rules/fusion5y.json. Lab / paper only; nothing here reaches a broker.
+(3.47: the 5-year Fusion and its bullets are cut with the 5-year code). Lab / paper only; nothing here reaches a broker.
 """
 from __future__ import annotations
 

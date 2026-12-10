@@ -93,7 +93,7 @@ ROWS = [["NSE", "EQUITY", "RELIANCE", "EQ", "2885", ""], ["NSE", "EQUITY", "TCS"
 
 
 def test_stock_ids_reads_the_scrip_master_once_with_the_same_answers(tmp_path, monkeypatch):
-    from lab import dhan_hist as DH
+    from lab import dhan_ids as DH                                # 3.47: moved from lab/dhan_hist.py (cut)
     f = _scrip_file(tmp_path, ROWS)
     DH._SCRIP_MAPS.clear()
     reads = []

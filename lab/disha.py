@@ -319,7 +319,7 @@ def _load(p: Path):
 
 def predict_at(dirs, sym: str, f_now: dict, at: int) -> dict | None:
     """The live read at a checkpoint. f_now: today's facts at that bar (bar facts + the sources' facts). Of the models
-    in `dirs` (the 1-year and 5-year Labs) the one with the best walk-forward skill there answers."""
+    in `dirs` (3.47: the Lab's folder) the one with the best walk-forward skill there answers."""
     best = None
     for d in dirs if isinstance(dirs, (list, tuple)) else [dirs]:
         o = _load(Path(d) / MODEL)
@@ -393,18 +393,18 @@ def live_view(data_dir) -> dict:
 
 
 def view(data_dir, dirs=None) -> dict:
-    """The research and live record for the page (1-year and 5-year Labs)."""
+    """The research and live record for the page (3.47: the 1-year Lab only; the 5-year Lab is cut)."""
     def one(d):
         try:
             return json.loads((Path(d) / OUT).read_text())
         except Exception:
             return None
-    dirs = dirs or [data_dir]
+    dirs = (dirs or [data_dir])[:1]
     out = {"labs": {}, "live": live_view(data_dir), "now": dict(NOW), "rules": {k: cfg().get(k) for k in ("checkpoints", "trust")}}
     for d in dirs:
         r = one(d)
         if r:
-            out["labs"]["5y" if Path(d).name == "lab5y" else "1y"] = {
+            out["labs"]["1y"] = {
                 "made": r.get("made"), "trusted_any": r.get("trusted_any"), "note": r.get("note"),
                 "checkpoints": {k: {kk: vv for kk, vv in (v or {}).items() if kk not in ("runs", "champion_cols")}
                                 for k, v in (r.get("checkpoints") or {}).items()}}

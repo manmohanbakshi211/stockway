@@ -125,10 +125,6 @@ class ChartData:
         the cache instead of waiting on the network inside the analysis loop. The same data, only earlier."""
         from lab import factory
         rules = list(self.e.factory_rules())
-        try:
-            rules += list(self.e.factory_rules_5y())
-        except Exception:
-            pass
         rules += list(self._bench_rules() or []) + list(self._bench_rules_stocks() or [])
         tf = set(factory.TF_FACTS)
         if not any(c and c[0] in tf for r in rules for c in list(r.get("conds") or []) + list((r.get("then") or {}).get("conds") or [])):
@@ -150,11 +146,7 @@ class ChartData:
     def _factory(self, now, slot, emit):
         """Promoted Strategy Lab rules on the bar that just closed (Nifty, Bank Nifty): same facts as the backtest."""
         from lab import factory
-        rules = [dict(r, _kind="factory") for r in self.e.factory_rules()]
-        try:                                   # 5-year Lab rules: on trial (recorded and graded only)
-            rules += [dict(r, _kind="lab5y") for r in self.e.factory_rules_5y()]
-        except Exception:
-            pass
+        rules = [dict(r, _kind="factory") for r in self.e.factory_rules()]     # 3.47: the 5-year Lab's rules are cut
         rec = self.e.fact_bars
         syms = ["NIFTY", "BANKNIFTY"]
         if any(factory.STOCKS in r["syms"] or factory.EACH in r["syms"] for r in rules) and self.e.uni:   # stock rules: every F&O stock
@@ -252,11 +244,6 @@ class ChartData:
                 d = r["dir"]
                 h = r["hold"]
                 if d == 0 and is_stock:
-                    continue
-                if r.get("_kind") == "lab5y":
-                    if d == 0:
-                        continue                             # option selling on trial: nothing to grade on the price yet
-                    self._trial_rule(sym, m, r, d, h5, l5, c5, emit)
                     continue
                 if d == 0:                                   # 2.55: one range-day sell signal per index per day (rules/range_sell.json)
                     self._range_sell(sym, m, r, h, now, emit)
@@ -361,12 +348,12 @@ class ChartData:
         return out
 
     def _fusion_rules(self) -> list:
-        """Promoted fusions from the 1-year and the 5-year Lab, one bench rule per entry (exits aside)."""
+        """Promoted fusions from the Lab, one bench rule per entry (exits aside). 3.47: the 5-year Lab is cut."""
         import hashlib
         import json as _json
-        from lab import dhan_hist, factory
+        from lab import factory
         out, seen = [], set()
-        for d in (self.e.data_dir, dhan_hist.root(self.e.data_dir)):
+        for d in (self.e.data_dir,):
             try:
                 rules = factory.load(d).get("rules", {}).values()
             except Exception:
@@ -407,8 +394,7 @@ class ChartData:
         if row is None:
             fv = {k: float(v[at]) for k, v in f.items()
                   if isinstance(v, np.ndarray) and len(v) > at and np.issubdtype(v.dtype, np.number)}
-            from lab import dhan_hist
-            p = DT.predict([self.e.data_dir, dhan_hist.root(self.e.data_dir)], sym, fv)
+            p = DT.predict([self.e.data_dir], sym, fv)
             if not p:
                 return
             row = {"day": day, "sym": sym, "made": now.timestamp(), "late": slot > at + 3, **p}
@@ -426,8 +412,7 @@ class ChartData:
                     continue
                 fv = {k: float(v[bi]) for k, v in f.items()
                       if isinstance(v, np.ndarray) and len(v) > bi and np.issubdtype(v.dtype, np.number)}
-                from lab import dhan_hist
-                q = DT.predict_at([self.e.data_dir, dhan_hist.root(self.e.data_dir)], sym, fv, int(ck))
+                q = DT.predict_at([self.e.data_dir], sym, fv, int(ck))
                 if not q:
                     continue
                 rk = {"day": day, "sym": sym, "made": now.timestamp(), "late": slot > bi + 3, **q}
@@ -598,25 +583,6 @@ class ChartData:
         self._lib_stock_cache = (base, out)
         return out
 
-    def _trial_rule(self, sym, m, r, d, h5, l5, c5, emit):
-        """A 5-year Lab rule on trial: chart-level exits use the rule's own stop; % exits are graded with a 1 ATR stop
-        and a 2R target on the price (the same way the chart overlays show them)."""
-        from lab import exits as X, factory
-        atr = float(X.atr14(h5, l5, c5)[-1])
-        if r["exit"] in factory.STYLES:
-            R = float(X.risk_pts(r["exit"], m["spot"], d, atr, l5[-1], h5[-1]))
-            tr = X.STYLES[r["exit"]].get("target_r") or 2.0
-        else:
-            R, tr = atr, 2.0
-        if not np.isfinite(R) or R <= 0 or not m.get("spot"):
-            return
-        e, h = float(m["spot"]), r.get("hold") or {}
-        emit({"sym": sym, "kind": "lab5y", "direction": "up" if d > 0 else "down", "severity": 2,
-              "title": f"{sym} 5-year Lab rule {r['id']}: {'BUY call' if d > 0 else 'BUY put'} (on trial)",
-              "detail": f"{r['rule']} 5-year holdout: {h.get('n', 0)} trades, avg ₹{h.get('avg', 0):,.0f}. On trial: recorded and graded only.",
-              "price": e, "data": {"factory": {"id": r["id"], "lab": "5y"}, "trial_key": r["id"],
-                                   "setup_levels": {"entry": round(e, 2), "stop": round(e - d * R, 2), "target": round(e + d * tr * R, 2), "rr": tr}}})
-
     def _tested_stocks(self) -> set:
         """Stocks with option history in the current Lab (the ones its 'any F&O stock' rules were tested on)."""
         t = getattr(self, "_tested", None)
@@ -646,7 +612,7 @@ class ChartData:
         """3.16 (lab/disha.py): at each checkpoint, the chance the index closes above where it is now, from the bar's facts
         (the same as the Lab's bar table), yesterday's bhavcopy, NSE participant positions, the global close and the
         index's own stocks; saved to data/disha_live.json, graded at the Lab's last bar. Read by the Day Router."""
-        from lab import disha as DS, disha_facts as DF, dhan_hist
+        from lab import disha as DS, disha_facts as DF
         from .practice import is_practice
         c = DS.cfg()
         if sym not in (c.get("syms") or []):
@@ -671,7 +637,7 @@ class ChartData:
                 fv.update(daily)
                 fv.update(DF.live_members((getattr(self.e, "ixflow", None) or {}).get(sym)))
                 self._disha_topup(now)
-            q = DS.predict_at([self.e.data_dir, dhan_hist.root(self.e.data_dir)], sym, fv, int(ck))
+            q = DS.predict_at([self.e.data_dir], sym, fv, int(ck))
             if not q:
                 continue
             row = {"day": day, "sym": sym, "made": now.timestamp(), "late": slot > bi + 3, "r_at": fv.get("day_ret"), **q}

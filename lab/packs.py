@@ -5,8 +5,8 @@ the facts the app already computes (lab/factory.py FEATURES), a time window, exi
 exits from a fixed vocabulary (lab/exits.py spec_check: stop, target, breakeven, trail, momentum exit, time limit).
 Upload it on the Strategy Lab page. The app checks it, keeps it (every upload is kept; nothing is overwritten), and:
 
-  - queues every strategy (one Lab rule per strategy × exit) for the next research run in the 1-year and the 5-year
-    Lab: the same train / validation / holdout test as every other rule (factory.run calls queue() first);
+  - queues every strategy (one Lab rule per strategy × exit) for the next research run in the Lab
+    (3.47: one Lab; the 5-year Lab is cut): the same train / validation / holdout test as every other rule (factory.run calls queue() first);
   - runs each strategy live on the test bench (paper-tested with the bench styles, live/chartdata.py), kind "pack";
   - never puts them on live paper or in the alert feed by itself (factory.is_live / set_live): that is your call.
 
@@ -43,9 +43,8 @@ _CACHE: dict = {}
 
 
 def root(data_dir) -> Path:
-    """data/packs for the 1-year Lab; the 5-year Lab (data/lab5y) uses the same files."""
-    d = Path(data_dir)
-    return (d.parent if d.name == "lab5y" else d) / "packs"
+    """data/packs (3.47: one Lab; the 5-year Lab is cut)."""
+    return Path(data_dir) / "packs"
 
 
 def _index_file(data_dir) -> Path:
@@ -373,7 +372,7 @@ def rules(data_dir, only_on: bool = True) -> list:
 
 
 def queue(data_dir) -> dict:
-    """Queue the rules this Lab has not tested yet (called at the start of every Lab run, 1-year and 5-year)."""
+    """Queue the rules this Lab has not tested yet (called at the start of every Lab run)."""
     from . import factory as F
     rs = rules(data_dir)
     if not rs:
@@ -390,12 +389,9 @@ def bench_variant(pid: str, r: dict) -> str:
 
 
 def view(data_dir) -> dict:
-    """For the Strategy Lab page: each file, its strategies and their Lab results (1-year and 5-year)."""
+    """For the Strategy Lab page: each file, its strategies and their Lab results (3.47: the 1-year Lab; 5-year cut)."""
     from . import factory as F
     labs = {"1y": F.load(data_dir).get("rules", {})}
-    r5 = Path(data_dir) / "lab5y"
-    if (r5 / "lab" / "factory.json").exists():
-        labs["5y"] = F.load(r5).get("rules", {})
     stage_rank = {"promoted": 0, "failed holdout": 1, "failed validation": 2, "failed train": 3, "duplicate": 4}
     idx = load_index(data_dir)
     out = []

@@ -2,8 +2,8 @@
 
 Mandeep (28 Nov 2026): "agar humein index ka volume nahi milta toh kyu na index me stocks hain unke volume se hum index
 ka volume banaye". An index has no volume of its own; its stocks do. This module is the gun piece: one set of
-functions used the same way live (Upstox 1-minute bars of the member stocks) and in the Lab (Dhan 5-minute bars of the
-member stocks, 5 years). Which stocks, with which weights, on which date, is a bullet: rules/index_members.json.
+functions used the same way live (Upstox 1-minute bars of the member stocks) and on earlier days (Dhan 5-minute bars of
+the member stocks, the last MEMBER_DAYS days; 3.47: the 5-year archive is cut). Which stocks, with which weights, on which date, is a bullet: rules/index_members.json.
 
 Facts for each 5-minute bar of the session (tod = minutes from 09:15 to the bar's close, as in the Lab bar table):
   ix_val          traded value of all member stocks in the bar (rupees crore): the index's own "volume"
@@ -34,13 +34,13 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG_FILE = ROOT / "rules" / "index_members.json"
-FOLDER = "members"                 # data/lab5y/members/<SYM>.parquet: 5-minute bars of every member stock
+FOLDER = "members"                 # data/members/<SYM>.parquet: 5-minute bars of every member stock (3.47: recent days only)
 SLOTS = 75                         # 5-minute bars 09:15 .. 15:25
 BAR_S = 300
 IST_OFFSET = 19800
 OPEN_MIN = 9 * 60 + 15
-START = dt.date(2021, 1, 1)
-DHAN_YEARS = 5                     # Dhan keeps 5 years of intraday candles
+MEMBER_DAYS = 120                  # 3.47: calendar days kept (the live 20-day volume profile and recent chart volume);
+                                   # the 5-year member archive was cut on Mandeep's order of 11 Dec 2026
 WINDOW_DAYS = 89                   # Dhan serves at most 90 days per intraday call
 PROFILE_DAYS = 20
 MIN_PROFILE_DAYS = 10
@@ -220,12 +220,9 @@ def profile_from(vals: np.ndarray, n_days: int = PROFILE_DAYS, min_days: int = M
     return P, PC
 
 
-# ------------------------------------------------------------------ member files (data/lab5y/members)
+# ------------------------------------------------------------------ member files (data/members)
 def members_dir(data_dir) -> Path:
-    d = Path(data_dir)
-    if d.name != "lab5y":
-        d = d / "lab5y"
-    d = d / FOLDER
+    d = Path(data_dir) / FOLDER
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -359,7 +356,7 @@ def _write_json(f: Path, obj):
     tmp.replace(f)
 
 
-# ------------------------------------------------------------------ download (runs inside the 5-year download job)
+# ------------------------------------------------------------------ download (3.47: the daily member refresh, webapp/server.py)
 def _rows(res) -> list:
     d = res.get("data", res) if isinstance(res, dict) else {}
     ts = d.get("timestamp") or []
@@ -377,24 +374,26 @@ def _rows(res) -> list:
 
 
 def download(dhan, data_dir, log=print, should_stop=lambda: False, today: dt.date | None = None) -> dict:
-    """5-minute bars of every member stock (every index, every dated entry), 5 years back, once a day. Resumable: each
-    stock's file is saved as soon as it is fetched; the last saved day is fetched again (it may have been cut short).
-    About 1,400 Dhan calls the first time, then about one a stock a day. Every call goes through lab/dhan.py (the
-    app's shared Dhan speed limit and daily count)."""
+    """5-minute bars of every member stock (every index, every dated entry), the last MEMBER_DAYS days, once a day: the
+    live index volume's 20-day profile and the index charts' volume on earlier days. Resumable: each stock's file is
+    saved as soon as it is fetched; the last saved day is fetched again (it may have been cut short); rows older than
+    MEMBER_DAYS are dropped. About two Dhan calls a stock the first time, then one a stock a day. Every call goes
+    through lab/dhan.py (the app's shared Dhan speed limit and daily count)."""
     from . import dhan_budget as B
     from .dhan import DhanError
-    from .dhan_hist import stock_ids
+    from .dhan_ids import stock_ids
     today = today or dt.date.today()
     d = members_dir(data_dir)
     mf = d / "manifest.json"
     man = _read_json(mf, {})
     man.setdefault("syms", {})
     syms = all_members()
-    ids = stock_ids(Path(data_dir) if Path(data_dir).name != "lab5y" else Path(data_dir).parent, syms)
+    ids = stock_ids(Path(data_dir), syms)
     man["not_at_dhan"] = [s for s in syms if s not in ids]
     if man["not_at_dhan"]:
         log(f"Index members not in Dhan's scrip master (skipped): {', '.join(man['not_at_dhan'])}")
-    oldest = max(START, today - dt.timedelta(days=DHAN_YEARS * 365 - 7))
+    oldest = today - dt.timedelta(days=MEMBER_DAYS)
+    keep_ts = int(session_start(oldest)) - 86400
     calls, fetched, result = 0, 0, "done"
     for s in syms:
         if s not in ids:
@@ -449,6 +448,8 @@ def download(dhan, data_dir, log=print, should_stop=lambda: False, today: dt.dat
             df = new if old is None or not len(old) else pd.concat([old, new], ignore_index=True)
             df = df.drop_duplicates("ts", keep="last").sort_values("ts").reset_index(drop=True)
             df["ts"] = df["ts"].astype(np.int64)
+            df = df[df["ts"] >= keep_ts].reset_index(drop=True)      # 3.47: recent days only
+        if rows and len(df):
             tmp = f.with_suffix(".tmp")
             df.to_parquet(tmp, index=False)
             tmp.replace(f)

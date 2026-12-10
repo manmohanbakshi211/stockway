@@ -317,7 +317,7 @@ def _load(p: Path):
 
 
 def predict(dirs, sym: str, f_now: dict) -> dict | None:
-    """f_now: today's index facts at the 09:45 bar. Of the models in `dirs` (1-year and 5-year Labs) that know this
+    """f_now: today's index facts at the 09:45 bar. Of the models in `dirs` (3.47: the Lab's folder) that know this
     index, the one with the best walk-forward skill answers. None without a model."""
     best = None
     for d in dirs if isinstance(dirs, (list, tuple)) else [dirs]:
@@ -469,5 +469,5 @@ def view(data_dir, dirs=None) -> dict:
             return json.loads((Path(d) / OUT).read_text())
         except Exception:
             return {"note": "Not trained yet: it trains in each nightly Lab round."}
-    dirs = dirs or [data_dir]
-    return {"labs": {("5y" if Path(d) != Path(data_dir) else "1y"): one(d) for d in dirs}, "live": live_view(data_dir)}
+    dirs = dirs or [data_dir]                             # 3.47: one Lab (the 5-year Lab is cut)
+    return {"labs": {"1y": one(dirs[0])}, "live": live_view(data_dir)}

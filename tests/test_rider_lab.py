@@ -126,7 +126,7 @@ def test_lab_page_api_reads_both_reports_and_starts_a_run(tmp_path, monkeypatch)
     (tmp_path / "data" / "lab" / "rider_lab.json").write_text(json.dumps(rep))
     cl = TestClient(S.app)
     v = cl.get("/api/lab/rider").json()
-    assert v["1y"]["variants"][RL.V1]["days"] == 9 and v["5y"] is None and v["busy"] is False
+    assert v["1y"]["variants"][RL.V1]["days"] == 9 and "5y" not in v and v["busy"] is False
     ran = []
     monkeypatch.setattr(proc, "run", lambda job, d, **kw: ran.append((job, str(d))))
     assert cl.post("/api/lab/rider/run").json() == {"started": True}

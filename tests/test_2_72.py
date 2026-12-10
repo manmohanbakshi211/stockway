@@ -183,7 +183,7 @@ def test_lab_rules_history_is_fetched_before_the_first_scan():
     cd._bench_rules_stocks = lambda: []
     stocks = [types.SimpleNamespace(symbol="SBIN"), types.SimpleNamespace(symbol="TCS")]
     cd.e = types.SimpleNamespace(factory_rules=lambda: [{"conds": [[tf, ">", 0]], "syms": [factory.STOCKS]}],
-                                 factory_rules_5y=lambda: [], uni=types.SimpleNamespace(stocks=stocks))
+                                 uni=types.SimpleNamespace(stocks=stocks))
     assert cd.warm(dt.date(2026, 11, 12)) == 4 and calls == ["NIFTY", "BANKNIFTY", "SBIN", "TCS"]
     cd.e.factory_rules = lambda: [{"conds": [["rsi", ">", 50]], "syms": ["NIFTY"]}]
     calls.clear()

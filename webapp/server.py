@@ -229,13 +229,12 @@ def scheduler_loop():
                     STOCK_HIST.start(months=2, why="nightly")
                 except Exception:
                     pass
-            # 5-year Lab: Dhan allows ~100k calls a day, so the download continues by itself each evening until complete
-            # 5-year download: resumes by itself whenever it can (app reopened, network back, new day, new token)
-            if time.time() - _sched.get("d5", 0) > 120:
-                _sched["d5"] = time.time()
+            # 3.47: the index members' recent 5-minute bars, once per complete session (the 5-year download is cut)
+            if time.time() - _sched.get("members", 0) > 120:
+                _sched["members"] = time.time()
                 try:
-                    if DHAN5Y.should_auto_start():
-                        DHAN5Y.start(why="auto")
+                    if MEMBERS.should_auto_start():
+                        MEMBERS.start(why="auto")
                 except Exception:
                     pass
             try:                                  # Dhan token: renew before it expires (24 h tokens), no PIN / TOTP involved
@@ -268,6 +267,13 @@ def scheduler_loop():
 
 @app.on_event("startup")
 def _startup():
+    import sys
+    if "pytest" not in sys.modules:                       # 3.47: once, before anything opens a database (live/freshstart.py)
+        try:
+            from live import freshstart
+            freshstart.run(ROOT / "data", log=lambda m: print(f"[fresh start] {m}"))
+        except Exception as e:
+            print(f"[fresh start] not done: {e}")
     vendor = STATIC / "vendor" / "plotly.min.js"
     if not vendor.exists():
         from plotly.offline import get_plotlyjs
@@ -282,7 +288,7 @@ def _startup():
         from webapp.live_api import engine as _eng
         if _lab_cfg().get("dhan_api_key"):
             msg = ("Stockway: the Dhan token has expired. On the Mac open http://127.0.0.1:8765/dhan/login (or Strategy desk → "
-                   "Log in with Dhan) and log in on Dhan's page. The download, news and movers resume by themselves.")
+                   "Log in with Dhan) and log in on Dhan's page. News, movers and the index-member refresh resume by themselves.")
         _eng().telegram.send("🔑 " + msg)
     dhan_token.on_dead = _dead_note
     threading.Thread(target=scheduler_loop, daemon=True).start()
@@ -869,9 +875,8 @@ _RIDER_LAB: dict = {}
 
 @app.get("/api/lab/rider")
 def lab_rider():
-    """Trend Rider's Lab test: the year of stock and index days and, when there, the 5-year Nifty / Bank Nifty run."""
+    """Trend Rider's Lab test: the year of stock and index days (3.47: the 5-year run is cut)."""
     import json as _json
-    from lab import dhan_hist
     out = {"busy": bool(_RIDER_LAB.get("busy")), "error": _RIDER_LAB.get("error")}
     try:                                                 # 2.90: the live record by confidence (graded trial alerts)
         from live.rider import Rider
@@ -880,7 +885,7 @@ def lab_rider():
         out["live_by_conf"] = Rider.by_confidence(e.store, e.source or "upstox")
     except Exception as ex:
         out["live_by_conf"] = {"error": str(ex)}
-    for name, d in (("1y", ROOT / "data"), ("5y", dhan_hist.root(ROOT / "data"))):
+    for name, d in (("1y", ROOT / "data"),):
         f = d / "lab" / "rider_lab.json"
         try:
             out[name] = _json.loads(f.read_text()) if f.exists() else None
@@ -924,10 +929,10 @@ _PAT_LAB: dict = {}
 def lab_patlearn():
     """Which candle patterns pay, in which situation: years of history, the live test bench, the learning curve and the
     forward check of the live quality scores (shadow)."""
-    from lab import dhan_hist, pattern_learn
+    from lab import pattern_learn
     out = {"busy": bool(_PAT_LAB.get("busy")), "error": _PAT_LAB.get("error")}
     try:
-        out.update(pattern_learn.view(ROOT / "data", dhan_hist.root(ROOT / "data")))
+        out.update(pattern_learn.view(ROOT / "data"))
     except Exception as ex:
         out["error"] = str(ex)
     return clean(out)
@@ -1108,16 +1113,16 @@ def multiverse_run():
 # ---- 2.66 day-type forecaster (lab/daytype.py): trend / range / quiet day from the 09:45 facts, walk-forward by month
 @app.get("/api/daytype")
 def daytype_view():
-    from lab import daytype, dhan_hist
-    return clean(daytype.view(ROOT / "data", [ROOT / "data", dhan_hist.root(ROOT / "data")]))
+    from lab import daytype
+    return clean(daytype.view(ROOT / "data", [ROOT / "data"]))
 
 
 @app.post("/api/daytype/run")
 def daytype_run():
-    from lab import dhan_hist, proc
+    from lab import proc
 
     def job(log, stop):
-        for d in (ROOT / "data", dhan_hist.root(ROOT / "data")):
+        for d in (ROOT / "data",):
             try:
                 proc.run("daytype", d, log=log, should_stop=stop)
             except Exception as e:
@@ -1128,16 +1133,15 @@ def daytype_run():
 # ---- 3.16 Day Router (live/router.py) + direction read (lab/disha.py) + its sources (lab/disha_facts.py) + Router Lab
 @app.get("/api/router")
 def router_view():
-    from lab import dhan_hist, disha, router_lab
+    from lab import disha, router_lab
     from live import books as _bk, router as RT
-    d0, d5 = ROOT / "data", dhan_hist.root(ROOT / "data")
+    d0 = ROOT / "data"
     labs = {}
-    for d in (d0, d5):
-        r = router_lab.load(d)
-        if r:
-            labs["5y" if Path(d).name == "lab5y" else "1y"] = r
+    r = router_lab.load(d0)                               # 3.47: one Lab (the 5-year Lab is cut)
+    if r:
+        labs["1y"] = r
     c = RT.cfg()
-    out = {"labs": labs, "disha": disha.view(d0, [d0, d5]),
+    out = {"labs": labs, "disha": disha.view(d0, [d0]),
            "rules": {"target_pct": c.get("target_pct"), "checkpoints": c.get("checkpoints"), "plays": c.get("plays"),
                      "buy_budget_pct": c.get("buy_budget_pct")}, "today": {}, "accounts": []}
     try:
@@ -1169,7 +1173,7 @@ def router_view():
 
 @app.post("/api/router/run")
 def router_run():
-    from lab import dhan_hist, proc
+    from lab import proc
 
     def job(log, stop):
         d0 = ROOT / "data"
@@ -1183,7 +1187,7 @@ def router_run():
             cap = float((e.paper.cfg if e.paper else {}).get("capital") or 500000)
         except Exception:
             cap = 500000.0
-        for d in (d0, dhan_hist.root(d0)):
+        for d in (d0,):
             for jb in ("disha", "router_lab"):
                 try:
                     proc.run(jb, d, log=log, should_stop=stop, **({"capital": cap} if jb == "router_lab" else {}))
@@ -1192,25 +1196,13 @@ def router_run():
     return {"id": JOBS.start("router_lab", "Day Router: sources, direction read and the Router Lab", job)["id"]}
 
 
-# ---- 3.11 index volume from its member stocks (lab/idxflow.py, lab/idxflow_study.py): data and the study (shadow)
+# ---- 3.11 index volume from its member stocks (lab/idxflow.py): the recent member data (3.47: the 5-year study is cut)
 @app.get("/api/lab/idxflow")
 def idxflow_view():
-    from lab import dhan_hist, idxflow, idxflow_study
-    r5 = dhan_hist.root(ROOT / "data")
-    st = idxflow_study.load(r5)
-    busy = bool(JOBS.busy() and (JOBS.current or {}).get("kind") == "idxflow")
-    return clean({"members": idxflow.status(r5), "study": st, "busy": busy,
+    from lab import idxflow
+    return clean({"members": idxflow.status(ROOT / "data"), "refresh": MEMBERS.view(),
                   "indexes": {i: {"members": len(idxflow.members(i)), "since": idxflow.entry(i).get("since"),
                                   "source": idxflow.entry(i).get("source")} for i in idxflow.indexes()}})
-
-
-@app.post("/api/lab/idxflow/run")
-def idxflow_run():
-    from lab import dhan_hist, proc
-
-    def job(log, stop):
-        proc.run("idxflow", dhan_hist.root(ROOT / "data"), log=log, should_stop=stop)
-    return {"id": JOBS.start("idxflow", "Index volume from its stocks: the three tests on the 5-year Lab", job)["id"]}
 
 
 # ---- 2.65 evening AI analyst (live/analyst.py)
@@ -1231,9 +1223,8 @@ def analyst_run():
 
 
 # ---- 2.60 mass search (lab/mass.py): every single / paired condition x window x exit, walk-forward by month
-def _mass_dir(lab: str):
-    from lab import fiveroot
-    return fiveroot.five_root(ROOT / "data") if lab == "5y" else ROOT / "data"        # 3.46: the 5-year library's home
+def _mass_dir(lab: str = "1y"):
+    return ROOT / "data"                                  # 3.47: one Lab (the 5-year Lab is cut; a "5y" asked is ignored)
 
 
 @app.get("/api/lab/mass")
@@ -1248,7 +1239,7 @@ def mass_run(lab: str = "1y"):
 
     def job(log, stop):
         proc.run("mass", _mass_dir(lab), log=log, should_stop=stop)
-    return {"id": JOBS.start("mass", f"Mass search ({'5-year' if lab == '5y' else '1-year'} Lab)", job)["id"]}
+    return {"id": JOBS.start("mass", "Mass search (Lab)", job)["id"]}
 
 
 # ---- 2.43 strategy files (lab/packs.py): upload a .json, checked against a fixed vocabulary, data only
@@ -1262,8 +1253,7 @@ def packs_view():
 def factory_rules_detail(ids: str = "", lab: str = "1y"):
     """2.49 (Lab page): saved rules by id with their results split by stock / index (factory_sym.json). Read-only."""
     from lab import factory as F
-    from lab import fiveroot
-    d = ROOT / "data" if lab != "5y" else fiveroot.five_root(ROOT / "data")          # 3.46
+    d = ROOT / "data"                                     # 3.47: one Lab (the 5-year Lab is cut)
     rules = F.load(d).get("rules", {})
     syms = F.load_by_sym(d)
     out = {}
@@ -1275,7 +1265,7 @@ def factory_rules_detail(ids: str = "", lab: str = "1y"):
         out[i] = {"id": i, "name": r.get("name"), "rule": r.get("rule"), "stage": r.get("stage"), "evidence": r.get("evidence"),
                   "exit": F.exit_words(r.get("exit", "")), "syms": r.get("syms"), "train": r.get("train"), "valid": r.get("valid"),
                   "hold": r.get("hold"), "by_sym": syms.get(i)}
-    return clean({"lab": lab, "rules": out, "period": F.load(d).get("period")})
+    return clean({"lab": "1y", "rules": out, "period": F.load(d).get("period")})
 
 
 @app.get("/api/packs/vocabulary")
@@ -1404,174 +1394,98 @@ class StockHist:
 STOCK_HIST = StockHist()
 
 
-class Dhan5y(StockHist):
-    """Dhan expired-options archive (2021 →) for the 5-year Lab challenger, in its own background worker."""
+class MembersRefresh(StockHist):
+    """3.47: the index members' 5-minute bars of the last idxflow.MEMBER_DAYS days (lab/idxflow.py download), once a
+    day outside market hours while Dhan is logged in: the live index volume's 20-day profile and the index charts'
+    volume on earlier days. It replaced the 5-year download, cut with all the 5-year code on Mandeep's order of
+    11 Dec 2026 ("saari 5year wala code permanently cut karna hai abhi ke liye"). Market data only."""
+
+    @staticmethod
+    def data_day(now: dt.datetime | None = None) -> dt.date:
+        """The last session whose bars are complete: today after 15:40, otherwise yesterday."""
+        now = now or dt.datetime.now()
+        return now.date() if now.time() >= dt.time(15, 40) else now.date() - dt.timedelta(days=1)
 
     def start(self, months=None, syms=None, why="manual"):
         if self.running():
-            raise HTTPException(409, "The 5-year download is already running.")
+            raise HTTPException(409, "The index-member refresh is already running.")
         c = _lab_cfg()
         if not (c.get("dhan_client_id") and c.get("dhan_token")):
-            raise HTTPException(400, "Add your Dhan client ID and access token first (Strategy desk → Data and settings).")
+            raise HTTPException(400, "Log in with Dhan first (System & logins).")
         from lab import dhan_token
         if dhan_token.is_dead():
-            raise HTTPException(401, "The Dhan token has expired. Make a new one on web.dhan.co and paste it in Strategy desk → Dhan keys.")
+            raise HTTPException(401, "The Dhan login has expired: log in with Dhan again (System & logins).")
         self._stop.clear()
-        if why == "manual":
-            self.user_stop = None
+        day = self.data_day()
         self.st = {"status": "running", "log": self.st.get("log", [])[-50:], "done": 0, "total": 0, "why": why,
-                   "started": dt.datetime.now().isoformat(timespec="seconds"), "finished": None, "error": None}
+                   "started": dt.datetime.now().isoformat(timespec="seconds"), "finished": None, "error": None,
+                   "data_day": day.isoformat()}
 
         def log(m):
             self.st["log"] = (self.st["log"] + [f"{dt.datetime.now():%H:%M:%S} {m}"])[-200:]
 
-        def prog(d, t):
-            self.st["done"], self.st["total"] = d, t
-
         def run():
-            from lab import dhan_hist
+            from lab import idxflow
             from lab.dhan import Dhan
             try:
                 d = Dhan(c["dhan_client_id"], c["dhan_token"])
-                d.background = True                 # 2.38: gives way to charts, news and movers on the shared Dhan pace
-                stop = lambda: self._stop.is_set() or _market_pause()     # 2.95: never during market hours
-                res = dhan_hist.download(d, ROOT / "data", syms, log=log, should_stop=stop, progress=prog)
+                d.background = True                 # gives way to charts, news and movers on the shared Dhan pace
+                stop = lambda: self._stop.is_set() or _market_pause()      # never during market hours
+                res = idxflow.download(d, ROOT / "data", log=log, should_stop=stop, today=day)
+                self.st["calls"], self.st["fetched"] = res.get("calls"), res.get("fetched")
                 if not self._stop.is_set() and _market_pause():
                     self.st["status"] = "paused"
-                    log("Paused for market hours (the live scanner gets the Mac); continues by itself after the close.")
                 else:
                     self.st["status"] = "stopped" if self._stop.is_set() else res.get("result", "done")
-                self.st["result_day"] = dt.date.today().isoformat()
+                self.st["result_day"] = day.isoformat()
             except PermissionError as e:
                 self.st["status"], self.st["error"] = "token", str(e)
-                log("Dhan token expired: paste a new one in Strategy desk → Dhan keys; the download resumes by itself.")
+                log("Dhan login expired: log in with Dhan again (System & logins); the refresh resumes by itself.")
             except Exception as e:
                 self.st["status"], self.st["error"] = "failed", str(e) or type(e).__name__
                 log("Error: " + self.st["error"])
             finally:
                 self.st["finished"] = dt.datetime.now().isoformat(timespec="seconds")
-        self._t = threading.Thread(target=run, daemon=True)
+        self._t = threading.Thread(target=run, daemon=True, name="members-refresh")
         self._t.start()
         return self.view()
 
-    user_stop = None
-    _ov = (0.0, None)
-
-    def stop(self):
-        self.user_stop = dt.date.today().isoformat()      # a Stop by hand is respected until tomorrow or Update
-        return super().stop()
-
-    def overview(self):
-        from lab import dhan_hist
-        t, ov = self._ov
-        if not ov or time.time() - t > 60:              # 2.95: the manifest is read at most once a minute
-            try:
-                ov = dhan_hist.overview(ROOT / "data")
-            except Exception as e:
-                ov = {"error": str(e)}
-            self._ov = (time.time(), ov)
-        return ov
-
-    def should_auto_start(self) -> bool:
-        """Resume by itself: app reopened, network back, new day's budget, new token. Not after a Stop by hand today,
-        and (2.95) not in market hours: the same window as the nightly Lab (15 min before the open to 5 min after)."""
-        from lab import dhan_budget, dhan_token, fiveroot
+    def should_auto_start(self, now: dt.datetime | None = None) -> bool:
+        """Once per complete session (after 15:40, or the next morning before the pause), outside market hours, with
+        Dhan logged in and the day's background budget left; a failed or interrupted run tries again after 15 minutes."""
+        from lab import dhan_budget, dhan_token
         c = _lab_cfg()
         if self.running() or not (c.get("dhan_client_id") and c.get("dhan_token")) or dhan_token.is_dead():
             return False
-        if _market_pause():
+        if _market_pause() or dhan_budget.used() >= dhan_budget.DOWNLOAD_CAP:
             return False
-        if self.user_stop == dt.date.today().isoformat():
-            return False
-        if not any((fiveroot.five_root(ROOT / "data") / "history").glob("*/raw_????-??.parquet")):
-            return False                                   # never started by hand: don't begin on its own
-        if dhan_budget.used() >= dhan_hist_cap():
-            return False
+        now = now or dt.datetime.now()
         st = self.st.get("status")
-        if st in ("done",) and self.st.get("result_day") == dt.date.today().isoformat():
-            return False                                   # complete for today: tomorrow adds the new day
-        if st == "disk" and self.st.get("result_day") == dt.date.today().isoformat():
+        if st in ("done", "budget") and self.st.get("result_day") == self.data_day(now).isoformat():
             return False
-        if st == "failed" and self.st.get("finished") and \
-                (dt.datetime.now() - dt.datetime.fromisoformat(self.st["finished"])).total_seconds() < 900:
+        if st not in ("idle", "done", "budget") and self.st.get("finished") and \
+                (now - dt.datetime.fromisoformat(self.st["finished"])).total_seconds() < 900:
             return False
         return True
 
     def view(self):
-        from lab import dhan_budget, dhan_hist, dhan_token
-        hd = dhan_hist.root(ROOT / "data") / "history"
-        months = {p.parent.name: 0 for p in hd.glob("*/raw_????-??.parquet")}
-        for p in hd.glob("*/raw_????-??.parquet"):
-            months[p.parent.name] += 1
-        out = {**{k: v for k, v in self.st.items() if k != "log"}, "log": self.st["log"][-12:], "running": self.running(),
-               "months": months, "dhan": bool(_lab_cfg().get("dhan_client_id") and _lab_cfg().get("dhan_token")),
-               "overview": self.overview(), "token": dhan_token.status(), "calls_today": dhan_budget.used(),
-               "user_stop": self.user_stop == dt.date.today().isoformat()}
-        try:                                               # 2.95: two big results files, parsed only when they change
-            from webapp import memo
-            fp = memo.stamp(ROOT / "data" / "lab" / "factory.json", dhan_hist.root(ROOT / "data") / "lab" / "factory.json")
-            out["compare"] = memo.memo("d5_compare", fp, lambda: dhan_hist.compare(ROOT / "data"))
-        except Exception as e:
-            out["compare"] = {"error": str(e)}
-        return out
+        return {**{k: v for k, v in self.st.items() if k != "log"}, "log": self.st["log"][-12:], "running": self.running()}
 
     def brief(self) -> dict:
-        """2.95: just what the System page shows (running, status, % done): no folder listing, no Lab comparison."""
-        return {"running": self.running(), "status": self.st.get("status"), "overview": self.overview()}
+        return {"running": self.running(), "status": self.st.get("status"), "result_day": self.st.get("result_day"),
+                "fetched": self.st.get("fetched")}
 
 
 def _market_pause() -> bool:
-    """2.95: heavy background work (the 5-year download) waits in market hours, like the nightly Lab (engine.lab_paused:
-    config.yaml lab: pause_in_market)."""
+    """2.95: heavy background work waits in market hours, like the nightly Lab (engine.lab_paused: config.yaml lab:
+    pause_in_market)."""
     try:
         return bool(live_engine().lab_paused())
     except Exception:
         return False
 
 
-DHAN5Y = Dhan5y()
-
-
-def dhan_hist_cap():
-    from lab import dhan_hist
-    return dhan_hist.DAILY_CAP
-
-
-@app.get("/api/factory/lab5y")
-def factory_lab5y():
-    return clean(DHAN5Y.view())
-
-
-@app.post("/api/factory/lab5y/download")
-def factory_lab5y_download():
-    return clean(DHAN5Y.start())
-
-
-@app.post("/api/factory/lab5y/stop")
-def factory_lab5y_stop():
-    return clean(DHAN5Y.stop())
-
-
-@app.post("/api/factory/lab5y/run")
-async def factory_lab5y_run(req: Request):
-    from lab import dhan_hist, factory
-    b = await req.json() if (await req.body()) else {}
-    n = max(500, min(int(b.get("n") or 6000), 30000))
-    root = dhan_hist.root(ROOT / "data")
-    if not any(root.glob("history/*/raw_*.parquet")):
-        raise HTTPException(400, "Download the 5-year history from Dhan first.")
-
-    def job(log, stop):
-        dhan_hist.link_upstox(ROOT / "data", ["NIFTY", "BANKNIFTY"] + [p.parent.name for p in (ROOT / "data" / "history").glob("*/meta.json")])
-        from lab import library
-        q = factory.queue_untested(root, library.rules(), source="library")   # new library / book setups too
-        if q["queued"]:
-            log(f"{q['queued']} untested library / book rules queued")
-        from lab import proc                              # 2.38: in its own low-priority process
-        proc.run("factory", root, log=log, should_stop=stop, n_random=n, n_mutate=n // 2)
-        if not stop():
-            proc.run("mlstrat", root, log=log, should_stop=stop)
-    return {"id": JOBS.start("factory5y", f"5-year Lab: testing {n + n // 2:,} rules on 5 years", job)["id"]}
+MEMBERS = MembersRefresh()
 
 
 @app.get("/api/factory/stocks")
@@ -1715,7 +1629,7 @@ def dhan_callback(tokenId: str | None = None, tokenid: str | None = None):
         return HTMLResponse(_dhan_page("Dhan login failed", str(e), ok=False))
     exp = dhan_token.status().get("expires")
     return HTMLResponse(_dhan_page("Logged in to Dhan", f"Token saved{f' (valid till {exp})' if exp else ''}. "
-                                   "The 5-year download, news and movers resume by themselves. You can close this tab.", ok=True))
+                                   "The index-member refresh, news and movers resume by themselves. You can close this tab.", ok=True))
 
 
 def _dhan_page(title, body, ok=True):
@@ -1879,9 +1793,9 @@ ROLES = {
                "Option chains, today's instrument list, 1-year daily candles",
                "Data vault (2.31): a full option chain of every F&O stock every 30 minutes, only with spare calls",
                "Login: once a day (Upstox rule)"],
-    "dhan": ["5-year options history for the 5-year Lab (expired options, 1-minute)",
-             "200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",
-             "Trading-day calendar and stock turnover (for the download)",
+    "dhan": ["200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",
+             "Index members' 5-minute bars of the last few months, once a day (the live index volume; 3.47: the 5-year "
+             "history is cut)",
              "Chart candles for every timeframe (1-min to monthly, years back; cached on the Mac, older bars as you scroll)",
              "Login: automatic with TOTP"],
     "claude": ["Why-notes on alerts, hourly market notes, Ask Stockway", "Strategy ideas and ebook / transcript reading for the Lab",
@@ -2040,7 +1954,7 @@ def system_view():
                          sources=[{"name": n, **v} for n, v in srcs]))
     mark("services")
     # jobs
-    d5 = DHAN5Y.brief()                                  # 2.95: was the full view (two 5 MB Lab files parsed each call)
+    mb = MEMBERS.brief()                                  # 3.47: the index-member refresh (the 5-year download is cut)
     cur = JOBS.current or {}
     from lab import factory
     from webapp import memo
@@ -2049,12 +1963,12 @@ def system_view():
         lab_last = memo.memo("lab_updated", memo.stamp(ff), lambda: factory.load(ROOT / "data").get("updated"))
     except Exception:
         lab_last = None
-    jobs = {"dhan5y_running": d5.get("running"), "research5y_running": cur.get("kind") == "factory5y" and cur.get("status") == "running",
-            "scheduler_age_s": time.time() - _sched["tick"] if _sched.get("tick") else None}
+    jobs = {"scheduler_age_s": time.time() - _sched["tick"] if _sched.get("tick") else None}
     job_rows = [
         {"name": "Live scanner", "state": e.status.get("state"), "detail": e.status.get("message")},
-        {"name": "5-year download (Dhan)", "state": "running" if d5.get("running") else d5.get("status"),
-         "detail": f"{(d5.get('overview') or {}).get('pct', 0)}% complete · {dhan_budget.used():,} Dhan calls today"},
+        {"name": "Index members refresh (Dhan)", "state": "running" if mb.get("running") else mb.get("status"),
+         "detail": (f"last complete day {mb['result_day']}, {mb.get('fetched') or 0} stocks updated" if mb.get("result_day")
+                    else "once a day outside market hours, after the Dhan login") + f" · {dhan_budget.used():,} Dhan calls today"},
         {"name": "Strategy Lab research", "state": cur.get("status") if cur.get("kind", "").startswith("factory") else "idle",
          "detail": f"last result {lab_last[:16].replace('T', ' ')}" if lab_last else "no run yet"},
         {"name": "Other job", "state": cur.get("status") if cur and not cur.get("kind", "").startswith("factory") else "idle",
@@ -2063,9 +1977,8 @@ def system_view():
     from lab import proc as _lp                          # 2.80: the automatic (nightly) Lab work and its market pause
     st_ = dict(_lp.STATE)
     if st_:
-        five = "5-year " if "lab5y" in str(st_.get("folder", "")) else ""
         job_rows.append({"name": "Nightly Lab (automatic)", "state": "paused" if st_.get("paused") else "running",
-                         "detail": (f"{five}{st_.get('job')}: " + (
+                         "detail": (f"{st_.get('job')}: " + (
                              "waiting for the market to close" if st_.get("waiting") else
                              f"paused for market hours since {time.strftime('%H:%M', time.localtime(st_.get('paused_at') or time.time()))}; "
                              "continues after the close, nothing lost" if st_.get("paused") else

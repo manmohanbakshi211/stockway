@@ -6,7 +6,7 @@ which alert is working or not should be verified on the heavy data like daily va
 
 Sheets: Read me · Alert check (every alert type: working / not working / not enough data, from graded live alerts) ·
 Alert check by day · Test bench strategies (every strategy x exit style, paper-traded 1 lot) · Test bench by day ·
-Exit styles (shadow) · Strategy Lab 1 year / 5 years (historical: train, validation, holdout) · Paper accounts ·
+Exit styles (shadow) · Strategy Lab (historical: train, validation, holdout) · Paper accounts ·
 Alerts (last days) · Test bench trades (last days). Read-only: it only reads the app's own databases.
 """
 from __future__ import annotations
@@ -174,7 +174,6 @@ def build(engine, source: str | None = None, days: int = 60, trades_days: int = 
     except Exception as ex:
         sheets["Exit styles (shadow)"] = pd.DataFrame({"error": [str(ex)]})
     sheets["Strategy Lab 1 year"] = lab_table(e.data_dir, "")
-    sheets["Strategy Lab 5 years"] = lab_table(e.data_dir, "lab5y")
     try:
         from . import books as BK
         bs = getattr(e, "books", None)
@@ -219,7 +218,7 @@ def build(engine, source: str | None = None, days: int = 60, trades_days: int = 
                                   "Rank = average minus its uncertainty: positive means it made money with enough trades to trust."),
         ("Test bench by day", "Each strategy x style, each day."),
         ("Exit styles (shadow)", "Every alert's option followed under each exit style (before charges)."),
-        ("Strategy Lab 1 year / 5 years", "The historical test: each rule scored on train days, then judged on validation and holdout "
+        ("Strategy Lab 1 year", "The historical test: each rule scored on train days, then judged on validation and holdout "
                                           "days it never saw. Promoted = passed the strict bar. 'Positive in all three' is a lead, not proof."),
         ("Paper accounts", "Main account vs Best only vs 3% a day, on their own money."),
         ("Credibility - alerts", "Graded alerts by what the app said about them (score, conviction model, Focus, strength, risk "

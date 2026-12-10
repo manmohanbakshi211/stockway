@@ -2,8 +2,8 @@
 
     python3 tools/claims_1129.py <data_dir> [study ...]      studies: straddle daily band cap vp flow evidence score condor
 
-<data_dir> is the app's data folder. live.db is opened read-only (mode=ro); recordings/, history/eod/, lab5y/members/
-and instruments/ are only read. Nothing here talks to a broker or changes the app.
+<data_dir> is the app's data folder. live.db is opened read-only (mode=ro); recordings/, history/eod/, members/ (3.47:
+the recent index-member bars; the 5-year folder is cut) and instruments/ are only read. Nothing here talks to a broker or changes the app.
 
 Input 1, an order-flow reel: "every trade goes through volume profile (VAH, VAL, POC; high-volume nodes = acceptance,
 low-volume nodes = price moves fast), footprint (sellers left, buyers right) and four signals: stacked imbalance (3+ in
@@ -375,10 +375,10 @@ def study_cap(data_dir, log=print, ks=(None, 0.5, 0.75, 1.0, 1.25, 1.5)) -> dict
 
 
 def study_vp(data_dir, log=print) -> dict:
-    """Volume profile claims on 5-min member-stock bars with volume (data/lab5y/members)."""
+    """Volume profile claims on 5-min member-stock bars with volume (data/members; 3.47: recent days only)."""
     rng = np.random.default_rng(7)
     ev80, lv, nodes = [], [], []
-    files = sorted(glob.glob(str(Path(data_dir) / "lab5y" / "members" / "*.parquet")))
+    files = sorted(glob.glob(str(Path(data_dir) / "members" / "*.parquet")))
     for f in files:
         sym = os.path.basename(f)[:-8]
         d = pd.read_parquet(f).sort_values("ts")

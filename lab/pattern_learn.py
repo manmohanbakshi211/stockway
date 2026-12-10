@@ -4,8 +4,8 @@ Mandeep, 23 Nov 2026: "patterens to observe karte raho or ye dekhna hai humein k
 seekhe toh do the best." The candle-pattern test bench keeps running as it is; this learns from it.
 
 Two sources, one method:
-  - "lab": years of history in the Strategy Lab's 5-minute bar table (data/lab/factory_bars.parquet, and the 5-year
-    one when there). Every 5-minute candle pattern, the at-the-money option bought its way at the real historical
+  - "lab": years of history in the Strategy Lab's 5-minute bar table (data/lab/factory_bars.parquet; 3.47: the 5-year
+    one is cut). Every 5-minute candle pattern, the at-the-money option bought its way at the real historical
     price, every cost (the Lab's own pnl_<exit>, as a share of the premium paid), and whether price moved its way in
     the next 30 minutes ("caught");
   - "bench": the live test bench (data/bench.db). Every candle pattern on every timeframe (15m ... 1W), its honest
@@ -541,9 +541,9 @@ def _slim(r: dict | None) -> dict | None:
     return {k: v for k, v in r.items() if k != "live"}
 
 
-def view(data_dir, data5=None) -> dict:
-    """For the Strategy Lab page: both sources (and the 5-year history when there), the learning curve and the forward
-    check of the live scores."""
+def view(data_dir) -> dict:
+    """For the Strategy Lab page: both sources (the Lab history and the live test bench), the learning curve and the
+    forward check of the live scores. 3.47: the 5-year history is cut."""
     out = {}
     f = Path(data_dir) / "lab" / OUT
     try:
@@ -553,12 +553,6 @@ def view(data_dir, data5=None) -> dict:
     out["built"] = j.get("built")
     out["lab"] = _slim(j.get("lab"))
     out["bench"] = _slim(j.get("bench"))
-    if data5 is not None:
-        f5 = Path(data5) / "lab" / OUT
-        try:
-            out["lab5"] = _slim(json.loads(f5.read_text()).get("lab")) if f5.exists() else None
-        except Exception:
-            out["lab5"] = None
     runs = []
     rf = Path(data_dir) / "lab" / RUNS
     if rf.exists():

@@ -1,5 +1,8 @@
 # Stockway
 
+> **11 Dec 2026 (3.47):** research runs on the live recorded days only; the 5-year code is cut; every setup is tested
+> again in fresh paper accounts (the old trades are in `data/archive/before_3.47`).
+>
 > **15 Nov 2026:** Stockway is the only app. The trial rebuild ("Tanu") was removed in 2.78 after its useful pieces
 > were copied in (gap fill 2.74, light / dark theme 2.75, replay 2.76, Strict track 2.77). Start it as always with
 > **Start Radar.command**.
@@ -119,6 +122,35 @@ which AI is connected ("Powered by Claude Opus · your Pro plan"). Other choices
 Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
+
+## 3.47: the 5-year code is cut; research on the live recorded days only; fresh paper accounts (11 Dec 2026)
+- **Mandeep (11 Dec, 01:04):** "jo bhi abhi tak trainings or set-ups hai vo ab saare fresh paper account mein test honge.
+  pichli saare trades clear. just jo learnings hain or jo system hai vo same rahega. saari 5year wala code permanently cut
+  karna hai abhi ke liye or bas live recorded days, jisme barik se barik information analysis ke liye hogi. kyu ki mujhe
+  5 years data test karke koi fayda nahi mila."
+- **Cut, for good** (git history keeps it; his order overrides "experiments are kept"): the 5-year Dhan download
+  (`lab/dhan_hist.py`), its folder resolver (`lab/fiveroot.py`) and mover (`tools/ship_research.py`), Fusion 5Y
+  (`lab/fusion5y.py`, `rules/fusion5y.json`, `/api/fusion5y`, the Fusion page's "5 years" switch), the 5-year Lab
+  (nightly mass / day type / Disha / Router Lab / Strategy Lab / Trend Rider / pattern runs on `data/lab5y`, its rules on
+  trial as "5-year Lab rule" alerts, `/api/factory/lab5y*`, its panel, its column for strategy files, its export sheet),
+  the index-volume study on five years (`lab/idxflow_study.py`) and the research scripts built on the 5-year moments
+  (`tools/research/bigmove_1-4, 6`, `puzzle_1208`, `newsreact_study`, `nextopen_study`, `nextopen_world_check`,
+  `peers_study`, `temperature_reach_study`). The big-move model now reads only the app's own history (`data/history`).
+- **Kept** (the live app uses them): Dhan's instrument list moved to `lab/dhan_ids.py` (order book, news, movers, charts);
+  the index members' 5-minute bars, now only the last 120 days in `data/members`, refreshed once a day outside market
+  hours after the Dhan login (System page: "Index members refresh"): the live index volume's 20-day "usual" and the
+  index charts' volume on earlier days.
+- **Recorded days every night:** the Fusion Lab (every alert type x every recorded fact, judged on unseen recorded days)
+  now runs first each night, whether or not the Lab's option history is on the Mac. Before, it sat behind the history
+  check, so on a Mac without history (the new Mac) it never ran.
+- **Fresh paper accounts** (`live/freshstart.py`, once, at the first start of 3.47, before any database opens): a trade
+  database that holds trades (live.db paper, bench.db test bench, paths.db journeys) is moved, with its -wal / -shm,
+  into `data/archive/before_3.47/`, and so is any 5-year leftover (`data/lab5y`, `fusion5y.json`). Nothing is deleted;
+  `data/fresh_start.json` says what moved. On the new Mac this moves the restored test bench (trades to 3 Dec); its
+  live.db has no trades and stays (settings, watchlist). Kept as they are: the accounts and their settings, the rules,
+  the Lab's results (`data/lab`), the README notes, the recorded days (`data/recordings`, `data/depth`).
+- Self-check `recorded_days_only`; tests `tests/test_cut5y_347.py`. Results that do not depend on the 5-year data are
+  unchanged (Lab regression below).
 
 ## 3.45.2: research note: execution checks a professional would make (8 Dec 2026)
 - **Mandeep (8 Dec, 17:05):** "tum agar protrader ho toh kya improvements karoge? option buying ke liye".

@@ -33,7 +33,7 @@ def test_retry_error_names_the_http_answer_and_keeps_the_old_words(monkeypatch):
     with pytest.raises(D.DhanError) as e:
         c.post("/data/newsheadline", {})
     assert e.value.status == 429 and "HTTP 429" in str(e.value)
-    assert "too many retries" in str(e.value)               # lab/dhan_hist.py still treats it as "network down, retry later"
+    assert "too many retries" in str(e.value)               # the member refresh (lab/idxflow.py) treats it as "network down, retry later"
 
 
 def test_live_call_tries_twice_then_rests_and_says_why(monkeypatch):

@@ -55,8 +55,9 @@ def test_workbook_has_every_sheet_and_the_right_verdicts(tmp_path):
     e = _engine(tmp_path)
     sh = X.build(e, days=60, trades_days=5)
     assert list(sh)[:3] == ["Read me", "Alert check", "Alert check by day"]
+    assert "Strategy Lab 5 years" not in sh                                  # 3.47: the 5-year Lab is cut
     for name in ("Test bench strategies", "Test bench by day", "Exit styles (shadow)", "Strategy Lab 1 year",
-                 "Strategy Lab 5 years", "Paper accounts", "Alerts (last days)", "Test bench trades"):
+                 "Paper accounts", "Alerts (last days)", "Test bench trades"):
         assert name in sh
     ac = sh["Alert check"].set_index("code")
     assert ac.loc["volume_surge", "Verdict"] == "Working" and ac.loc["volume_surge", "Worked %"] == 80.0

@@ -68,12 +68,8 @@ def cfg() -> dict:
 
 
 def hist(data_dir) -> Path:
-    """The folder with the daily files: this data folder's history, or (for the 5-year Lab, data/lab5y) its parent's."""
-    d = Path(data_dir)
-    for cand in (d / "history", d.parent / "history"):
-        if (cand / "eod").exists() or (cand / PART_FILE).exists() or (cand / GLOBAL_FILE).exists():
-            return cand
-    return d / "history"
+    """The folder with the daily files: this data folder's history (3.47: the 5-year Lab and its folder are cut)."""
+    return Path(data_dir) / "history"
 
 
 def _iso(x) -> str:
@@ -457,7 +453,7 @@ def members_frame(data_dir, at: int, syms=INDEXES) -> pd.DataFrame:
     keys = list(cfg()["members"].get("keys") or [])
     parts = []
     for s in syms:
-        d = idxflow.lab_table(data_dir, s, log=lambda m: None)        # data/lab5y/members (both Labs share it)
+        d = idxflow.lab_table(data_dir, s, log=lambda m: None)        # data/members (3.47: recent days only)
         if d is None or not len(d):
             continue
         d = d[d["tod"] == at]

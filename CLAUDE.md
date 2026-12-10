@@ -10,6 +10,17 @@ that only ... you don't need to code again for same features just take from tanu
   account, comparison). Its research ledger and measured costs are kept in data/archive/tanu_2026-11 on the Mac.
   Never start a second app again: new ideas go into Stockway as bullets, in shadow first.
 
+## 11 Dec 2026: live recorded days only; the 5-year code is cut; fresh paper accounts
+Mandeep: "jo bhi abhi tak trainings or set-ups hai vo ab saare fresh paper account mein test honge. pichli saare trades
+clear. just jo learnings hain or jo system hai vo same rahega. saari 5year wala code permanently cut karna hai abhi ke
+liye or bas live recorded days, jisme barik se barik information analysis ke liye hogi."
+- Research and analysis run on the live recorded days (data/recordings, data/depth, the alerts and the test bench
+  recorded from 11 Dec on). Do not add back a 5-year download, Lab, Fusion 5Y or 5-year rules / research (3.47 removed
+  them; git history keeps them) unless Mandeep asks. This order overrides "experiments are kept" for the 5-year code.
+- The fresh record starts at the first start of 3.47: the old trades are in data/archive/before_3.47 (read a copy of
+  it for research, never a live file). Learnings (README notes, rules files, data/lab) and the system stay as they are.
+- Report progress against the Rs 15K a day target on the fresh record only.
+
 ## 3 Dec 2026: option buying is the priority; the edge must come from buying
 Mandeep: "bhai ye samajh lo ki humein option buying hi priority par rakhna hai or usi mein edge chahiye. bar bar nahi
 bolunga" and "5L pe 15K banana hai roz minimum. kaise banega isi par kaam karna hai". Also (11:21): "don't depend on

@@ -38,20 +38,19 @@ def test_board_adds_up_finished_days_once_and_today_on_every_call(tmp_path, monk
     assert k1["today"]["n"] == [r for r in first["rows"] if r["kind"] == "k1" and r["style"] == "sell" and r["variant"] == "15m"][0]["today"]["n"] + 1
 
 
-def test_system_page_uses_the_light_download_status_and_the_download_waits_out_market_hours(monkeypatch):
+def test_system_page_uses_the_light_refresh_status_and_the_refresh_waits_out_market_hours(monkeypatch):
+    """3.47: the 5-year download is cut; the daily index-member refresh took its place on the System page."""
     from webapp import server
-    assert "DHAN5Y.brief()" in inspect.getsource(server.system_view)
-    assert "dhan_hist.compare" not in inspect.getsource(server.Dhan5y.brief)
-    assert 'memo.memo("d5_compare"' in inspect.getsource(server.Dhan5y.view)
-    assert "_market_pause()" in inspect.getsource(server.Dhan5y.start)
+    assert "MEMBERS.brief()" in inspect.getsource(server.system_view) and not hasattr(server, "DHAN5Y")
+    assert "_market_pause()" in inspect.getsource(server.MembersRefresh.start)
     monkeypatch.setattr(server, "_market_pause", lambda: True)
-    d = server.Dhan5y()
+    d = server.MembersRefresh()
     monkeypatch.setattr(server, "_lab_cfg", lambda: {"dhan_client_id": "x", "dhan_token": "y"})
     from lab import dhan_token
     monkeypatch.setattr(dhan_token, "is_dead", lambda: False)
     assert d.should_auto_start() is False                           # market hours: never starts by itself
     br = d.brief()
-    assert set(br) == {"running", "status", "overview"} and br["running"] is False
+    assert set(br) == {"running", "status", "result_day", "fetched"} and br["running"] is False
 
 
 def test_live_page_gets_the_short_board():

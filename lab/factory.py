@@ -676,7 +676,8 @@ def build(data_dir, syms=None, log=print, should_stop=lambda: False, cache: bool
     changed; the table is the same as a full build (tests/test_bars_cache.py). cache=False: the full build as before."""
     syms = syms or lab_syms(data_dir)
     register_stocks(data_dir)
-    compact = Path(data_dir).name == "lab5y"              # 5-year Lab: stock entries every 15 min, 32-bit numbers (memory)
+    compact = False                                       # memory mode (stock entries every 15 min, 32-bit numbers): it served
+                                                          # the 5-year Lab, cut in 3.47; kept as a switch of the gun
     vix = vix_table(data_dir)
     vmap = dict(zip(pd.to_datetime(vix["date"]).dt.date, vix["vix_prev"])) if len(vix) else {}
     rows, chunks = [], []
@@ -1834,7 +1835,7 @@ def add_ideas(data_dir, ideas: list, source: str) -> dict:
 
 def queue_untested(data_dir, ideas: list, source: str) -> dict:
     """Queue only the ideas this Lab has never tested (same rule id = same rule), e.g. the library and book setups
-    before every run, so new library entries are tested in every Lab (1-year and 5-year) without a button press."""
+    before every run, so new library entries are tested in the Lab without a button press."""
     known = set(load(data_dir).get("rules", {}))
     fresh = []
     for x in ideas:

@@ -54,7 +54,7 @@ def id_map(cache_dir) -> dict:
     """Dhan security id -> underlying symbol, for equities and F&O contracts (from the cached scrip master)."""
     fs = sorted(Path(cache_dir).glob("dhan_scrips_*.csv"))
     if not fs:
-        from lab.dhan_hist import stock_ids
+        from lab.dhan_ids import stock_ids
         stock_ids(cache_dir, [])
         fs = sorted(Path(cache_dir).glob("dhan_scrips_*.csv"))
     out = {}

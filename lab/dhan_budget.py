@@ -1,9 +1,10 @@
-"""One counter and one speed limit for every Dhan Data API call the app makes (5-year download, news, movers, tests).
+"""One counter and one speed limit for every Dhan Data API call the app makes (index-member refresh, depth, news, movers, tests).
 
 Dhan allows 5 requests a second and 100,000 a day on the Data APIs (Dhan docs, "Rate Limits"). All Dhan clients in
 the app share this, so the download and the live news / movers never push each other over the limit:
   - speed: at most RATE calls a second in total (a little under 5, to stay clear of Dhan's edge);
-  - day: the 5-year download stops at DOWNLOAD_CAP calls, leaving the rest of the 100,000 for live news and movers.
+  - day: background downloads (3.47: the daily index-member refresh) stop at DOWNLOAD_CAP calls, leaving the rest of the
+    100,000 for live news and movers.
 The count is kept in data/dhan_calls.json per calendar day (it resets at midnight).
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 
 RATE = 4.6                    # calls per second, all Dhan clients together
 DAY_LIMIT = 100_000           # Dhan's own daily limit for Data APIs
-DOWNLOAD_CAP = 92_000         # the download stops here; the last 8,000 stay for live news / movers
+DOWNLOAD_CAP = 92_000         # background downloads stop here; the last 8,000 stay for live news / movers
 
 _lock = threading.Lock()
 _last = 0.0
@@ -27,16 +28,15 @@ _since_save = 0
 
 
 def setup(path):
-    """Where the daily count lives (data/dhan_calls.json). Older per-download counts are honoured for today."""
+    """Where the daily count lives (data/dhan_calls.json)."""
     global _file, _day, _used
     _file = Path(path)
     today = dt.date.today().isoformat()
     best = 0
-    for f in (_file, _file.parent / "lab5y" / "dhan_calls.json"):
-        try:
-            best = max(best, int(json.loads(f.read_text()).get(today, 0)))
-        except Exception:
-            pass
+    try:
+        best = int(json.loads(_file.read_text()).get(today, 0))
+    except Exception:
+        pass
     with _lock:
         _day, _used = today, max(best, _used if _day == today else 0)
 
@@ -49,7 +49,7 @@ _bg_waits = 0                  # times the background download gave way (System 
 
 def wait(min_gap: float = 0.0, priority: bool = True):
     """Block until another call is allowed (shared speed limit). Each caller books the next free slot and sleeps
-    outside the lock (2.38), so callers queue in order instead of whoever grabs the lock. priority=False (the 5-year
+    outside the lock (2.38), so callers queue in order instead of whoever grabs the lock. priority=False (a background
     download) gives way: it waits while a priority call (a chart, news, movers) is waiting or ran in the last
     PRIO_HOLD seconds, so a screen's few calls never queue behind thousands of download calls."""
     global _last, _prio_waiting, _prio_last, _bg_waits
