@@ -1,7 +1,8 @@
 """Scenario engine: today's chart vs every past session, and three live paths (up / sideways / down).
 
 How it works
-1. Library: every Nifty / Bank Nifty session since 2022 as 375 one-minute closes (Upstox history).
+1. Library: every Nifty / Bank Nifty session from the first live recorded day as 375 one-minute closes (Upstox
+   history; 3.57: rules/history_window.json, was since 2022).
 2. Matching at minute t: today's path so far, measured in units of the day's normal volatility (so a 0.5% move on a
    calm day matches a 1% move on a wild one), the recent 90 minutes weighted most, plus context (gap, distance from
    yesterday's close, VIX, range so far). The 40 closest past sessions (only sessions before today) are the analogs.
@@ -261,12 +262,13 @@ def eval_job(data_dir, log=print) -> dict:
     """The scenario engine's daily test (3.00: run by lab/proc.py in its own process): the pattern study and the
     walk-forward replay of each index's last 250 sessions, written to data/lab/scenario_eval.json."""
     import pandas as pd
+    from lab import histwin as _hw
     hist = Path(data_dir) / "history"
     vix = _vix_map_from(hist)
     libs = {}
     for sym in SYMS:
         f = hist / sym / "minutes.parquet"
-        libs[sym] = Library(sym, pd.read_parquet(f), vix) if f.exists() else None
+        libs[sym] = Library(sym, _hw.minutes(f), vix) if f.exists() else None   # 3.57: recorded days only
     try:
         from lab.pattern_study import run as pattern_run
         pattern_run(libs, data_dir, log=log)
@@ -321,7 +323,8 @@ class Scenarios:
             with self.lock:
                 if self.loaded_at.get(sym) != mt:
                     import pandas as pd
-                    self.libs[sym] = Library(sym, pd.read_parquet(f), self._vix_map())
+                    from lab import histwin as _hw   # 3.57: recorded days only
+                    self.libs[sym] = Library(sym, _hw.minutes(f), self._vix_map())
                     self.loaded_at[sym] = mt
         return self.libs.get(sym)
 
@@ -336,7 +339,7 @@ class Scenarios:
         return {"symbols": out, "eval": self.eval, "busy": self.busy}
 
     def ensure_history(self, token: str, log=print, force=False):
-        """Download/extend 1-minute index history (Upstox v3, from Jan 2022). A few hundred requests the first time."""
+        """Download/extend 1-minute index history (Upstox v3; 3.57: from the history window's first day, was Jan 2022)."""
         if self.busy:
             return
         self.busy = True
@@ -348,7 +351,8 @@ class Scenarios:
             for sym in SYMS:
                 f = self._file(sym)
                 old = pd.read_parquet(f) if f.exists() else None
-                start = dt.date(2022, 1, 1)
+                from lab import histwin as _hw
+                start = _hw.since()                  # 3.57: was 2022-01-01 (the 5-year code is cut)
                 if old is not None and len(old):
                     last = dt.datetime.fromtimestamp(float(old["ts"].max()), IST).date()
                     if last >= end and not force:
@@ -368,7 +372,7 @@ class Scenarios:
             vf = self.dir / "INDIAVIX" / "daily.parquet"
             if not vf.exists() or time.time() - vf.stat().st_mtime > 86400:
                 from lab.upstox_hist import _save_daily
-                _save_daily(up, self.dir, "INDIAVIX", dt.date(2022, 1, 1), end, log)
+                _save_daily(up, self.dir, "INDIAVIX", _hw.since(), end, log)   # 3.57: was 2022-01-01
             for sym in SYMS:
                 self.lib(sym)
         finally:

@@ -126,6 +126,27 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.57: the 5-year readers 3.47 missed are cut; research reads the recorded days only (11 Dec 2026)
+
+Mandeep, 17:18: "haan sahi kardo" (to: the scenario engine, candle forecast, pattern stats and Time Machine still read
+Nifty / Bank Nifty history since 2022; cut them?). The order of 01:04: "saari 5year wala code permanently cut ... bas
+live recorded days".
+
+- **Gun:** `lab/histwin.py` (bullet `rules/history_window.json` research_from = 2026-11-04, the first recorded day).
+  Every research reader of data/history goes through it: `minutes()` for the 1-minute files, `frame()` for daily
+  tables, `since()` for downloads.
+- **Cut to the window:** scenario engine (library, its daily test and the pattern study it runs), candle forecast,
+  Time Machine's index history, line book, extremes, gap odds, expected move, next-open model, Big move ahead's option
+  files (months of the window), Disha's daily sources (participant OI, global, bhav). Downloads for them start at the
+  window: the index 1-minute history and India VIX (were from 2022-01-01), participant OI (2021) and global (2020).
+- **What that means now** (checked on the Mac's own history, 25 sessions from 4 Nov): candle forecast needs 60 days,
+  Disha 150, the scenario engine's test 300 and its live paths 60 matching sessions, the expected move a year: they wait
+  and say so; models already trained stay as learnings (3.47) and retrain only on the window. Line book, extremes and
+  gap odds work on the 25 days. The chart still shows older candles (display, not research). The Strategy Lab's own
+  3-year bars (its rules and the regression check) are untouched.
+- Tests: tests/test_window_357.py (real window); older tests run with no cut (tests/conftest.py, REAL_WINDOW).
+  Self-check recorded_days_only lists the window and fails if a reader is not cut.
+
 ## 3.56: technical funnel, spread limit, lots by risk, time budget; the five accounts improved in place (11 Dec 2026)
 
 Mandeep, 16:04, after the five accounts' first day (Main +Rs27.9K; A -8.3K, B +15.1K, C -19.4K, D -0.6K, E -29.3K):

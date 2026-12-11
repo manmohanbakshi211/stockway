@@ -205,8 +205,9 @@ class TimeMachine:
         if df is None:
             mf = Path(self.e.data_dir) / "history" / sym / "minutes.parquet"     # indices: the scenario library
             if mf.exists():
-                df = pd.read_parquet(mf)
-                df = df[df["ts"] >= df["ts"].max() - 120 * 86400]
+                from lab import histwin as _hw  # 3.57: recorded days only
+                df = _hw.minutes(mf)
+                df = df[df["ts"] >= df["ts"].max() - 120 * 86400] if len(df) else None
         if df is None or df.empty:
             raise ValueError("No 5-minute history for this symbol (Upstox not logged in and Yahoo had nothing). Try again in a minute.")
         t = pd.to_datetime(df["ts"], unit="s", utc=True).dt.tz_convert("Asia/Kolkata").dt.date

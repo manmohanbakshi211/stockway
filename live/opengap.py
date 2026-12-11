@@ -109,7 +109,8 @@ def build_stats(minutes_path, c: dict | None = None) -> dict:
     import numpy as np
     import pandas as pd
     c = c or cfg()
-    m = pd.read_parquet(minutes_path, columns=["ts", "open", "high", "low", "close"])
+    from lab import histwin as _hw                   # 3.57: recorded days only
+    m = _hw.minutes(minutes_path, columns=["ts", "open", "high", "low", "close"])
     d = pd.to_datetime(m.ts, unit="s", utc=True).dt.tz_convert("Asia/Kolkata")
     m = m.assign(day=d.dt.date, hm=d.dt.strftime("%H:%M"))
     rows = {}

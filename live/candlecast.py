@@ -335,7 +335,8 @@ def history(data_dir, sym: str, base_min: int, days: int, no_volume: bool, cache
         f = Path(data_dir) / "history" / sym / "minutes.parquet"
         if f.exists():
             import pandas as pd
-            df = pd.read_parquet(f, columns=["ts", "open", "high", "low", "close", "volume"])
+            from lab import histwin as _hw      # 3.57: recorded days only (was every day since Jan 2022)
+            df = _hw.minutes(f, columns=["ts", "open", "high", "low", "close", "volume"])
             rows = df.values.tolist()
         else:
             g = Path(data_dir) / "charts" / f"{sym}_1.json"

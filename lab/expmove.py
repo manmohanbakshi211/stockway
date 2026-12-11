@@ -53,7 +53,8 @@ def expiry_day(sym: str, d: dt.date) -> bool:
 
 
 def daily_from_minutes(path: Path) -> pd.DataFrame:
-    m = pd.read_parquet(path, columns=["ts", "open", "high", "low", "close"])
+    from . import histwin as _hw                     # 3.57: recorded days only
+    m = _hw.minutes(path, columns=["ts", "open", "high", "low", "close"])
     t = pd.to_datetime(m["ts"], unit="s") + pd.Timedelta(hours=5, minutes=30)
     m = m.assign(day=t.dt.date, hm=t.dt.strftime("%H:%M"))
     m = m[(m.hm >= "09:15") & (m.hm <= "15:29")]
@@ -188,8 +189,9 @@ def walk(t: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
 def inputs(data_dir) -> tuple[dict, pd.DataFrame | None, pd.DataFrame | None]:
     h = Path(data_dir) / "history"
     daily = {s: daily_from_minutes(h / s / "minutes.parquet") for s in SYMS if (h / s / "minutes.parquet").exists()}
-    vix = pd.read_parquet(h / "INDIAVIX" / "daily.parquet") if (h / "INDIAVIX" / "daily.parquet").exists() else None
-    glob = pd.read_parquet(h / "global_daily.parquet") if (h / "global_daily.parquet").exists() else None
+    from . import histwin as _hw
+    vix = _hw.frame(pd.read_parquet(h / "INDIAVIX" / "daily.parquet"), "date") if (h / "INDIAVIX" / "daily.parquet").exists() else None
+    glob = _hw.frame(pd.read_parquet(h / "global_daily.parquet"), "date") if (h / "global_daily.parquet").exists() else None
     return daily, vix, glob
 
 

@@ -138,7 +138,8 @@ def study(data_dir, log=print, syms=None) -> dict:
         if not f.exists():
             log(f"{sym}: no 1-minute history")
             continue
-        m = pd.read_parquet(f, columns=["ts", "open", "high", "low", "close"])
+        from . import histwin as _hw                 # 3.57: recorded days only
+        m = _hw.minutes(f, columns=["ts", "open", "high", "low", "close"])
         t = pd.to_datetime(m["ts"], unit="s", utc=True).dt.tz_convert("Asia/Kolkata")
         m["day"], m["mn"] = t.dt.date, t.dt.hour * 60 + t.dt.minute
         m = m[(m["mn"] >= 555) & (m["mn"] <= 929)]

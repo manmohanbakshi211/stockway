@@ -200,7 +200,8 @@ def history_events(data_dir, sym: str, log=print) -> list:
     f = Path(data_dir) / "history" / sym / "minutes.parquet"
     if not f.exists():
         return []
-    m = pd.read_parquet(f, columns=["ts", "open", "high", "low", "close"])
+    from . import histwin as _hw                     # 3.57: recorded days only
+    m = _hw.minutes(f, columns=["ts", "open", "high", "low", "close"])
     t = pd.to_datetime(m["ts"] + IST, unit="s")
     m["date"] = t.dt.date
     m["mins"] = t.dt.hour * 60 + t.dt.minute - 555

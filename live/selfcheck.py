@@ -656,9 +656,18 @@ def static_checks(cfg: dict | None = None) -> list:
         ok47 = (not gone47 and not {"fusion5y", "idxflow"} & set(_pr47.JOBS) and "self._recorded_research(log)" in es47
                 and es47.index("self._recorded_research(log)") < es47.index('hist = self.data_dir / "history"')
                 and 'proc.run("fusion"' in inspect.getsource(_eng.LiveEngine._recorded_research))
-        out.append(_c("recorded_days_only", "Research on the live recorded days only: the 5-year code is cut (3.47)", ok47,
+        from lab import histwin as _hw57                  # 3.57: every research reader of data/history goes through it
+        import importlib as _il57
+        rd57 = ("live.analog", "live.candlecast", "lab.levelbook", "lab.extremes", "live.opengap", "live.timemachine",
+                "lab.disha_facts", "lab.expmove", "lab.nextopen", "lab.bigmove")
+        miss57 = [m for m in rd57 if "histwin" not in inspect.getsource(_il57.import_module(m))]
+        an57 = inspect.getsource(_il57.import_module("live.analog"))
+        ok47 = ok47 and not miss57 and "dt.date(2022, 1, 1)" not in an57 and _hw57.since().isoformat() >= "2026-11-04"
+        out.append(_c("recorded_days_only", "Research on the live recorded days only: the 5-year code is cut (3.47, 3.57)", ok47,
                       "the Fusion Lab judges every recorded day each night, with or without the Lab's history; no 5-year "
-                      "download, Lab, Fusion 5Y or rules" + (f"; still there: {', '.join(gone47)}" if gone47 else "")))
+                      f"download, Lab, Fusion 5Y or rules; history read for research from {_hw57.since()} (scenario engine, "
+                      "candle forecast, Time Machine, line book, extremes, gap odds, expected move, next open, Big move, Disha)"
+                      + (f"; still there: {', '.join(gone47)}" if gone47 else "") + (f"; not cut: {', '.join(miss57)}" if miss57 else "")))
     except Exception as e:
         out.append(_c("recorded_days_only", "Research on the live recorded days only (3.47)", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)

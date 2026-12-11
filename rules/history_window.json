@@ -1,0 +1,5 @@
+{
+ "valid_from": "2026-12-11",
+ "research_from": "2026-11-04",
+ "about": "3.57 (Mandeep, 11 Dec 2026, 17:18: \"haan sahi kardo\", to cutting what 3.47 missed): research and analysis read history only from research_from, the first live recorded day. The order of 11 Dec 01:04: \"saari 5year wala code permanently cut karna hai ... bas live recorded days\". Cut here: the scenario engine (and its pattern study), candle forecast, Time Machine's index history, the line book, extremes, gap odds, expected move, the next-open model, Big move ahead's option files and Disha's daily sources (participant OI, global, bhav). Nothing older is downloaded for them. Not research: the chart still shows older candles. Kept as learnings (3.47): models already trained (they retrain only on this window from now on). Move research_from to change the window; an older date brings back the old behaviour."
+}

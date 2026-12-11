@@ -128,7 +128,8 @@ def run(data_dir, log=print, should_stop=lambda: False, mom: pd.DataFrame | None
         return save(data_dir, {"ok": False, "why": "no option history yet", "as_of": time.time()})
     if glob is None:
         p = Path(data_dir) / "history" / "global_daily.parquet"
-        glob = pd.read_parquet(p) if p.exists() else None
+        from . import histwin as _hw                 # 3.57: recorded days only
+        glob = _hw.frame(pd.read_parquet(p), "date") if p.exists() else None
     d = daily(mom)
     t = table(d, world(glob, list(d["day"])))
     days = sorted(t["day"].unique())

@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 REAL_BOOKS = True          # 3.52: checks the real accounts file (tests/conftest.py)
+REAL_WINDOW = True         # 3.57: and the real history window
 
 ROOT = Path(__file__).resolve().parents[1]
 

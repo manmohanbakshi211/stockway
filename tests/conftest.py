@@ -1,6 +1,9 @@
 """3.52: the tests of the older paper accounts run with the accounts file as it was before 3.52 (the 45 accounts on,
 the five new ones off): the gun and those bullets must keep working, because "on": true brings any of them back.
-A test module that checks the real file sets REAL_BOOKS = True (tests/test_five_352.py, tests/test_no_clash.py)."""
+A test module that checks the real file sets REAL_BOOKS = True (tests/test_five_352.py, tests/test_no_clash.py).
+
+3.57: the history window (lab/histwin.py) cuts research reads to the recorded days; tests built on older synthetic
+history run with no cut, unless the module sets REAL_WINDOW = True (tests/test_window_357.py, tests/test_no_clash.py)."""
 import copy
 
 import pytest
@@ -32,4 +35,15 @@ def _accounts_as_before_352(request, monkeypatch):
         return memo["out"]
 
     monkeypatch.setattr(books, "cfg", cfg)
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _history_window_open(request, monkeypatch):
+    if getattr(request.module, "REAL_WINDOW", False):
+        yield
+        return
+    import datetime as _dt
+    from lab import histwin
+    monkeypatch.setattr(histwin, "since", lambda: _dt.date(2000, 1, 1))
     yield

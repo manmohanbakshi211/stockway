@@ -236,7 +236,8 @@ def download_participants(data_dir, log=print, should_stop=lambda: False, today:
     have = set(old["date"].astype(str)) if len(old) else set()
     miss = set(st.get("missing") or [])
     today = today or dt.date.today()
-    start = dt.date.fromisoformat(str(c.get("since") or "2021-01-01"))
+    from . import histwin as _hw                     # 3.57: from the history window (was the source's start, 2021)
+    start = max(dt.date.fromisoformat(str(c.get("since") or "2021-01-01")), _hw.since())
     days = [start + dt.timedelta(days=i) for i in range((today - start).days + 1)]
     recent = {(today - dt.timedelta(days=i)).isoformat() for i in range(4)}    # a recent "missing" may just be late
     todo = [d for d in days if d.weekday() < 5 and d.isoformat() not in have
@@ -343,7 +344,8 @@ def download_global(data_dir, log=print, should_stop=lambda: False, get=None, to
         if should_stop():
             break
         mine = old[old["name"] == name] if len(old) else old
-        start = dt.date.fromisoformat(str(c.get("since") or "2020-06-01")) if full or not len(mine) \
+        from . import histwin as _hw                 # 3.57: from the history window (was the source's start, 2020)
+        start = max(dt.date.fromisoformat(str(c.get("since") or "2020-06-01")), _hw.since()) if full or not len(mine) \
             else dt.date.fromisoformat(str(mine["date"].max())) - dt.timedelta(days=20)
         a = int(dt.datetime.combine(start, dt.time()).replace(tzinfo=dt.timezone.utc).timestamp())
         try:
@@ -440,7 +442,9 @@ def _daily_frames(data_dir, syms=INDEXES, since: dt.date | None = None) -> dict:
         if not c[name].get("on", True):
             continue
         try:
-            frs = [fr for fr in fn() if fr is not None and len(fr)]
+            from . import histwin as _hw         # 3.57: Disha's daily sources from the recorded days only
+            frs = [_hw.frame(fr, "date") for fr in fn() if fr is not None and len(fr)]
+            frs = [fr for fr in frs if fr is not None and len(fr)]
             out[name] = (frs, int(c[name].get("max_age_days", 6))) if frs else "no data yet"
         except Exception as e:
             out[name] = f"failed: {str(e)[:120]}"
