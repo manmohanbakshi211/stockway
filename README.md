@@ -126,6 +126,26 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.51: "Check key" for Dhan's TOTP; "Invalid TOTP" is a refusal; the PIN box says "login PIN" (11 Dec 2026)
+
+Mandeep, 06:06, after 3.50: the card said "Dhan login failed: Invalid TOTP" and he asked "is it the login pin or the
+totp pin". There is one PIN: the 6-digit Dhan login PIN (Dhan's docs: "Dhan Pin of the user - 6 digit numeric code").
+"Invalid TOTP" means Dhan refused the 6-digit code the app made from the TOTP key, not the PIN.
+
+- **Check key** (System & logins and Strategy desk → Dhan keys): shows the 6-digit code the app makes from the typed
+  key right now, the seconds until it changes and the Mac's clock. It must equal the Dhan code in the Authenticator:
+  same = the key is right (wait for the next code, then turn on automatic login); different = it is not the key in the
+  Authenticator (copy it again from Dhan's latest Set-up TOTP and scan that QR). Local only: nothing goes to Dhan,
+  nothing is saved, the key is never sent back (`POST /api/lab/dhan/totp-check`, `lab/dhan_auto.check_key`).
+- **"Invalid TOTP" is a refusal whatever the HTTP status.** Dhan answered it without a 4xx status, so the app treated
+  it as a passing failure: the card showed no hints, and with a saved key the background login would have tried again
+  every 5 minutes (a risk to the account). Now answers with invalid / incorrect / wrong / not enabled / not registered /
+  locked / blocked / disabled stop the automatic login at once, like a wrong PIN; a plain server error still retries.
+- A key shorter than 16 characters (e.g. the 6-digit Authenticator code) is refused before anything goes to Dhan.
+- The PIN boxes are labelled **Dhan login PIN**.
+- Gun only. Tests: tests/test_dhan_totp_351.py (RFC 6238 codes, refusal at status 200 / 500 / 502, one try only, the
+  check endpoint never calls Dhan); headless: both pages at 1280 and 390 px.
+
 ## 3.50: the Dhan PIN / TOTP form keeps what you typed and says why Dhan refused (11 Dec 2026)
 
 Mandeep, 05:42 (setting up Dhan on the new Mac): "when i am saving it disappears".

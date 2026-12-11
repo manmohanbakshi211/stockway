@@ -166,7 +166,29 @@ def generate(client_id: str, pin: str, secret: str, timeout: int = 30) -> dict:
     msg = msg.replace(pin, "****") if pin else msg
     if 400 <= r.status_code < 500 and r.status_code != 429:
         raise AuthRefused(msg)
+    if refusal(msg):          # 3.51: Dhan also says "Invalid TOTP" with a non-4xx status: a refusal, never retried by itself
+        raise AuthRefused(msg)
     raise RuntimeError(f"Dhan login failed: {msg}")
+
+
+# 3.51 (11 Dec 2026, "Dhan login failed: Invalid TOTP" came back as a plain failure, which the background login retries
+# every 5 minutes): words in Dhan's answer that mean the client ID / PIN / TOTP itself was refused
+REFUSAL_WORDS = ("invalid", "incorrect", "wrong", "not enabled", "not registered", "locked", "blocked", "disabled")
+
+
+def refusal(msg: str) -> bool:
+    low = (msg or "").lower()
+    return any(w in low for w in REFUSAL_WORDS)
+
+
+def check_key(secret: str, at: float | None = None) -> dict:
+    """3.51: the 6-digit code this key makes right now, to compare with the Authenticator app. Local only: nothing is
+    sent to Dhan or saved, and the key is not returned."""
+    s = clean_secret(secret)
+    if len(s) < 16:
+        raise ValueError("too short")
+    now = time.time() if at is None else at
+    return {"code": totp(s, at=now), "next_in": 30 - int(now) % 30}
 
 
 def login(client_id: str, save_token, log=print, force=False, notify=None) -> str | None:

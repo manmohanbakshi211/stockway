@@ -1568,6 +1568,9 @@ async def lab_dhan_auto_on(req: Request):
         secret = dhan_auto.clean_secret(str(b.get("secret") or ""))
     except Exception:
         raise HTTPException(400, "That TOTP key doesn't look right: copy the text key shown under Dhan's QR code (letters A-Z and digits 2-7).")
+    if len(secret) < 16:                                   # 3.51: a 6-digit Authenticator code is not the key
+        raise HTTPException(400, "That is too short for a TOTP key: paste the long text key shown under Dhan's QR code, "
+                                 "not the 6-digit code from the Authenticator.")
     if not pin.isdigit() or not 4 <= len(pin) <= 8:
         raise HTTPException(400, "The Dhan PIN is the 4-6 digit number you use to log in to Dhan.")
     cid = _lab_cfg().get("dhan_client_id")
@@ -1582,13 +1585,29 @@ async def lab_dhan_auto_on(req: Request):
                                  "10-digit number on your Dhan profile; the PIN is the one you log in to Dhan with; the key is "
                                  "the text under the latest QR (after Disable / Set-up TOTP only the newest key works); TOTP "
                                  "is confirmed on web.dhan.co. If you just confirmed it, wait until your Authenticator shows "
-                                 "a new code, then try again.")
+                                 "a new code, then try again. Check key shows the code the app makes from the key: it must match your "
+                                 "Authenticator.")
     except Exception as e:
         raise HTTPException(502, str(e))
     where = dhan_auto.store(pin, secret)
     dhan_auto._set_state({"blocked": None, "last_error": None, "where": where,
                           "last_login": dt.datetime.now().strftime("%d %b %H:%M")})
     return {"ok": True, "where": where, "token": dhan_token.status()}
+
+
+@app.post("/api/lab/dhan/totp-check")
+async def lab_dhan_totp_check(req: Request):
+    """3.51: the 6-digit code the app makes from a TOTP key right now, to compare with the Authenticator app (Mandeep,
+    11 Dec 2026: "Invalid TOTP" with the key typed in). Local only: nothing goes to Dhan, nothing is saved, the key is
+    not echoed back."""
+    from lab import dhan_auto
+    b = await req.json()
+    try:
+        r = dhan_auto.check_key(str(b.get("secret") or ""))
+    except Exception:
+        raise HTTPException(400, "Paste the long text key shown under Dhan's QR code (letters A-Z and digits 2-7), "
+                                 "not the 6-digit code.")
+    return {**r, "mac_time": dt.datetime.now().strftime("%H:%M:%S")}
 
 
 @app.delete("/api/lab/dhan/auto")

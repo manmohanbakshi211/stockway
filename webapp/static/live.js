@@ -1980,6 +1980,13 @@ function dayReportCard(r) {
 
 /* ---------------- page: Strategy desk */
 const SNAME = { iron_fly: "Iron fly", iron_condor: "Iron condor", expiry_condor: "Expiry-day condor", orb_spread: "Breakout debit spread", trend_spread: "Trend debit spread" };
+// 3.51: what "Check key" says (the app's code from the typed TOTP key vs the Authenticator's)
+function keyCheckText(r) {
+  return `This key makes ${r.code.slice(0, 3)} ${r.code.slice(3)} right now (it changes in ${r.next_in} s; Mac clock ${r.mac_time}). ` +
+    `Your Authenticator's Dhan code must be the same. Same: the key is right, so wait for the next code and press Turn on automatic login. ` +
+    `Different: this is not the key in your Authenticator; copy it again from Dhan's latest Set-up TOTP (and scan that QR), then check again.`;
+}
+
 async function pageDesk() {
   stopPageTimer();
   const [st, settings] = await Promise.all([api("/api/lab/status"), api("/api/settings")]);
@@ -2025,9 +2032,9 @@ async function pageDesk() {
             ? `<span class="pill p-up">on</span> <span class="small muted">PIN and TOTP key kept in ${esc(st.dhan_token.auto.where || "the macOS Keychain")}${st.dhan_token.auto.last_login ? " · last automatic login " + esc(st.dhan_token.auto.last_login) : ""}</span>${st.dhan_token.auto.blocked ? `<div class="small down">Stopped ${esc(st.dhan_token.auto.blocked)}: ${esc(st.dhan_token.auto.last_error || "Dhan refused the PIN / key")}. Enter them again below.</div>` : ""}`
             : `<span class="small muted">off</span>`}
           <p class="small muted" style="margin:6px 0">The app makes a new Dhan token by itself whenever the old one is gone (Mac was off, token expired). One-time setup on web.dhan.co → Profile → DhanHQ Trading APIs → <b>Set-up TOTP</b> → Add TOTP: scan the QR in Google Authenticator <i>and</i> copy the text key under it; confirm with the first 6-digit code on Dhan. Then enter your Dhan PIN and that key here. They are checked with Dhan, then kept in the macOS Keychain (not in settings, logs or git). A wrong PIN stops it at once, so your Dhan account is never locked by retries.</p>
-          <div class="form-grid"><label class="field">Dhan PIN<input type="password" id="l-pin" inputmode="numeric" autocomplete="off"></label>
+          <div class="form-grid"><label class="field">Dhan login PIN<input type="password" id="l-pin" inputmode="numeric" autocomplete="off"></label>
             <label class="field">TOTP key (text under the QR)<input type="password" id="l-totp" autocomplete="off"></label></div>
-          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="l-auto-on">Turn on automatic login</button>${st.dhan_token && st.dhan_token.auto && st.dhan_token.auto.on ? `<button class="btn" id="l-auto-off">Turn off</button>` : ""}</div>
+          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="l-auto-on">Turn on automatic login</button><button class="btn" id="l-tcheck">Check key</button>${st.dhan_token && st.dhan_token.auto && st.dhan_token.auto.on ? `<button class="btn" id="l-auto-off">Turn off</button>` : ""}</div>
           <p id="l-dmsg" class="small" style="margin:6px 0 0"></p>
         </div>
         <div class="btn-row" style="margin-top:10px"><button class="btn" id="l-save">Save</button><button class="btn" id="l-test">Test Dhan</button>
@@ -2064,6 +2071,7 @@ async function pageDesk() {
     try { const r = await post("/api/lab/dhan/auto", { pin, secret }); $("#l-pin").value = ""; $("#l-totp").value = "";
       toast(`Automatic login on: new token valid till ${(r.token && r.token.expires) || "tomorrow"}`); pageDesk(); }
     catch (err) { dmsg(err.message, true); btn.disabled = false; btn.textContent = "Turn on automatic login"; } };
+  $("#l-tcheck").onclick = async () => { try { dmsg(keyCheckText(await post("/api/lab/dhan/totp-check", { secret: $("#l-totp").value.trim() }))); } catch (err) { dmsg(err.message, true); } };
   const pinTyped = () => !!((($("#l-pin") || {}).value || "").trim() || (($("#l-totp") || {}).value || "").trim());
   $("#l-save").onclick = async () => { if (!(await save())) return; if (pinTyped()) { await dhanAuto($("#l-auto-on")); return; } pageDesk(); };
   $("#l-save2").onclick = save;
@@ -4769,9 +4777,9 @@ async function pageSystem() {
         ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}</div>
           <div class="form-grid" style="margin-top:10px"><label class="field">Client ID<input id="sy-cid" value="${esc(dh.client_id || "")}" autocomplete="off"></label>
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
-            <label class="field">Dhan PIN (for TOTP)<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
+            <label class="field">Dhan login PIN<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
             <label class="field">TOTP key (text under Dhan's QR)<input id="sy-totp" type="password" autocomplete="off"></label></div>`,
-          `<button class="btn" id="sy-dsave">Save</button><button class="btn primary" id="sy-auto">${au.on ? "Save new PIN / key" : "Turn on automatic login"}</button>${au.on ? `<button class="btn" id="sy-auto-off">Turn off TOTP</button>` : ""}<button class="btn" id="sy-dtest">Test Dhan</button><button class="btn" id="sy-renew">Renew now</button><div id="sy-dmsg" class="small" style="flex-basis:100%"></div>`)}
+          `<button class="btn" id="sy-dsave">Save</button><button class="btn primary" id="sy-auto">${au.on ? "Save new PIN / key" : "Turn on automatic login"}</button>${au.on ? `<button class="btn" id="sy-auto-off">Turn off TOTP</button>` : ""}<button class="btn" id="sy-tcheck">Check key</button><button class="btn" id="sy-dtest">Test Dhan</button><button class="btn" id="sy-renew">Renew now</button><div id="sy-dmsg" class="small" style="flex-basis:100%"></div>`)}
         ${card(cl, `<div class="small muted" style="margin-top:6px">Used today: ${cl.used || 0}. If it says "not logged in": open Terminal, type <code>claude</code>, log in.</div>
           ${cl.routing ? `<div class="small" style="margin-top:4px">Model per job: ${Object.entries(cl.tasks || {}).length ? Object.entries(cl.tasks).map(([k, v]) => `${esc(k)} → ${esc(v.model || "?")} (${v.n}×, ${v.avg_s}s${v.error ? ", error" : ""})`).join(" · ") : "Haiku for quick notes, Sonnet for alerts and answers, Opus for the evening research"}</div>` : ""}`,
           `<button class="btn" id="sy-ai">Test Claude (uses 1 message)</button><a class="btn" href="#/data">AI settings</a>`)}
@@ -4819,6 +4827,8 @@ async function pageSystem() {
     act("#sy-check", async (b) => { b.disabled = true; b.textContent = "Checking…"; const r = await post("/api/system/check", {}); live = Object.fromEntries(r.checks.map((c) => [c.id, c])); toast(`Live check done at ${r.at}`); draw(); });
     act("#sy-uplogout", async () => { await post("/api/live/logout", {}); toast("Logged out of Upstox"); draw(); });
     const saveDhan = async () => { const body = { "lab.dhan_client_id": $("#sy-cid").value.trim() }; const t = $("#sy-tok").value.trim(); if (t) body["lab.dhan_token"] = t; await post("/api/settings", body); };
+    // 3.51: "Check key" shows the code the app makes from the typed key, to compare with the Authenticator (local only)
+    act("#sy-tcheck", async () => { try { dmsg(keyCheckText(await post("/api/lab/dhan/totp-check", { secret: $("#sy-totp").value.trim() }))); } catch (e) { dmsg(e.message, true); } });
     // 3.50: Dhan messages stay in the card (a toast vanished before it could be read), and a failed check keeps what you typed
     const dmsg = (t, bad) => { const el = $("#sy-dmsg"); if (el) { el.textContent = t || ""; el.className = "small" + (bad ? " down" : ""); } };
     const dhanAuto = async (b) => {
