@@ -13,7 +13,7 @@
    "name": "Best only",
    "short": "Only the highest-rated alerts",
    "explain": "Takes an alert only when everything agrees: it is a Focus alert, strength 3, the risk check says PASS, the signal score is 70 or more, and that alert type has a good live record (20+ graded, 55%+ worked, option up on average after an hour) or it comes from a Strategy Lab rule that passed the strict out-of-sample bar. Few trades by design.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "focus": true,
@@ -32,13 +32,14 @@
    "paper": {
     "max_open": 2,
     "max_trades_day": 3
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "target3": {
    "name": "3% a day",
    "short": "Aims for +3% of the account a day, top alerts only",
    "explain": "Starts from the capital you type, adds every day's result to the next day (compounding). Takes only top alerts (Focus, strength 3, risk PASS, score 75+), one trade at a time. When the day's profit (booked + open) reaches 3% of the morning's money, it closes everything and stops for the day; at -2% it does the same. Honest note: 3% every day compounds to about 1,600 times in a year; no strategy tested so far does that, so this account measures how often a day reaches +3%, not a promise.",
-   "on": true,
+   "on": false,
    "capital": 100000,
    "compound": true,
    "day_target_pct": 3.0,
@@ -54,13 +55,14 @@
     "max_trades_day": 3,
     "risk_pct": 2.0,
     "max_daily_loss_pct": 2.0
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "trail": {
    "name": "Trailing exit",
    "short": "Same trades as the main account, trailing exit",
    "explain": "Takes exactly the trades the main account takes (2.56.2: the same alert, the same number of lots, at the same moment) and differs only in how it exits: stop 1.5 x the 5-minute ATR of the index or stock, then a stop that trails 2.5 x ATR behind the best price, no fixed target, out by the day's exit time. Only in the first minutes after the scanner starts (no 5-minute bars yet) can it miss a trade. Why: on 15,370 graded alerts (2-9 Nov) this exit made +2.0% more on the option per trade than the +30% / -20% premium exit, better on 5 of 6 days. Your call (11 Nov): test it here first; if it keeps beating the main account, switching the main account is your decision. 3.09: this exit is now the base exit of the main account and every paper account that had a premium % exit (rules/paper_exit.json), so from 26 Nov the main account and this one exit the same way; this account keeps its own record since 11 Nov.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -68,13 +70,14 @@
     "risk_pass": true
    },
    "exit_style": "chand",
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "trail_protect": {
    "name": "Trailing · protect",
    "short": "Trailing exit that keeps +0.5R once a trade is +1.5R, and a stop never wider than 0.8% of the price",
    "explain": "3.10 (Mandeep, 26 Nov: 'profit mein aakar loss na le'): the trailing account's trades (same alert, lots and moment as the main account) with two protections on the same chart exit: once the stock / index is 1.5R in favour the stop never falls below +0.5R, and the first stop is never wider than 0.8% of its price. On Trailing's 74 real trades (11-25 Nov, minute prices): +Rs1.24 lakh vs +Rs1,20,338, green days 5 of 9 vs 4, worst day -Rs8.8K vs -Rs9.8K; trend days unchanged (19 Nov +Rs80.2K), range days less red. Premium % locks, booking half at +1R and keeping 75% of a trade's best all earned less on the same trades (claude/stockway_status.md). On trial: compare with Trailing over 20 market days. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -88,13 +91,14 @@
     "max_stop_pct": 0.8
    },
    "paper": {},
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "trail_daytype": {
    "name": "Trailing · day type",
    "short": "Trailing · protect, but no lock and no counter-trend trades once the day-type read calls a trend day",
    "explain": "3.10 (Mandeep, 26 Nov: 'different day type par kaisa kaam karega ... ye sab solve karo'): the 09:45 forecast cannot spot a trend day, but the same model at 10:15-12:15 can (on days it never saw, its trend-day calls were right 56-69%; the move so far pointed the day's way 89-96%). This account is Trailing · protect, except: while today's read calls a trend day the trade's way, the +0.5R lock is off (a trend day's winners run); and once a trend day is called, alerts against it are not taken. Nifty's read for stocks and the other indices, Bank Nifty's for Bank Nifty. Not testable on the 9 recorded days (no reads then): on trial from 26 Nov. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -110,13 +114,14 @@
     "unless_trend": true
    },
    "paper": {},
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "halftrail": {
    "name": "Half book · half trail",
    "short": "Same trades as the main account: half the lots exit like the main account, the rest trail",
    "explain": "3.05 (Mandeep, 24 Nov 2026: 'okay sab karo'). Takes exactly the trades the main account takes (same alert, same moment, same number of lots) and splits each in two: half the lots (rounded down) exit exactly like the main account (its target, stop and time limit), the rest exit like the Trailing exit account (stop 1.5 x the 5-minute ATR, then a stop 2.5 x ATR behind the best price, no fixed target). One lot: trailed. Why: on the same 63 trades (12-23 Nov) the main account made +Rs13,410 and the Trailing exit account +Rs1,23,461, but the gain came from a few big runners (19 Nov Bank Nifty +Rs40.8K against +Rs6.9K) and the trailing exit gave back more on 18 and 23 Nov. This account books sure profit on half and lets the other half run. Paper only; switching the main account is your call. 3.09 (the base exit is now on the chart): the booked half is sold at the next support / resistance level (T1) with a swing-structure stop on a 5-minute close, not at +30% of the premium; the other half trails 2.5 x ATR as before.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -128,13 +133,14 @@
     "book_frac": 0.5,
     "one_lot": "trail"
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "main_pct": {
    "name": "Main · old exit (%)",
    "short": "The main account's trades with the old premium exit (+30% target / -20% stop / 60 minutes), to compare",
    "explain": "3.09 (Mandeep, 25 Nov 2026: the stop and target of every paper trade come from the chart, not a % of the premium, as the base). This account keeps the old way on exactly the main account's trades (same alert, same lots, same moment): target +30%, stop -20% of the premium, out after 60 minutes. Its record against the main account shows what the chart exit changes. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -143,13 +149,14 @@
    },
    "exit_style": "premium",
    "paper": {},
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "mvpick": {
    "name": "Multiverse pick",
    "short": "Takes only the multiverse's proven picks",
    "explain": "Every evening the multiverse replays every test-bench signal of the recorded days down millions of timelines (which signals, strike, entry time, exit) and keeps only the few whose lower confidence bound is above zero after charges, with days (not signals) as the units of proof. This account takes a live signal only when it matches one of those picks, with the pick's strike and exit, 1 lot, its own money and rules. When nothing is proven it takes nothing. Paper only, on trial: compare it with the main account on Accounts side by side.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "multiverse": true
@@ -157,13 +164,14 @@
    "paper": {
     "max_open": 3,
     "max_trades_day": 6
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "idxslot": {
    "name": "Index slot",
    "short": "The main account's alerts, 1 of its slots kept for the indices",
    "explain": "Takes the same alert types and strength as the main account (risk check PASS, lots from its own money), but never fills its last open-trade slot with a stock: one slot stays free for Nifty / Bank Nifty / Fin Nifty / Midcap Select. Why (11 Nov 2026): the main account's 3 slots were full of stock trades at 10:30, so it bought the Bank Nifty breakout only at 10:42, about 150 points later. If this account beats the main one over the coming weeks, keeping a slot for the indices in the main account is your call.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -171,13 +179,14 @@
    },
    "paper": {
     "index_slots": 1
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "nolock": {
    "name": "Main · no locks",
    "short": "The main account's alerts, no trades-a-day count, no day loss stop, no cool-off",
    "explain": "3.04 (Mandeep, 24 Nov 2026: 'koi aisa lock nahi chahiye ki aache alert ya opportunity aaye market time me toh system trade hi na le; market situation dekhni hai but opportunity miss nahi karni'). Takes exactly the alerts the main account would (same alert types and strength, risk check PASS on everything except the day locks, lots from its own money), but has no trades-a-day count, no daily loss stop, no two-stop-losses cool-off, no good-day lock and no limit on open trades: the money is the only limit, one trade per symbol at a time. Why: 5-23 Nov the main account's day locks stopped 233 Focus alerts that passed every other check (206 by the trades-a-day count, 27 by the daily loss stop). Held 60 minutes they averaged -3.2% (85 of 233 up), but 28 went +30% or more at some point. This account shows with real paper trades what taking them earns. The main account changes only if this one beats it (your call).",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -189,13 +198,14 @@
     "max_daily_loss_pct": 100,
     "cooloff_min": 0,
     "profit_lock": 0
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "ghanshyam": {
    "name": "Ghanshyam",
    "short": "Only Ghanshyam's strategies (course + 9:20), Nifty and Bank Nifty",
    "explain": "Mandeep, 12 Nov 2026: a section of its own for Ghanshyam's strategies. This account takes only the signals of the Ghanshyam strategy files (rules/strategy_files/ghanshyam_course.json once uploaded) on Nifty and Bank Nifty: 1 lot each, once per strategy, symbol and day, the same paper rules (target, stop, time) as the main account. Own money and trades; never touches the main account. Every strategy here is still on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "pack_prefix": "ghanshyam",
@@ -208,13 +218,14 @@
     "max_open": 4,
     "max_trades_day": 12
    },
-   "section": "ghanshyam"
+   "section": "ghanshyam",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "autopick": {
    "name": "Auto pick",
    "short": "Lab rules only when today's market situation suits them",
    "explain": "2.73 (Mandeep, 13 Nov 2026: the system should understand the market and choose what is best for the situation). Takes a Strategy Lab rule's signal only when the situation picker expects it to make money in today's situation (day so far quiet / range / trend, with or against the day's move, VIX, expiry, gap, daily trend), learned from that rule's own Lab trades in each situation and checked on holdout days it never learned from. 1 lot, its own money and rules. Paper only, on trial: compare it with the main account on Accounts side by side.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "situation": true,
@@ -223,25 +234,27 @@
    "paper": {
     "max_open": 3,
     "max_trades_day": 6
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "strict": {
    "name": "Strict",
    "short": "Only alert types that passed the strict test",
    "explain": "Takes an alert only when its alert type passed the strict test (System: Strict track): on the test bench, after the real spread and every charge, it made money on the learn days with a t-value above the multiple-testing bar, made money again on the holdout days it was never tuned on, and beat the coin-flip yardstick on both. The risk check must say PASS too. Until an alert type passes, this account stays in cash: that is the point of strict. Compare it with the main account (Explore) on the Strict track page.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "strict": true,
     "risk_pass": true
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "rider": {
    "name": "Trend Rider",
    "short": "Only Trend Rider option buys, 1 lot, its own exit",
    "explain": "2.85 (Mandeep, 22 Nov 2026: option buying, every index and F&O stock, 1 lot, loss kam, premium time tak na ghise, trail profit bachaye par achha move na chhoote, strong initial stop). Takes only Trend Rider signals (on trial): buys the suggested option, 1 lot, with the money you set for the app. Exit: stop beyond the broken level on a 5-minute close (not a wick); at +1R the stop moves to entry (with 1 lot that is the booking); then a trail 2.5 ATR behind the best price that tightens to 1.5 ATR only when the candles show reversal signs; out if nothing moves in 3 bars; emergency stop -35% on the premium; out by 15:10. Own money and trades; never touches the main account. Paper only, on trial: compare it with the main account and the test bench.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true
@@ -252,13 +265,14 @@
     "max_trades_day": 15,
     "max_lots": 1
    },
-   "section": "rider"
+   "section": "rider",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro_index": {
    "name": "Pro · Index",
    "short": "Stockway Pro v1: strong index signals only, 1 lot, no day locks, trail + profit lock",
    "explain": "3.01 Stockway Pro v1 (Mandeep, 24 Nov 2026: option buying only, every input voting together, strong checks). Buys only Trend Rider signals that Pro scores STRONG (85+ with 3+ different groups of checks agreeing; rules/pro.json), 1 lot, with the money you set for the app. 3.04 (Mandeep: no lock on good signals): no trades-a-day count, no day loss stop, no cool-off, no limit on open trades; the money you set for the app is the only limit, entries until 15:00. After 11:00 on a same-day expiry it still buys unless the move-vs-decay check votes against it. Exit: Trend Rider's (stop beyond the broken level on a 5-minute close, +1R stop to entry, ATR trail, no-move and 15:10 exits, -35% emergency) plus a profit lock: once the option is +50%, out if it falls back to +25%. Paper only, on trial: compare it with the main account day by day on the Day calendar. This account: indices (Nifty, Bank Nifty, Fin Nifty, Midcap Nifty...).",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -276,13 +290,14 @@
     "max_lots": 1
    },
    "section": "pro",
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro_stocks": {
    "name": "Pro · Stocks",
    "short": "Stockway Pro v1: strong F&O stock signals only, 1 lot, no day locks, trail + profit lock",
    "explain": "3.01 Stockway Pro v1 (Mandeep, 24 Nov 2026: option buying only, every input voting together, strong checks). Buys only Trend Rider signals that Pro scores STRONG (85+ with 3+ different groups of checks agreeing; rules/pro.json), 1 lot, with the money you set for the app. 3.04 (Mandeep: no lock on good signals): no trades-a-day count, no day loss stop, no cool-off, no limit on open trades; the money you set for the app is the only limit, entries until 15:00. After 11:00 on a same-day expiry it still buys unless the move-vs-decay check votes against it. Exit: Trend Rider's (stop beyond the broken level on a 5-minute close, +1R stop to entry, ATR trail, no-move and 15:10 exits, -35% emergency) plus a profit lock: once the option is +50%, out if it falls back to +25%. Paper only, on trial: compare it with the main account day by day on the Day calendar. This account: F&O stocks.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -300,13 +315,14 @@
     "max_lots": 1
    },
    "section": "pro",
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro_stocks_strict": {
    "name": "Pro · Stocks strict",
    "short": "Pro stock signals only with relative strength with us and order flow not already with us",
    "explain": "3.07 challenger (Mandeep, 24 Nov 2026: 'okay' on the 6-day replay findings). The same strong Pro stock signals as Pro · Stocks, but only when the stock's relative strength votes with the trade AND the order flow is not already with it. 6 replayed days (6, 9, 13, 16, 18, 19 Nov, current code, 453 stock signals): these were +0.40R a signal, 60% won, 5 of 5 days up, about 36 a day; every strong stock signal: +0.18R, 54%, 3 of 5 days. With the flow already with the trade the move has mostly happened (late entry): -0.01R, 48%. Found on those 6 days only: this account tests it on new days next to Pro · Stocks. Same exit, 1 lot, no day locks, the money you set for the app.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -330,13 +346,14 @@
     "max_lots": 1
    },
    "section": "pro",
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro2_index": {
    "name": "Pro v2 · Index",
    "short": "Stockway Pro v2: strong index signals, 1 lot, chart-level exit (10 EMA runner, profit lock)",
    "explain": "3.08 Stockway Pro v2 (Mandeep, 25 Nov 2026: 'entry exit koi percentage se nahi chart ... price levels, indicators, resistance support se'). The same strong Pro index signals as Pro · Index (v1 stays as the control), 1 lot, exit from the chart: the setup's stop on a 5-minute close; T1 / T2 = the next support / resistance zones (yesterday's high / low / close, pivots, last week, 20-day, today's range, round numbers); before T1 out on a failed breakout or no move in 30 minutes; at T1 the stop goes to the entry level and then follows the 10 EMA of the 5-minute closes; profit lock +20% -> keep +5%; emergency -35%; out by 15:10 (rules/pro_v2.json). 7-day replay with the real engine: every index version was about flat or lost (14 signals, 29% won): this one +Rs842, v1 -Rs250, 2 lots -Rs9,126 to -Rs15,178. Index entries are the weak part of Pro: judged on new days. No day locks. Paper only, on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -364,13 +381,14 @@
    },
    "lots": {
     "want": 1
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro2_stocks": {
    "name": "Pro v2 · Stocks",
    "short": "Stockway Pro v2: confirmed strong stock signals, not chasing, 2 lots when the money covers them, chart-level exit",
    "explain": "3.08 Stockway Pro v2. Strong Pro stock signals only when (1) relative strength is with the trade and order flow not already with it (the strict checks), (2) the main account's risk check passed an alert on the same stock and side in the last 15 minutes (confirmed), (3) the price is not already beyond VWAP +/- 2 sigma the trade's way (Aseem's band as a no-chase check, from the Vote Lab). Signals of one bar: the best score first (a pause at the level before the break, Ghanshyam's point, adds a bonus). 2 lots when the free money covers both, else 1; exit from the chart: the setup's stop on a 5-minute close; T1 / T2 from support / resistance; before T1 out on a failed breakout or no move in 30 minutes; after T1 the stop goes to the entry level and follows the 10 EMA of the 5-minute closes; emergency -35%; out by 15:10. 7-day replay with the real engine: 25 entries, +Rs41,410 a lot (Rs1,656 a lot a trade, PF 3.49, green 2 of 4 traded days, worst day -Rs6,544 a lot) against Pro · Stocks strict's 188 trades +Rs69,128 (Rs368 a trade) and the trailing account's Rs1,338 a lot a trade. A stock bought in the 09:20-09:30 window is not bought again that day. No day locks. Paper only, on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -402,13 +420,14 @@
    },
    "lots": {
     "want": 2
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro2_stocks_rider": {
    "name": "Pro v2 · Stocks rider exit",
    "short": "Challenger: Pro v2's confirmed stock entries with Trend Rider's exit, 2 lots",
    "explain": "3.08 challenger to Pro v2 · Stocks: the same confirmed, not-chasing stock entries, but Trend Rider's own exit (stop beyond the broken level on a 5-minute close, +1R stop to entry, ATR trail, no-move, 15:10), no profit lock, 2 lots on one trade when the money covers them. 7-day replay: +Rs71,113 at 2 lots (Rs1,422 a lot a trade, PF 3.18), second to the chart exit with the 10 EMA runner per lot. The new market days decide between them. Paper only, on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "rider": true,
@@ -437,13 +456,14 @@
     "max_lots": 2
    },
    "section": "pro",
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "pro2_early": {
    "name": "Pro v2 · Early",
    "short": "Pro v2: strong breakouts of the first 5-minute candle between 09:20 and 09:30, 1 lot, chart-level exit",
    "explain": "3.08 (Mandeep, 25 Nov 2026: 'kyi baar strong move 9:20 se 9:30 mein hi mil jaate hai 5 min ke candle ke baad'). Trend Rider's first signal is at 09:30; this account looks at 09:20-09:30 only: a 1-minute close beyond the first 5-minute candle's high (calls) / low (puts) that also went through a key level (yesterday's high / low / close, pivot, R1 / S1, CPR, last week, a round number), with a strong score (the first candle strong, gap and candle the same way, the right side of VWAP, the index with it or the stock far stronger, order flow with it, a tradable option, no chase; 85+). 1 lot; stop at the middle of the first candle on 1-minute closes; then the chart-level exit (T1 / T2 from the levels). Index and stocks. The main account's 09:20-09:30 trades: replay +Rs44,767, live -Rs20,474: a risky window, so 1 lot and its own account (switch it off alone if it fails). Paper only, on trial. 7-day replay with the real engine: +Rs21,988 on 105 trades (PF 1.35, worst day -Rs3,330) but green on only 2 of 6 days: the 20 live days decide.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "early": true,
@@ -467,13 +487,14 @@
     "max_lots": 1
    },
    "section": "pro",
-   "review": "show"
+   "review": "show",
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "seller_exp": {
    "name": "Seller · expiry day",
    "short": "Nifty expiry day: sell the ATM straddle at 10:15, 50% stop a leg, out 15:15 (paper)",
    "explain": "3.15 seller engine (Mandeep, 29 Nov 2026: 'think like a best of world trader' -> 'okay go', paper only). On the Nifty's expiry day, at the close of the 10:15 bar: sell the ATM call and the ATM put of today's expiry, 1 lot each, each leg bought back if its price rises 50% above the sale, otherwise out at 15:15. Why (rules/seller.json): on 5 years of 1-minute option prices with every cost, the one edge that held on unseen days: train +647 a trade (181 days), validation +924 (55), holdout +617 (56), every year positive, worst day -7,244, max drawdown -18,311 per lot; selling on other days and buying the morning's direction both lost. Margin: a short straddle needs roughly 2.5-3 lakh a lot on expiry day (SEBI's extra 2% on expiry-day shorts); the paper account blocks 9% of the index value a leg. Paper only: nothing here can place an order.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "seller": true
@@ -482,13 +503,14 @@
     "max_open": 2,
     "max_trades_day": 2,
     "short_margin_pct": 9
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "seller_exp_dt": {
    "name": "Seller · expiry day · day type",
    "short": "The same, but skips the expiry days the 10:15 day-type read calls likely trend (p 45%+)",
    "explain": "3.15 seller engine (Mandeep, 29 Nov 2026: 'think like a best of world trader' -> 'okay go', paper only). On the Nifty's expiry day, at the close of the 10:15 bar: sell the ATM call and the ATM put of today's expiry, 1 lot each, each leg bought back if its price rises 50% above the sale, otherwise out at 15:15. Why (rules/seller.json): on 5 years of 1-minute option prices with every cost, the one edge that held on unseen days: train +647 a trade (181 days), validation +924 (55), holdout +617 (56), every year positive, worst day -7,244, max drawdown -18,311 per lot; selling on other days and buying the morning's direction both lost. Margin: a short straddle needs roughly 2.5-3 lakh a lot on expiry day (SEBI's extra 2% on expiry-day shorts); the paper account blocks 9% of the index value a leg. Paper only: nothing here can place an order. Challenger: on unseen days (Dec 2023 - Nov 2026) skipping the expiry days the 10:15 read called likely trend made +107,535 vs +93,685 with max drawdown -9,666 vs -15,004, better in both halves; it replaces the plain account only on your say-so after it beats it on the same live days.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "seller": true,
@@ -498,13 +520,14 @@
     "max_open": 2,
     "max_trades_day": 2,
     "short_margin_pct": 9
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "router": {
    "name": "Day Router",
    "short": "Every day, by the day type and the direction read: expiry-day straddle sell, or a call / put buy (paper)",
    "explain": "3.16 Day Router (Mandeep, 29 Nov 2026: 'day type kaisa bhi ho put ya call buy ya sell ... 3% ke liye system strict nahi karna hai ki trade hi na le darr ki wajah se balki smart banana hai'). At 10:15, 10:45 and 11:15 it reads the day type (lab/daytype.py) and the direction (lab/disha.py) of Nifty and Bank Nifty and takes one play per index per day (live/router.py, rules/router.json): Nifty's expiry day without a trend read: sell the ATM straddle; a confident direction read: buy the ATM call or put; at 11:15 with nothing better: a 1-lot buy on the direction read, so every day trades and is graded. While the direction read is on trial a buy is 1 lot. Router Lab, 5 years (721 days no read had seen, Dec 2023 - Nov 2026, on 5 lakh): +67 a day, 45% green days, max drawdown -84,238; the same plays sized at 30% of capital: -1,959 a day. The 3% line is shown as the target, not a cap. Paper only: nothing here can place an order.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "router": true,
@@ -515,13 +538,14 @@
     "max_trades_day": 4,
     "short_margin_pct": 9,
     "max_daily_loss_pct": 3
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "router_sells": {
    "name": "Day Router · sells only",
    "short": "The Router Lab's champion: only the expiry-day straddle sell (paper)",
    "explain": "3.16: the same reads and rules as the Day Router, only its selling play (rules/router.json variant sells_only). Router Lab, 5 years (721 unseen days, on 5 lakh): +300 a day, 72% of months green, max drawdown -19,332; it is the champion the full router has to beat. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "router": true,
@@ -532,62 +556,67 @@
     "max_trades_day": 4,
     "short_margin_pct": 9,
     "max_daily_loss_pct": 3
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "quality": {
    "name": "Quality pick",
    "short": "Only alerts the quality score puts above its bar, trailing exit",
    "explain": "3.19 (Mandeep, 2 Dec 2026): takes an alert only when its quality score (live/quality.py: how this alert type, on an index or a stock, at this time of day, has done before, its option 60 minutes later) is at or above the bar in rules/alert_quality.json, and the risk check says PASS. Exit: the trailing exit (stop 1.5 x the 5-minute ATR, trailing 2.5 x ATR), the only exit that made money on the paper record since 11 Nov. The same score decides which alerts would go to Telegram (shadow, Results -> Alert quality). Paper only, on trial: compare it with the main account and Trailing exit for 20 days before anything changes.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "quality": true,
     "risk_pass": true
    },
    "exit_style": "chand",
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_all": {
    "name": "System · one per option",
    "short": "Every option any account buys, once a day, 1 lot: the yardstick for the gates below",
    "explain": "3.26 (Mandeep, 3 Dec 2026: research -> 'banao sab ek saath'): follows every automatic buy of every account and of the main account, once per option per day, 1 lot, with the same exit as the trade it follows. The Paper page counts one idea several times when 8 accounts take the same option; this account counts it once, so it shows what the system as a whole really trades. Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days). It is the yardstick for the three gate accounts below (same trades minus what the gate leaves out). Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_first10": {
    "name": "System · first 10 a day",
    "short": "Follows only the first 10 different options the system buys each day",
    "explain": "3.26: the same as System · one per option, but only the first 10 different options of the day (research: SEBI's FY25-26 study links more trading to more losses; Taiwan's heavy day traders earn gross profits that don't cover costs). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); the first 10 a day: +Rs44,578 (194 trades, green 9 of 20 days); first 5 +Rs19,861, first 20 +Rs16,167. The setting was picked on those days, so these weeks are its test. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
     "day_cap": 10
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_spread": {
    "name": "System · tight spread",
    "short": "Follows only options whose bid-ask spread is small (stocks 0.5%, indices 0.8%)",
    "explain": "3.26: the same as System · one per option, but only when the option's spread at that moment is at most 0.5% of its price on a stock, 0.8% on an index (research: wider spreads on out-of-the-money and short-expiry options; India's retail options study). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); with this gate -Rs45,460 (246 trades, green 8 of 20) - the left-out trades lost -Rs1,42,467. A cost-% gate changed nothing (costs are a near-fixed % of the premium), so it was not built. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
     "max_spread_pct": 0.5,
     "max_spread_pct_index": 0.8
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_nomid": {
    "name": "System · no 11:00-12:30",
    "short": "Follows the system's trades except new entries from 11:00 to 12:30",
    "explain": "3.26: the same as System · one per option, without new entries from 11:00 to 12:30 (live record: the 11:00 hour lost -Rs1.35L on all accounts, negative on 11 of 14 days; research: volume and volatility are U-shaped, the market cools mid-day). Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); without 11:00-12:30 -Rs1,11,312 (left-out -Rs76,615). The Lab's 5 years do NOT confirm a midday effect for buying (every window loses about the same), so this is a weak candidate. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
@@ -596,13 +625,14 @@
      "12:30"
     ]
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_budget": {
    "name": "System · budget",
    "short": "All three gates together: first 10 a day, tight spread, no 11:00-12:30",
    "explain": "3.26: the three gates on one account. Checked before release on 20 recorded days (30 Oct - 2 Dec, 1,117 different options the accounts bought, 1 lot each, each with the exit of the first account that took it): all of them -Rs1,87,928 (green 6 of 20 days); spread + midday -Rs40,457 (193 trades, green 9 of 20); with the first 10 too -Rs20,285 (132 trades). Gates interact (the spread gate drops some good early trades), so each gate also has its own account. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
@@ -614,13 +644,14 @@
      "12:30"
     ]
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "model": {
    "name": "Model pick",
    "short": "Alerts the conviction model gives 35%+ to rise 20% before falling 20%",
    "explain": "3.26 (meta-labeling, research: Lopez de Prado): the alert decides the side, the conviction model (live/learn.py, gradient-boosted trees on every graded alert, retrained each evening on the days before, already on every alert as model_p) decides take or skip. Takes any directional alert with an option when model_p >= 35% and the risk check says PASS; at most 10 a day. Checked before release: on 15 past days its live readings had AUC 0.77 (0.60-0.85 every day); 50%+ readings reached +20% first 62% of the time vs 15% for the rest. Paper trades with model_p 35-50%: +Rs69,365 (47 trades, all accounts) but 50%+: -Rs24,736 (11 trades), so not proven on money yet. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 35,
@@ -629,13 +660,14 @@
    },
    "paper": {
     "max_trades_day": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "trail_situation": {
    "name": "Trailing · situation",
    "short": "Trailing exit plus premium locks: give-back lock off trend days, premium trail on expiry-day options",
    "explain": "3.26 (research: Kaminski & Lo - a stop helps only when prices trend; so one exit cannot fit every day): the trailing account's trades with two premium locks. Once the option is +20%, it is sold if it gives back half its best gain - except while today's day-type read calls a trend day its way. An option expiring today: once +40%, it keeps 60% of its best gain (23 Nov: Bank Nifty PE +79% in 4 minutes, then the full stop). Checked on 20 recorded days (1,117 options, 1 lot): the give-back lock about the same (-Rs1,82,488 vs -Rs1,87,928), the expiry trail worse on 35 trades (-Rs12,061 vs -Rs8,822); breakeven-after-+10% and half-at-+10% were worse still and were not built. On trial, not proven. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "same_as_main": true,
@@ -655,13 +687,14 @@
      "expiry_only": true
     }
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_keep50": {
    "name": "System · profit keeper",
    "short": "The system's trades, but once a trade has a real profit it never gives back more than half of its best",
    "explain": "3.27 (Mandeep, 3 Dec 2026: 'trade ne profit kamaya ... peak se kam se kam 60% book karle ... pehle profit book karlo'): follows every option the system buys (once per option; it may take the same option again after its own exit), 1 lot, the same exit, plus the profit keeper: once the trade's best profit after every cost reaches 10 x its round-trip costs, it is sold when the profit falls to half of that best. Checked before release on 20 recorded days (1,050 different options the accounts bought, 1 lot each, the exit of the first account that took it, minute bids): all of them -Rs1,48,381; with this keeper -Rs99,232 (+Rs49,149: stocks +Rs55,462, indices -Rs6,313; both halves of the days better; 289 trades exited early: Rs1,51,454 -> Rs2,00,602). Keeping 60% instead: +Rs2,644; 70%: -Rs4,646 to -Rs6,552. The setting was picked on those days, so these weeks are its test. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
@@ -672,13 +705,14 @@
      "arm_costs": 10,
      "keep": 0.5
     }
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_keep70": {
    "name": "System · keeper 70% + stall",
    "short": "Keeps 70% of the best profit, and books when the price stalls near its best without strength",
    "explain": "3.27, Mandeep's own idea as he said it: follows every option the system buys (may take it again after its own exit), 1 lot, the same exit, plus: once the best profit after costs reaches 6 x the round-trip costs, sold at 70% of that best; and if 10 minutes pass without a new best while the profit is still 70%+ of it and the stock's order flow or last 5 minutes no longer push its way, booked there. Checked before release on 20 recorded days (1,050 different options the accounts bought, 1 lot each, the exit of the first account that took it, minute bids): all of them -Rs1,48,381; this version -Rs1,73,752 (-Rs25,370): the stall exit cut trades that went on to make more (the stall exit alone -Rs28,249). Kept on trial because it is the way Mandeep wants to trade; the scoreboard shows it next to System · profit keeper. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
@@ -691,13 +725,14 @@
      "stall_min": 10,
      "near": 0.7
     }
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "inplay": {
    "name": "In play · first move",
    "short": "The first momentum alert of each stock on today's 09:20 in-play list, with the profit keeper",
    "explain": "3.27 (Mandeep: 'achhe moves nahi chodne kisi bhi haal mein'): at 09:20 the 10 F&O stocks most likely to make today's big moves (live/inplay.py: today's move, volume pace and last 5 minutes, ranked among all F&O stocks). This account takes the first momentum alert (sharp move, ORB, day high / low, volume surge, PDH break, beyond priced, OI build-up, CPR breakout, unusual options, order flow) of each of them, strength 2+, risk check PASS, one trade per stock a day, at most 10 a day; base exit plus the profit keeper (half of the best profit once it is 10 x costs). Checked on 11 recorded days: the first momentum alert after 09:20 on a top-10 stock reached +20% on its option within the hour 28% of the time vs 20% on other stocks, but fell 20% first 17% vs 12% (bigger moves both ways); the system alerted every one of the day's top-10 movers the right way, yet the accounts traded only 31% of them (those made +Rs2.98L). Paper trades already taken on top-20 in-play stocks: +Rs4,314 on 82 vs -Rs55,788 on 599 for the rest. Not proven. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "in_play": true,
@@ -724,37 +759,40 @@
      "keep": 0.5
     },
     "max_trades_day": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_out_ib": {
    "name": "System · not inside the 1st-hour range",
    "short": "The system's trades, except entries after 10:15 while the price is inside the first-hour range (no-trade zone)",
    "explain": "3.29 (Mandeep, 3 Dec 2026: no-trade zones, consolidation ranges -> 'bana bhai bana'): follows every option the system buys (once per option per day), 1 lot, the same exit, except after 10:15 while the underlying is inside its 09:15-10:15 range. Checked before release on our paper trades with every symbol's minute bars (11 recorded days, 1 lot each, the first account's exit): inside the range -Rs470 a trade (167) vs -Rs252 outside (217). On 5 years of Nifty / Bank Nifty the range breaks later on 95-96% of days, so waiting for the break costs little. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
     "skip_inside_ib": true
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "sys_calm": {
    "name": "System · calm last hour",
    "short": "The system's trades, only when the underlying's last hour moved at most 1% (no chasing a wild hour)",
    "explain": "3.29: follows every option the system buys (once per option per day), 1 lot, the same exit, only when the underlying's last 60 minutes ranged at most 1% of its price. Checked before release on our paper trades with every symbol's minute bars (11 recorded days, 1 lot each, the first account's exit): calm hour -Rs7,997 on 260 trades vs -Rs1,20,485 on 260 after a wilder hour; measured against each symbol's own usual hourly range the pattern was not clean, so this mostly means 'don't chase a symbol in a wild hour'. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "follow": true,
     "max_hour_range_pct": 1.0
    },
-   "paper": {}
+   "paper": {},
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "best_buy": {
    "name": "Best buy · model 50+, chart stop, 55% floor + 5-min reversal",
    "short": "Alerts the conviction model gives 50%+, one per stock; stop on a 5-minute close past the chart level (cap -30%); a far stop needs 2x reward; keeps at least 55% of the best gain and exits on a 5-minute reversal",
    "explain": "3.30 / 3.30.1 (Mandeep, 3 Dec 2026: '1 single best option buying account ... trail exit or agar peak se reversal ho toh confirmation ... minimum 55% of profit ... jo best time frame ho' and 'stop loss chart ke level se ho naa ki fix percentage se taaki liquidity sweep trap mein ... na fase. bas 30% se zada na ho or agar sl 20% ya us se zada door toh minimum risk ke double ki umeed honi chahiye'). Entry: any directional alert with model_p >= 50 (the conviction model, live/learn.py), except the alert types that lost on 22 live days (unusual_options, trend_rider, volume_surge, setup_ema_pullback, order_flow); the alert's chart stop (the named level past which the idea is wrong) must be on the right side of the price; if that stop is 20%+ away on the option (delta 0.5 x the distance / the premium), the chart's reward must be 2x the risk or more, else no trade. One trade per stock a day, at most 15 a day and 15 open; its own sizing (capital set in the app x 1.8% at risk over the 30% cap = about Rs30K a trade on Rs5L), not the main risk check (which blocked 348 of the 381 model 50+ alerts). Exit: out on a 5-minute candle CLOSE past the chart stop (a quick sweep through the level does not count); the premium stop only as the cap, -30%; once +10%, out if the gain falls to 55% of its best; once +10%, out when a 5-minute candle closes below the previous candle's low (call) / above its high (put); else the day's exit time. Checked before release on 11 recorded days (6 Nov - 2 Dec; minute asks / bids, 0.5% costs, Rs30K a trade, the first 15 alerts a day, one per stock, 200 orderings of alerts in the same second): +13.1% a trade, about Rs17.9K a day over the 16 live days (10-90%: Rs15.1K-21.5K; Rs10.9K without 19 Nov), 7 of 11 signal days green; the same without the 2x rule +5.8% (4 of 11 green). The fixed -20% stop with the same rule did +14.4% (account Best buy · fixed -20% stop runs next to it to compare); a stop on a touch of the level instead of a close did slightly worse. Not proven. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 50,
@@ -816,13 +854,14 @@
     "after_mult": 0.5,
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "best_buy_dual": {
    "name": "Best buy · dual chart (spot + option hand-off)",
    "short": "Best buy's entries, sizing and spot rules; on the option's own price: keeps 55% of the best gain from +10% and 85% from +45%, a climax floor, spot-option divergence, floors counted after 2 s (index) / a minute's last price (stock), a 20-minute dead-trade cut, stock options capped at -20%",
    "explain": "3.45 (Mandeep, 8 Dec 2026, from his Gemini discussion and its spec: 'spot or option dono ke charts saath lekar chalo taaki max profit booking ho sake peak ke baad or reversal aane par bhi loss naa jaaye'). The challenger to Best buy on the SAME trades: same alerts (model 50+, the 2x rule, one per stock), same sizing, same spot rules (stop on a 5-minute close past the chart level, the 5-minute reversal close once +10%), same -30% cap. Added on the option's own price (lab/handoff_exit.py), as the spec's stages: keep 55% of the best gain from +10% (stage 2, as Best buy) and 85% from +45% (stage 3); a minute that jumps over 2.2x the average minute move at a new best lifts a floor to the middle of that jump; when the stock / index makes a new best while the option stays under its own best, keep 90%; an option floor counts after 2 seconds below it (index) or on a minute's last price (stock); after 20 minutes, if the chart has not gone 0.3x its risk our way and the option is red, out; stock options capped at -20%. Checked before release (app's code, 42 Best buy trades on 11 recorded days, 6 Nov - 7 Dec, same entries): Best buy +Rs2,30,973, this one +Rs1,92,469 (-Rs38.5K). Trades that ran past +45% (9): -Rs48.5K, the 85% lock cut the biggest runners (INDIGO peak +137%: +Rs11.7K vs +Rs45.3K; DIVISLAB -Rs19.1K, IDFCFIRSTB -Rs14.3K) though it kept more on NIFTY 9 Nov (+Rs21K); trades that stayed under +45% (9): +Rs33.1K (the floor counted after 2 s / a minute's close, and the divergence keep); the stock cap -Rs14.3K, the climax floor -Rs11.5K, the no-move cut +Rs2.8K. Best buy's own rules were picked on these same days, so the replay leans its way: live days decide. Paper only.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 50,
@@ -902,13 +941,14 @@
     "after_mult": 0.5,
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "best_buy_pct": {
    "name": "Best buy · fixed -20% stop (to compare)",
    "short": "Best buy's entries and its 2x rule, with a fixed -20% premium stop instead of the chart-level stop",
    "explain": "3.30.1: the same alerts, the same chart rule (a stop 20%+ away on the option needs 2x reward) and the same 55% floor + 5-minute reversal as Best buy, but the stop is a fixed -20% on the premium, as Best buy had in 3.30. Runs next to it so live days show which stop works: on 11 recorded days this one did +14.4% a trade vs +13.1% for the chart-level stop (both with the 2x rule; 8 vs 7 of 11 signal days green). Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 50,
@@ -970,13 +1010,14 @@
     "after_mult": 0.5,
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "best_buy_re": {
    "name": "Best buy · re-entry",
    "short": "Best buy, and it may take the same stock again after its trade there has closed",
    "explain": "3.30.2 (Mandeep, 3 Dec 2026: 'humein agar lagega toh baad mein fir same trade le lenge profit booking ke baad agar fir moka mile'): exactly Best buy (model 50+, the chart stop and its 2x rule, 55% floor, 5-minute reversal), but after a trade on a stock has closed a new alert on it may open another (never two open on one stock). Honest replay with the app's own code on the last 5 recorded days (25, 27, 30 Nov, 1, 2 Dec; the alerts as scored live, recorded minute prices): Best buy 3 trades +Rs6,177; this one 9 trades (7 won) +Rs8,928, all NIFTY options, the extra 6 on 1 Dec. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 50,
@@ -1038,13 +1079,14 @@
     "after_mult": 0.5,
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "best_buy40": {
    "name": "Best buy · 40+ and re-entry",
    "short": "Best buy with re-entry, from a model score of 40 instead of 50",
    "explain": "3.30.2: Best buy · re-entry taking model scores from 40. In the same honest replay of the last 5 recorded days: 13 trades (11 won) +Rs25,856, every one a NIFTY option, none on 25 Nov or 2 Dec. But on the 16-day bracket test (+20% before -20% in 60 min) scores 40-49 were weak (+1.4% a trade after costs vs +4.1% for 50+), so this runs next to Best buy instead of changing it. Paper only. 3.30.3 sizing (Mandeep: 'minimum 3 lot's par trade karo taaki 5L par minimum 15K ban paaye ... high confidence trades ... miss na ho'): at least 3 lots, about Rs50K a trade (3% of capital at risk over the stop, capped at 10% of capital; an expensive lot is cut to what fits, never below 1, so a trade is smaller, not missed); the day stops after a 6% loss. Replay of the last 5 days at this size: Best buy +Rs13,449, re-entry +Rs20,603, 40+ re-entry +Rs67,583 (worst trade -Rs17,446); only one trade was ever open at a time. 3.30.4 lots by confidence (Mandeep: '5L ka capital hai toh confidence ke hisab se lots lo ... loss kam karna hai'): confidence is the chart's reward / risk (levels.rr), which sorted Best buy's trades on 16 days (rr < 2: +1-2% a trade; 2-2.5: +14.8%; 2.5+: +20-25%) while the model score above 50 did not. Share of capital a trade: rr 2.5+ 15%, 2-2.5 10%, below 2 5%; from 12:00 half that, and half again for an option expiring today (entries after 12:00 lost on those days; 1 Dec 13:25 an expiring NIFTY put lost 35% on a 25-point move). At least 3 lots only while the share is 10%+. On the 16 days (one per stock, first 15 a day, 200 orderings): about the same money in use as a flat Rs50K, +Rs33.4K a day vs +29.8K, worst single trade -27K vs -39K.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "min_model_p": 40,
@@ -1106,13 +1148,14 @@
     "after_mult": 0.5,
     "expiry_after_mult": 0.5,
     "min_lots_from_pct": 10
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "mvpick_strict": {
    "name": "Multiverse pick · strict",
    "short": "Takes only the multiverse's strict picks (a day counts once, most days green)",
    "explain": "3.31 (5 Dec 2026 research, Mandeep: 'saare banao'): the Multiverse pick account lost (30 trades, -Rs9,134) and its best pick traded on only 5 of 14 days, the gain coming from 19 and 23 Nov; the strict rule's picks (lab/multiverse.py 2.83: every day counts once, most of a pick's days must be green before it counts) did -0.5% a trade in the same check, close to flat. This runs the strict picks next to the usual ones instead of replacing them: same strike and exit as the pick, 1 lot, its own rules. When nothing passes the strict rule it takes nothing. Paper only, on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "multiverse": "strict"
@@ -1120,13 +1163,14 @@
    "paper": {
     "max_open": 3,
     "max_trades_day": 6
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "fusion_pick": {
    "name": "Fusion pick",
    "short": "Takes only setups the Fusion Lab passed on days it never saw",
    "explain": "3.35 (Mandeep, 5 Dec 2026: 'fusion engine ... alag alag combos ... alag alag fusions ke trade setups ... replay karke ... ek tab mein'): every night the Fusion Lab (lab/fusionlab.py) tries every alert type and every fact (the signal's own, the market and the stock at that minute, the alert's reads and transcript votes, news, the moment record) alone and in pairs, plus the AI's 2-3 fact ideas, under each entry delay and exit, on the recorded days' real bid / ask. A setup is picked on the first 60% of the days only and must then make money on the later days it never saw (Bonferroni for how many were judged, every day counted once). This account takes a live signal only when it matches one of those passes, with that setup's entry and exit, 1 lot, its own rules. When nothing has passed it takes nothing. Paper only, on trial.",
-   "on": true,
+   "on": false,
    "capital": null,
    "pick": {
     "multiverse": "fusion"
@@ -1134,7 +1178,465 @@
    "paper": {
     "max_open": 3,
     "max_trades_day": 6
-   }
+   },
+   "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
+  },
+  "five_conviction": {
+   "name": "A · Conviction",
+   "short": "Alerts the conviction model rates 50%+ (one per stock a day), chart stop, both-chart exit",
+   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: any directional alert the conviction model (live/learn.py) gives 50%+, except the alert types that lost on 22 live days, one trade per stock a day. Why: the strongest lead we have (model 50%+ alerts hit +20% before -20% in 65% of 359 cases; Best buy +13.1% a trade on 11 recorded days, not proven). Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "on": true,
+   "capital": null,
+   "five": true,
+   "pick": {
+    "min_model_p": 50,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 15,
+    "max_trades_day": 15,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ]
+     ],
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   },
+   "review": "show"
+  },
+  "five_zones": {
+   "name": "B · Conviction + no-trade zones",
+   "short": "A's entries, but never inside the first-hour range after 10:15, never 11:00-12:30, never against a trend day",
+   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: A's alerts, minus three no-trade zones: after 10:15 while the stock / index is still inside its 09:15-10:15 range (inside the range -Rs470 a trade vs -Rs252 outside on 11 days), 11:00-12:30 (124 entries 11:00-12:00 lost Rs1.35L, win 15%, red on 11 of 14 days), and against today's trend-day read. A vs B shows what the zones are worth on the same alerts. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "on": true,
+   "capital": null,
+   "five": true,
+   "pick": {
+    "min_model_p": 50,
+    "skip_kinds": [
+     "unusual_options",
+     "trend_rider",
+     "volume_surge",
+     "setup_ema_pullback",
+     "order_flow"
+    ],
+    "first_per_sym": true,
+    "skip_inside_ib": true,
+    "skip_window": [
+     "11:00",
+     "12:30"
+    ],
+    "skip_against_trend_day": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 10,
+    "max_trades_day": 10,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ]
+     ],
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   },
+   "review": "show"
+  },
+  "five_index": {
+   "name": "C · Index price action",
+   "short": "Nifty / Bank Nifty and other index options only: breakouts, level breaks, VWAP and chart patterns, outside the zones",
+   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: index options only (cheaper to trade: index paper trades lost Rs24.6K with 37% wins vs stocks Rs2.59L with 28%), price-action alerts only (opening range, day high / low, previous-day high, CPR, VWAP, sharp move, chart patterns at levels), strength 2+, not inside the first-hour range after 10:15, not against the trend day. No model needed. Up to 6 trades a day, 2 open. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "on": true,
+   "capital": null,
+   "five": true,
+   "pick": {
+    "segment": "index",
+    "kinds": [
+     "orb",
+     "day_high",
+     "day_low",
+     "sharp_move",
+     "beyond_priced",
+     "vwap_cross",
+     "setup_pdh_break",
+     "setup_cpr_breakout",
+     "setup_vwap_reclaim",
+     "pattern_breakout_retest",
+     "pattern_candle_at_level",
+     "pattern_flag",
+     "pattern_triangle",
+     "pattern_double_bottom",
+     "pattern_double_top",
+     "pattern_head_shoulders",
+     "pattern_inv_hs",
+     "confluence"
+    ],
+    "min_severity": 2,
+    "skip_inside_ib": true,
+    "skip_against_trend_day": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 2,
+    "max_trades_day": 6,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ]
+     ],
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   },
+   "review": "show"
+  },
+  "five_inplay": {
+   "name": "D · In-play movers",
+   "short": "The first momentum alert of each stock on today's 09:20 in-play list (the day's likely big movers)",
+   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: the 10 F&O stocks most likely to make today's big moves (live/inplay.py, ranked at 09:20); the first momentum alert of each (sharp move, ORB, day high / low, previous-day high, beyond priced, OI build-up, CPR breakout), strength 2+, one per stock. Why: Mandeep's 'achhe moves nahi chodne'; the system alerted every top-10 mover the right way, but the accounts traded only 31% of them (those made +Rs2.98L); trades on in-play stocks +Rs4.3K on 82 vs -Rs55.8K on 599 others. No model needed. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "on": true,
+   "capital": null,
+   "five": true,
+   "pick": {
+    "in_play": true,
+    "first_per_sym": true,
+    "min_severity": 2,
+    "kinds": [
+     "sharp_move",
+     "orb",
+     "day_high",
+     "day_low",
+     "setup_pdh_break",
+     "beyond_priced",
+     "oi_buildup",
+     "setup_cpr_breakout"
+    ],
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 10,
+    "max_trades_day": 10,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ]
+     ],
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   },
+   "review": "show"
+  },
+  "five_breakout": {
+   "name": "E · Stock breakouts with the trend",
+   "short": "Stock options on clean level breaks (opening range, day high / low, previous-day high, CPR, flags, retests), with the day's trend, outside the zones",
+   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: stock options only, break-of-level alerts only (breaks beat bounces on the recorded days), strength 2+, one per stock, not inside the first-hour range after 10:15, not 11:00-12:30, not against today's trend-day read. No model needed, so it trades from the first day. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "on": true,
+   "capital": null,
+   "five": true,
+   "pick": {
+    "segment": "stock",
+    "kinds": [
+     "orb",
+     "day_high",
+     "day_low",
+     "setup_pdh_break",
+     "setup_cpr_breakout",
+     "beyond_priced",
+     "pattern_breakout_retest",
+     "pattern_flag",
+     "pattern_triangle"
+    ],
+    "min_severity": 2,
+    "first_per_sym": true,
+    "skip_inside_ib": true,
+    "skip_window": [
+     "11:00",
+     "12:30"
+    ],
+    "skip_against_trend_day": true,
+    "own_risk": true
+   },
+   "chart_rr": {
+    "far_pct": 20,
+    "min_rr": 2,
+    "delta": 0.5,
+    "level_stop": true,
+    "tf_min": 5
+   },
+   "exit_list": [
+    null,
+    30,
+    400,
+    10,
+    0.55
+   ],
+   "paper": {
+    "max_open": 10,
+    "max_trades_day": 10,
+    "risk_pct": 3,
+    "stop_pct": 30,
+    "cooloff_min": 0,
+    "reversal": {
+     "tf_min": 5,
+     "arm_pct": 10
+    },
+    "min_lots": 3,
+    "max_lots": 50,
+    "max_trade_pct": 15,
+    "max_daily_loss_pct": 6,
+    "handoff": {
+     "slabs": [
+      [
+       10,
+       0.55
+      ]
+     ],
+     "div": 0.9,
+     "persist_s": 2,
+     "nomove_min": 20,
+     "nomove_r": 0.3
+    }
+   },
+   "conf_size": {
+    "tiers": [
+     [
+      2.5,
+      15
+     ],
+     [
+      2.0,
+      10
+     ],
+     [
+      0,
+      5
+     ]
+    ],
+    "after": "12:00",
+    "after_mult": 0.5,
+    "expiry_after_mult": 0.5,
+    "min_lots_from_pct": 10
+   },
+   "review": "show"
   }
+ },
+ "five": {
+  "since": "2026-12-11",
+  "ids": [
+   "five_conviction",
+   "five_zones",
+   "five_index",
+   "five_inplay",
+   "five_breakout"
+  ],
+  "why": "3.52: the five candidate accounts (Mandeep, 11 Dec 2026). The other accounts are switched off with their records kept; the main account stays as the measuring stick. The final one is picked from these five on the fresh record."
  }
 }

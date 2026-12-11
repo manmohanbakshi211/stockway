@@ -528,7 +528,8 @@ def static_checks(cfg: dict | None = None) -> list:
     try:                                                  # 3.30: Best buy account (model 50+, 55% floor, 5-min reversal)
         from live import paper as _pp30
         bb30 = (_bk.cfg().get("books") or {}).get("best_buy") or {}
-        ok30 = (bool(bb30.get("on")) and (bb30.get("pick") or {}).get("min_model_p") == 50
+        ok30 = ((bool(bb30.get("on")) or "3.52" in str(bb30.get("retired_by") or ""))   # 3.52: off, its parts live on in the five
+                and (bb30.get("pick") or {}).get("min_model_p") == 50
                 and (bb30.get("pick") or {}).get("own_risk") is True and bb30.get("exit_list") == [None, 30, 400, 10, 0.55]
                 and (bb30.get("chart_rr") or {}).get("level_stop") is True and (bb30.get("chart_rr") or {}).get("min_rr") == 2
                 and ((bb30.get("paper") or {}).get("reversal") or {}).get("tf_min") == 5
@@ -542,6 +543,23 @@ def static_checks(cfg: dict | None = None) -> list:
                       ok30, "Best buy + three to compare (fixed -20% stop, re-entry, 40+ with re-entry); own sizing from the capital set in the app; paper only"))
     except Exception as e:
         out.append(_c("best_buy", "Best buy account", False, f"could not load: {e}"))
+    try:                                                  # 3.52: the five candidate accounts (Mandeep, 11 Dec 2026)
+        import json
+        j52 = _bk.cfg()
+        ids52 = (j52.get("five") or {}).get("ids") or []
+        bk52 = j52.get("books") or {}
+        on52 = sorted(k for k, b in bk52.items() if b.get("on", True))
+        ok52 = (len(ids52) == 5 and on52 == sorted(ids52)
+                and all((bk52[k].get("paper") or {}).get("handoff") and (bk52[k].get("paper") or {}).get("reversal")
+                        and (bk52[k].get("chart_rr") or {}).get("level_stop") and bk52[k].get("exit_list") == [None, 30, 400, 10, 0.55]
+                        and bk52[k].get("review") == "show" for k in ids52)
+                and len({json.dumps(bk52[k].get("pick"), sort_keys=True) for k in ids52}) == 5
+                and hasattr(_bk.Books, "_zone_why"))
+        out.append(_c("five_accounts", "Five paper accounts: A conviction, B + no-trade zones, C index price action, D in-play "
+                                       "movers, E stock breakouts; one exit on both charts (3.52)",
+                      ok52, f"{len(on52)} accounts on, {len(bk52) - len(on52)} switched off with their records kept; paper only"))
+    except Exception as e:
+        out.append(_c("five_accounts", "Five paper accounts", False, f"could not load: {e}"))
     try:                                                  # 3.31: big move ahead (shadow reading on every alert)
         from lab import bigmove as _bm31, proc as _pr31
         from live import bigmove as _lbm31
@@ -649,7 +667,7 @@ def static_checks(cfg: dict | None = None) -> list:
         from live.paper import PaperBook as _pb27
         bk27 = _bk.cfg().get("books") or {}
         es27 = inspect.getsource(_eng.LiveEngine)
-        keep = [k for k, v in bk27.items() if (v.get("paper") or {}).get("keeper") and v.get("on", True)]
+        keep = [k for k, v in bk27.items() if (v.get("paper") or {}).get("keeper") and (v.get("on", True) or "3.52" in str(v.get("retired_by") or ""))]   # 3.52: off, kept
         ok27 = (bool(keep) and hasattr(_pb27, "_keeper") and "self._keeper(t, px, now)" in inspect.getsource(_pb27._update)
                 and "self._inplay_tick(now, open_)" in es27 and 'a["data"]["inplay"] = ipr' in es27
                 and "self.books.facts = lambda sym: self.metrics.get(sym)" in es27 and bool(_ip27.cfg().get("top_n")))
@@ -662,7 +680,7 @@ def static_checks(cfg: dict | None = None) -> list:
         from live import excursion as _ex26, quality as _q26
         from lab.exits import LivePlan as _lp26
         bk26 = _bk.cfg().get("books") or {}
-        fol = [k for k, v in bk26.items() if (v.get("pick") or {}).get("follow") and v.get("on", True)]
+        fol = [k for k, v in bk26.items() if (v.get("pick") or {}).get("follow") and (v.get("on", True) or "3.52" in str(v.get("retired_by") or ""))]   # 3.52: off, kept
         es26 = inspect.getsource(_eng.LiveEngine)
         ok26 = (len(fol) >= 1 and hasattr(_bk.Books, "followed") and "self.paper.after_open = self.books.followed" in es26
                 and "excursion" in es26 and hasattr(_ex26, "build") and "model" in _q26.LISTS
@@ -759,7 +777,7 @@ def static_checks(cfg: dict | None = None) -> list:
     try:                                             # 3.15: seller engine (expiry-day straddle sell, paper only)
         from live import seller as _sl, books as _bk15, chartdata as _cd15
         sc15 = _sl.cfg()
-        acc15 = [k for k, v in (_bk15.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("seller") and v.get("on", True)]
+        acc15 = [k for k, v in (_bk15.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("seller") and (v.get("on", True) or "3.52" in str(v.get("retired_by") or ""))]   # 3.52: off, kept
         ok15 = (bool(sc15.get("syms")) and 0 < float(sc15["stop_pct"]) <= 100 and bool(acc15)
                 and "self._seller(sym, m, now, slot, emit)" in inspect.getsource(_cd15.ChartData._factory))
         out.append(_c("seller_engine", "Seller engine: Nifty expiry-day straddle sell (3.15, paper only)", ok15,
@@ -772,7 +790,7 @@ def static_checks(cfg: dict | None = None) -> list:
         from live import router as _rt16, books as _bk16, chartdata as _cd16, engine as _en16
         from lab import disha as _ds16, proc as _pr16
         rc16, dc16 = _rt16.cfg(), _ds16.cfg()
-        acc16 = [k for k, v in (_bk16.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("router") and v.get("on", True)]
+        acc16 = [k for k, v in (_bk16.cfg().get("books") or {}).items() if (v.get("pick") or {}).get("router") and (v.get("on", True) or "3.52" in str(v.get("retired_by") or ""))]   # 3.52: off, kept
         fsrc = inspect.getsource(_cd16.ChartData._factory)
         bad16 = [v for v in ((_bk16.cfg().get("books") or {})[k]["pick"].get("variant") for k in acc16)
                  if v and v not in (rc16.get("variants") or {})]

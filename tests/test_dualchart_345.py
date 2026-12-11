@@ -128,7 +128,7 @@ def test_option_bars_and_recorded_minutes():
 def test_the_challenger_account_is_best_buy_plus_the_hand_off():
     bs = json.loads(Path("rules/paper_books.json").read_text())["books"]
     bb, du = bs["best_buy"], bs["best_buy_dual"]
-    assert du["on"] and du["pick"] == bb["pick"] and du["chart_rr"] == bb["chart_rr"] and du["exit_list"] == bb["exit_list"]
+    assert (du["on"] or "3.52" in du.get("retired_by", "")) and du["pick"] == bb["pick"] and du["chart_rr"] == bb["chart_rr"] and du["exit_list"] == bb["exit_list"]
     assert du["conf_size"] == bb["conf_size"]
     assert {k: v for k, v in du["paper"].items() if k != "handoff"} == bb["paper"]
     assert du["paper"]["handoff"]["slabs"] == [[10, 0.55], [45, 0.85]] and "Rs38.5K" in du["explain"]

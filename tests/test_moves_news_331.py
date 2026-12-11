@@ -162,4 +162,4 @@ def test_strict_multiverse_account_reads_the_strict_picks(tmp_path):
         pytest.skip("Books takes no data_dir here")
     assert bs.mv_picks()[0]["words"] == "usual" and bs.mv_picks("strict")[0]["words"] == "strict"
     spec = json.loads(__import__("pathlib").Path("rules/paper_books.json").read_text())["books"]["mvpick_strict"]
-    assert spec["pick"]["multiverse"] == "strict" and spec["on"]
+    assert spec["pick"]["multiverse"] == "strict" and (spec["on"] or "3.52" in spec.get("retired_by", ""))   # 3.52: off, kept

@@ -1,0 +1,35 @@
+"""3.52: the tests of the older paper accounts run with the accounts file as it was before 3.52 (the 45 accounts on,
+the five new ones off): the gun and those bullets must keep working, because "on": true brings any of them back.
+A test module that checks the real file sets REAL_BOOKS = True (tests/test_five_352.py, tests/test_no_clash.py)."""
+import copy
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _accounts_as_before_352(request, monkeypatch):
+    if getattr(request.module, "REAL_BOOKS", False):
+        yield
+        return
+    from live import books
+
+    real = books.cfg
+    memo = {}
+
+    def cfg():
+        c = real()
+        if not c.get("five"):
+            return c
+        if memo.get("src") is not c:
+            d = copy.deepcopy(c)
+            five = set(d["five"]["ids"])
+            for k, b in (d.get("books") or {}).items():
+                if k in five:
+                    b["on"] = False
+                elif "3.52" in str(b.get("retired_by") or ""):
+                    b["on"] = True
+            memo.update(src=c, out=d)
+        return memo["out"]
+
+    monkeypatch.setattr(books, "cfg", cfg)
+    yield

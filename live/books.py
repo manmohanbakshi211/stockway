@@ -256,6 +256,8 @@ class Books:
                 ds = self.day_state(bid, state, now) if (sp.get("day_target_pct") or sp.get("day_stop_pct")
                                                           or sp.get("compound")) else None
                 why = ("the main account did not take it" if not main else None) if mirror else self.pick(bid, a, ds)
+                if why is None and not mirror:            # 3.52: segment and no-trade zones (the followers' bullets)
+                    why = self._zone_why(sp.get("pick") or {}, a, now, bk)
                 if why is None:
                     own = bool((sp.get("pick") or {}).get("own_risk"))
                     risk = {"verdict": "PASS", "own": True, "lots": self._conf_lots(bk, a, state, now, sp["conf_size"])
@@ -303,6 +305,32 @@ class Books:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an alert: {e}")
         return out
+
+    def _zone_why(self, p: dict, a: dict, now: dt.datetime, bk) -> str | None:
+        """3.52 (Mandeep, 11 Dec 2026: "kab entry leni hai kaha no trade zone hai"): for accounts that take alerts, the
+        same bullets the follower accounts use (3.26 / 3.29), from rules/paper_books.json pick:
+        segment "index" | "stock" (which options), skip_window ["HH:MM", "HH:MM") (no new entries), skip_inside_ib
+        (after 10:15, not while the underlying is inside its 09:15-10:15 range), max_hour_range_pct (not after a wild
+        last hour). None = no zone says no."""
+        seg = p.get("segment")
+        if seg in ("index", "stock"):
+            is_idx = a.get("sym") in bk._index_syms(a)
+            if seg == "index" and not is_idx:
+                return "index options only"
+            if seg == "stock" and is_idx:
+                return "stock options only"
+        hm = (now.astimezone(IST) if now.tzinfo else now).strftime("%H:%M")
+        w = p.get("skip_window")
+        if w and str(w[0]) <= hm < str(w[1]):
+            return f"no new entries {w[0]}-{w[1]} (no-trade zone)"
+        if p.get("skip_inside_ib") or p.get("max_hour_range_pct") is not None:
+            z = self.zones(a.get("sym")) if self.zones else None
+            if p.get("skip_inside_ib") and z and z.get("inside_ib"):
+                return "inside the first-hour range (no-trade zone)"
+            bp = ((z or {}).get("box") or {}).get("pct")
+            if p.get("max_hour_range_pct") is not None and bp is not None and bp > float(p["max_hour_range_pct"]):
+                return f"wild last hour ({bp:.2f}% range, above {float(p['max_hour_range_pct']):g}%)"
+        return None
 
     @staticmethod
     def _conf_lots(bk, a: dict, state, now: dt.datetime, cs: dict) -> int | None:

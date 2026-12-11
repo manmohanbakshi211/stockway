@@ -103,6 +103,6 @@ def test_fusion_account_reads_the_lab_passes(tmp_path):
     bs = BK.Books("upstox", Store(tmp_path / "t.db"), {"capital": 500000, "kinds": ["orb"]}, None, log=lambda m: None, data_dir=tmp_path)
     assert bs.mv_picks("fusion")[0]["filter"]["all"][0]["kind"] == "orb"
     spec = json.loads(open("rules/paper_books.json").read())["books"]["fusion_pick"]
-    assert spec["pick"]["multiverse"] == "fusion" and spec["on"]
+    assert spec["pick"]["multiverse"] == "fusion" and (spec["on"] or "3.52" in spec.get("retired_by", ""))   # 3.52: off, kept
     from lab import proc
     assert "fusion" in proc.JOBS

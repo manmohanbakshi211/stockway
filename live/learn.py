@@ -244,6 +244,8 @@ class Ranker:
                       key=lambda r: r["ts"])
         days = sorted({r["day"] for r in rows})
         if len(rows) < MIN_TRAIN:
+            if self._keep_trusted({"n": len(rows), "days": len(days), "why": f"needs {MIN_TRAIN} graded alerts"}):
+                return self.info
             self.info = {"trained": False, "n": len(rows), "days": len(days), "need": MIN_TRAIN}
             return self.info
         try:
@@ -291,6 +293,8 @@ class Ranker:
             info["trained"] = bool(auc >= TRUST_AUC and len(days) >= MIN_DAYS)
             info["why"] = ("trusted" if info["trained"] else
                            f"needs {MIN_DAYS}+ days (has {len(days)})" if len(days) < MIN_DAYS else f"holdout AUC {auc:.2f} < {TRUST_AUC}")
+            if not info["trained"] and self._keep_trusted({k: info[k] for k in ("n", "days", "auc", "why")}):
+                return self.info
             final = make_model("hgb" if best == "hgb_plus" else best, cols).fit(X, y)  # every day, for live predictions
             self.cuts = np.quantile(final.predict_proba(X)[:, 1], np.linspace(0, 1, 101))
             self.model, self.info = final, info
@@ -306,8 +310,26 @@ class Ranker:
             single_thread(self.model)                          # 2.99: live predictions on one thread
             self.log(f"Conviction model: {len(rows)} graded alerts over {len(days)} days, holdout AUC {auc:.2f} ({info['why']})")
         except Exception as e:
-            self.info = {"trained": False, "n": len(rows), "days": len(days), "error": str(e)[:160]}
+            if not self._keep_trusted({"n": len(rows), "days": len(days), "error": str(e)[:160]}):
+                self.info = {"trained": False, "n": len(rows), "days": len(days), "error": str(e)[:160]}
         return self.info
+
+    def _keep_trusted(self, attempt: dict) -> bool:
+        """3.52: a trusted model stays until a retrained one is trusted too (champion until a challenger earns it).
+        The fresh record of 11 Dec 2026 starts with one day: retraining on it would leave no trusted model, and the
+        accounts that need the conviction model (A, B) would take nothing for 5+ days. The attempt is noted, not used."""
+        if self.model is None or not self.info.get("trained"):
+            return False
+        self.info["retry"] = {**attempt, "when": time.time()}
+        try:
+            import joblib
+            joblib.dump((self.model, self.info, self.cuts), self.path)
+        except Exception:
+            pass
+        self.log(f"Conviction model: kept the trusted model ({self.info.get('days')} days, AUC {self.info.get('auc')}); "
+                 f"the retrain on {attempt.get('n')} alerts over {attempt.get('days')} days is not trusted yet "
+                 f"({attempt.get('why') or attempt.get('error')})")
+        return True
 
     def predict(self, feats: dict) -> float | None:
         """Probability the alert is worth an option buy, only when the model is trusted."""

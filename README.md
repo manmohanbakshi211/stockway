@@ -126,6 +126,41 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.52: five paper accounts in place of the many (11 Dec 2026)
+
+Mandeep, 07:19: "jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao jo humein aage jaake unme
+se final karne hai ... chart or price action ... entry exit trailing or targets ... kab entry leni hai kaha no trade
+zone hai ... har account ko spot or option ka chart dono hi analyse karna hai ... jaha bhi reversal aaye max to max
+profit book karne hain."
+
+- **The 45 old accounts are switched off** (`"on": false`, `retired_by` says why). Their trades and records stay in the
+  database; `"on": true` brings any back. The main account stays as the measuring stick. The seller engine still
+  records its signals; its paper accounts are among the switched-off ones.
+- **Five accounts, one exit (both charts), five different entries** (rules/paper_books.json, `five`):
+  - **A · Conviction**: alerts the conviction model rates 50%+, minus the alert types that lost live, one per stock.
+  - **B · Conviction + no-trade zones**: A's alerts, never inside the first-hour range after 10:15, never 11:00-12:30,
+    never against the trend-day read. A vs B measures what the zones are worth.
+  - **C · Index price action**: index options only; opening range, day high / low, previous-day high, CPR, VWAP,
+    sharp move and chart-pattern alerts; strength 2+; outside the first-hour range; with the trend day; 6 a day.
+  - **D · In-play movers**: the first momentum alert of each stock on the 09:20 in-play list.
+  - **E · Stock breakouts with the trend**: stock options, break-of-level alerts only, with the trend day, outside
+    the first-hour range and 11:00-12:30.
+  - **Exit, the same for all**: stop on a 5-minute close past the chart level (cap -30%); a far stop needs 2x reward;
+    once +10%, out on a 5-minute reversal close on the spot chart and never below 55% of the best gain on the option's
+    own chart (counted after 2 s / a minute's last price); keep 90% when the chart makes a new best and the option
+    does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut; no fixed target. Of 3.45's
+    hand-off only the parts that helped in its replay are kept (the 85% lock from +45%, the climax floor and the -20%
+    stock cap lost money). Sizing as Best buy: the app's capital, 3% at risk over the stop, 3 lots minimum, more on 2x+
+    reward. The 20-day review only shows a verdict for these five (`review: "show"`): the final pick is Mandeep's.
+- **Gun:** `Books._zone_why` gives accounts that take alerts the followers' bullets (`segment`, `skip_window`,
+  `skip_inside_ib`, `max_hour_range_pct`); no existing account used them, so nothing else moves.
+- **Conviction model kept until a retrain is trusted** (`Ranker._keep_trusted`): the fresh record starts with one
+  day, and retraining on it threw the trusted model away, leaving A and B with no reading for 5+ days. The attempt is
+  noted in the model's info (`retry`). The new Mac had no model at all: the 29 Nov trusted model (17 days, holdout AUC
+  0.80) and the day-type model are put back as learnings.
+- Not proven: the account settings come from the recorded days they were measured on; the fresh record decides.
+  Tests: tests/test_five_352.py.
+
 ## 3.51: "Check key" for Dhan's TOTP; "Invalid TOTP" is a refusal; the PIN box says "login PIN" (11 Dec 2026)
 
 Mandeep, 06:06, after 3.50: the card said "Dhan login failed: Invalid TOTP" and he asked "is it the login pin or the
