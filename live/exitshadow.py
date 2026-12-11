@@ -1,0 +1,304 @@
+"""3.59 exit shadow: the five accounts' trades with a second exit, recorded only (Mandeep, 12 Dec 2026, 03:35: "Pending
+wala complete karo" - the pending item of 11 Dec 19:11: half the lots booked by the account's own exit, half trailed
+like the main account, next to the five accounts' exit, in shadow; claude/hold_vs_quick.md has the study behind it).
+
+After the close (and for any earlier day not done yet), for each closed paper trade of the accounts in
+rules/exit_shadow.json:
+  - the booked part keeps the trade's real result (its own exit, its own costs, pro rata to its lots);
+  - the trailed part is replayed minute by minute on the day's recording with the main account's base exit
+    (rules/paper_exit.json style, "chand" by default: stop 1.5 x ATR(5m) of the stock / index, then a stop 2.5 x ATR
+    behind its best price, the option's -40% as the only premium stop, out at exit_hhmm), the same LivePlan the paper
+    trades use (lab/exits.py). The stock / index: its 1-minute bars (data/recordings/<src>_<day>_bars.parquet), the
+    stop checked on the bar's far side first, then the best price on its near side. The option: the recorded bid of
+    that minute (what selling would have got), entry = the ask the trade really paid; costs from live/paper.py.
+  - lots split like the old "Half book · half trail" account (live/books.py split_lots): half rounded down booked,
+    the rest trailed; a one-lot trade is trailed whole.
+The ATR is the one saved on the alert (data.chart.atr, the same as the live trade plan); without it, the engine's own
+rule on the recorded bars (closed 5-minute bars before the entry; before three of them, the 1-minute bars x sqrt 5).
+
+Nothing is traded and no account changes: data/exit_shadow/<src>_<day>.json per day, data/exit_shadow.json in all,
+shown on the Paper page. Champion vs challenger: the five keep their exit until a challenger beats it on recorded days
+(Mandeep decides the switch). Minute bars, not ticks: an approximation, said on the page.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+RULES = Path(__file__).resolve().parents[1] / "rules" / "exit_shadow.json"
+DIR, FILE = "exit_shadow", "exit_shadow.json"
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+_LOCK = threading.Lock()
+DEFAULT = {"on": True, "after": "15:50", "exit_hhmm": "15:15", "style": "chand",
+           "accounts": ["five_conviction", "five_zones", "five_index", "five_inplay", "five_breakout"],
+           "challengers": {"half_trail": {"book_frac": 0.5, "one_lot": "trail"}, "all_trail": {"book_frac": 0.0}}}
+
+
+def cfg() -> dict:
+    try:
+        return {**DEFAULT, **json.loads(RULES.read_text())}
+    except Exception:
+        return dict(DEFAULT)
+
+
+def split(lots: int, ch: dict) -> tuple[int, int]:
+    """(booked lots, trailed lots), the old split account's rule: half rounded down booked, at least one lot trailed."""
+    lots = max(1, int(lots or 1))
+    f = float(ch.get("book_frac", 0.5))
+    if f <= 0:
+        return 0, lots
+    if lots == 1:
+        return (1, 0) if str(ch.get("one_lot") or "trail") == "book" else (0, 1)
+    book = min(max(1, int(lots * f)), lots - 1)
+    return book, lots - book
+
+
+def due(now: dt.datetime, done: set, c: dict | None = None) -> bool:
+    """Once a day: after `after` on a market day, any time on a weekend (catches up the days not done yet)."""
+    c = c or cfg()
+    if not c.get("on", True) or ("exit_shadow", now.date().isoformat()) in done:
+        return False
+    return now.weekday() >= 5 or now.strftime("%H:%M") >= str(c.get("after") or "15:50")
+
+
+def _atr(bars, entry_ts: float, day: str) -> float | None:
+    """The engine's rule (live/engine.py trade_plan) on the recorded 1-minute bars of the stock / index."""
+    from lab import exits
+    t915 = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
+    t, h, l, c = bars
+    sel = (t >= t915) & (t + 60 <= entry_ts + 1)
+    if sel.sum() < 5:
+        return None
+    t, h, l, c = t[sel], h[sel], l[sel], c[sel]
+    k = ((t - t915) // 300).astype(int)
+    n = int((entry_ts - t915) // 300)
+    if n < 3:
+        pc = np.r_[c[0], c[:-1]]
+        return float(np.mean(np.maximum(h - l, np.maximum(abs(h - pc), abs(l - pc)))[-14:])) * math.sqrt(5)
+    hh = np.array([h[k == i].max() for i in range(n) if (k == i).any()])
+    ll = np.array([l[k == i].min() for i in range(n) if (k == i).any()])
+    cc = np.array([c[k == i][-1] for i in range(n) if (k == i).any()])
+    if len(cc) < 3:
+        return None
+    a = exits.atr14(hh, ll, cc)[-1]
+    if not np.isfinite(a):
+        pc = np.r_[cc[0], cc[:-1]]
+        a = float(np.nanmean(np.maximum(hh - ll, np.maximum(abs(hh - pc), abs(ll - pc)))))
+    return float(a) if a and np.isfinite(a) else None
+
+
+def trail_leg(bars, opt, s0: float, d: int, R: float, entry: float, entry_ts: float, end_ts: float,
+              style: str = "chand", arm_ts: float | None = None) -> dict | None:
+    """The trailed part: (exit time, exit price at the bid, reason) with the paper trades' own LivePlan. arm_ts: a trade
+    at the open gets its chart stop at the first minute the ATR can be measured; until then only the premium stop."""
+    from lab.exits import LivePlan, PREM_STOP
+    t, h, l, c = bars
+    ot, bid = opt
+    if not len(ot) or not len(t):
+        return None
+    lp = LivePlan(style, float(s0), int(d), float(R), float(entry), float(arm_ts or entry_ts))
+
+    def bid_at(ts):
+        i = int(np.searchsorted(ot, ts, side="right")) - 1
+        return float(bid[i]) if i >= 0 else None
+    first = math.floor(entry_ts / 60) * 60 + 60          # the first whole minute after the entry
+    last_px = None
+    for i in np.nonzero((t >= first) & (t + 60 <= end_ts))[0]:
+        te = float(t[i]) + 60
+        o = bid_at(te)
+        last_px = o if o else last_px
+        if arm_ts and te <= arm_ts:                      # no chart stop yet: the option's -40% only
+            if o and o <= entry * (1 - PREM_STOP / 100):
+                return {"exit_ts": te, "exit": o, "reason": "premium stop"}
+            continue
+        far, near = (l[i], h[i]) if d > 0 else (h[i], l[i])
+        why = lp.check(float(far), o, te) or lp.check(float(near), None, te)
+        if why:
+            return {"exit_ts": te, "exit": o if o else last_px, "reason": why}
+    o = bid_at(end_ts)
+    return {"exit_ts": end_ts, "exit": o if o else last_px, "reason": "end of day"} if (o or last_px) else None
+
+
+def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) -> list:
+    """Every closed trade of the listed accounts on `day`, with each challenger's result next to its real one."""
+    from . import store as _store
+    from .paper import costs
+    from lab import exits
+    c = c or cfg()
+    accts = list(c.get("accounts") or [])
+    srcs = [f"{source}#{a}" for a in accts]
+    if not srcs:
+        return []
+    con = _store.db_ro(db_path)
+    try:
+        cols = ["id", "source", "sym", "opt_key", "side", "lot", "lots", "entry", "exit", "net", "entry_ts", "exit_ts",
+                "und_entry", "alert_id", "dir", "manual", "mode"]
+        rows = [dict(zip(cols, r)) for r in con.execute(
+            f"SELECT {','.join(cols)} FROM paper WHERE status='closed' AND day=? AND source IN ({','.join('?' * len(srcs))}) "
+            "AND entry_ts IS NOT NULL AND exit_ts IS NOT NULL", (day, *srcs))]
+        ids = sorted({r["alert_id"] for r in rows if r.get("alert_id")})
+        adata = {}
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            for aid, data in con.execute(f"SELECT id, data FROM alerts WHERE id IN ({','.join('?' * len(part))})", part):
+                try:
+                    adata[aid] = json.loads(data or "{}")
+                except Exception:
+                    adata[aid] = {}
+    finally:
+        con.close()
+    rows = [r for r in rows if int(r.get("dir") or 1) == 1 and int(r.get("manual") or 0) in (0, 3)    # automatic buys
+            and not str(r.get("mode") or "").startswith("leg:")]
+    if not rows:
+        return []
+    rec = Path(data_dir) / "recordings"
+    fm, fb = rec / f"{source}_{day}_minutes.parquet", rec / f"{source}_{day}_bars.parquet"
+    if not fm.exists() or not fb.exists():
+        return []
+    import pyarrow.parquet as pq
+    keys = sorted({r["opt_key"] for r in rows if r.get("opt_key")})
+    syms = sorted({r["sym"] for r in rows})
+    tm = pq.read_table(fm, columns=["ts", "key", "ltp", "bid"], filters=[("key", "in", keys)]).to_pandas()
+    tb = pq.read_table(fb, columns=["sym", "t", "h", "l", "c"], filters=[("sym", "in", syms)]).to_pandas()
+    O = {}
+    for k, g in tm.sort_values("ts").groupby("key"):
+        g = g[g.ltp > 0]
+        O[k] = (g.ts.to_numpy(float), np.where(g.bid.to_numpy(float) > 0, g.bid.to_numpy(float), g.ltp.to_numpy(float) * 0.99))
+    B = {s: (g.t.to_numpy(float), g.h.to_numpy(float), g.l.to_numpy(float), g.c.to_numpy(float))
+         for s, g in tb.sort_values("t").groupby("sym")}
+    hh, mm = (int(x) for x in str(c.get("exit_hhmm") or "15:15").split(":"))
+    end_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hh, mm), IST).timestamp()
+    style = str(c.get("style") or "chand")
+    out = []
+    for r in rows:
+        base = {"id": r["id"], "acct": r["source"].split("#", 1)[1], "sym": r["sym"], "lots": int(r["lots"] or 1),
+                "actual": round(float(r["net"] or 0), 2)}
+        if r["sym"] not in B or r.get("opt_key") not in O or not r.get("und_entry") or not r.get("entry"):
+            out.append({**base, "skipped": "not in the recording"})
+            continue
+        d = 1 if str(r.get("side") or "CE") == "CE" else -1
+        ch = (adata.get(r.get("alert_id")) or {}).get("chart") or {}
+        atr = float(ch["atr"]) if ch.get("atr") else _atr(B[r["sym"]], float(r["entry_ts"]), day)
+        arm = None
+        if not atr:                                       # a trade at the open: the ATR from the first minute it can be
+            for m in range(1, 31):                        # measured (5 one-minute bars), nothing later than that minute
+                ts_m = math.floor(float(r["entry_ts"]) / 60) * 60 + 60 * m
+                atr = _atr(B[r["sym"]], ts_m, day)
+                if atr:
+                    arm = ts_m
+                    break
+        if not atr or atr <= 0:
+            out.append({**base, "skipped": "no ATR within 30 minutes of entry"})
+            continue
+        s0 = float(r["und_entry"])
+        R = exits.risk_pts(style, s0, d, atr, s0 - atr, s0 + atr)
+        leg = trail_leg(B[r["sym"]], O[r["opt_key"]], s0, d, R, float(r["entry"]), float(r["entry_ts"]), end_ts, style, arm)
+        if not leg or not leg.get("exit"):
+            out.append({**base, "skipped": "no option price after entry"})
+            continue
+        lot, lots, e, x = int(r["lot"] or 1), int(r["lots"] or 1), float(r["entry"]), float(leg["exit"])
+        res = {}
+        for name, chs in (c.get("challengers") or {}).items():
+            bk, tr = split(lots, chs)
+            q = tr * lot
+            trail = (x - e) * q - costs(e, x, q) if q else 0.0
+            res[name] = round(float(r["net"] or 0) * bk / lots + trail, 2)
+        out.append({**base, **res, "trail_exit": dt.datetime.fromtimestamp(leg["exit_ts"], IST).strftime("%H:%M"),
+                    "trail_reason": leg["reason"], "trail_px": round(x, 2), "atr": round(atr, 4),
+                    **({"atr_from": dt.datetime.fromtimestamp(arm, IST).strftime("%H:%M")} if arm else {})})
+    return out
+
+
+def aggregate(rows: list, c: dict | None = None) -> dict:
+    c = c or cfg()
+    names = list((c.get("challengers") or {}).keys())
+    acc = {}
+    for r in rows:
+        a = acc.setdefault(r["acct"], {"acct": r["acct"], "trades": 0, "skipped": 0, "days": set(), "actual": 0.0,
+                                       **{n: 0.0 for n in names}, "by_day": {}})
+        if r.get("skipped"):
+            a["skipped"] += 1
+            continue
+        a["trades"] += 1
+        a["days"].add(r["day"])
+        a["actual"] += r["actual"]
+        bd = a["by_day"].setdefault(r["day"], {"actual": 0.0, **{n: 0.0 for n in names}})
+        bd["actual"] += r["actual"]
+        for n in names:
+            a[n] += r.get(n, 0.0)
+            bd[n] += r.get(n, 0.0)
+    out = []
+    for a in acc.values():
+        bd = a.pop("by_day")
+        a["days"] = len(a["days"])
+        a["better_days"] = {n: sum(1 for v in bd.values() if v[n] > v["actual"]) for n in names}
+        out.append({k: (round(v, 2) if isinstance(v, float) else v) for k, v in a.items()})
+    order = list(c.get("accounts") or [])
+    out.sort(key=lambda x: order.index(x["acct"]) if x["acct"] in order else 99)
+    tot = {"trades": sum(a["trades"] for a in out), "actual": round(sum(a["actual"] for a in out), 2),
+           **{n: round(sum(a[n] for a in out), 2) for n in names}}
+    return {"accounts": out, "total": tot, "challengers": names}
+
+
+def _days(db_path, source: str, c: dict) -> list:
+    from . import store as _store
+    srcs = [f"{source}#{a}" for a in (c.get("accounts") or [])]
+    if not srcs:
+        return []
+    con = _store.db_ro(db_path)
+    try:
+        return [d for (d,) in con.execute(f"SELECT DISTINCT day FROM paper WHERE status='closed' AND source IN "
+                                          f"({','.join('?' * len(srcs))}) AND day >= ? ORDER BY day",
+                                          (*srcs, str(c.get("valid_from") or "2000-01-01")))]
+    finally:
+        con.close()
+
+
+def build(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:
+    """Every day not done yet (today's again once the session is over), then data/exit_shadow.json."""
+    data_dir = Path(data_dir)
+    db = data_dir / "live.db"
+    c = cfg()
+    if not db.exists() or not c.get("on", True):
+        return {}
+    with _LOCK:
+        cache = data_dir / DIR
+        cache.mkdir(parents=True, exist_ok=True)
+        rows, made = [], 0
+        for day in _days(db, source, c):
+            fp = cache / f"{source}_{day}.json"
+            if fp.exists() and day != today:
+                try:
+                    rows += json.loads(fp.read_text())
+                    continue
+                except Exception:
+                    pass
+            try:
+                rr = [{**r, "day": day} for r in day_rows(db, data_dir, source, day, c)]
+            except Exception as e:
+                log(f"Exit shadow: {day} skipped: {e}")
+                continue
+            if rr:
+                fp.write_text(json.dumps(rr))
+                made += 1
+            rows += rr
+        out = {"made": time.time(), "source": source, "style": c.get("style"), **aggregate(rows, c)}
+        (data_dir / FILE).write_text(json.dumps(out))
+    if made:
+        t = out["total"]
+        log(f"Exit shadow: {made} day(s), {t['trades']} trades of the five accounts: own exit Rs{t['actual']:,.0f}, "
+            + ", ".join(f"{n} Rs{t[n]:,.0f}" for n in out["challengers"]))
+    return out
+
+
+def summary(data_dir) -> dict:
+    try:
+        return json.loads((Path(data_dir) / FILE).read_text())
+    except Exception:
+        return {}

@@ -3881,6 +3881,14 @@ class LiveEngine:
                                          daemon=True, name="excursion-book").start()
                 except Exception as e:
                     self.log(f"Excursion book not started: {e}")
+                try:                                       # 3.59: the five accounts' exit shadow (live/exitshadow.py)
+                    from . import exitshadow as _xs
+                    if _xs.due(now, self.brief_done) and not self.running and not is_practice(self.source or c["source"]):
+                        self.brief_done.add(("exit_shadow", today))
+                        threading.Thread(target=_xs.build, args=(self.data_dir, self.source or c["source"], self.log, today),
+                                         daemon=True, name="exit-shadow").start()
+                except Exception as e:
+                    self.log(f"Exit shadow not started: {e}")
                 try:                                       # 3.30.7: an earlier day's recording still sqlite (its close failed)
                     if ("rec_fix", today) not in self.brief_done and not self.running:
                         self.brief_done.add(("rec_fix", today))

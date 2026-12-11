@@ -126,6 +126,32 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.59: exit shadow for the five accounts: half book · half trail, and all trail (12 Dec 2026)
+
+Mandeep, 12 Dec 03:35: "Pending wala complete karo but ye nahi banana" (the pending item of 11 Dec 19:11: half the
+lots booked by the account's own exit, half trailed like the main account, in shadow; the funnel plan: not built).
+
+- **Gun:** live/exitshadow.py. After the close (15:50, and any time on a weekend to catch up), every closed automatic
+  buy of the five accounts gets two more results next to its real one:
+  - **Half book · half trail:** half the lots (rounded down) keep the trade's real result; the rest are replayed with
+    the main account's exit (rules/paper_exit.json "chand": stop 1.5 × ATR(5m) of the stock / index, then 2.5 × ATR
+    behind its best price, option −40%, out 15:15). A one-lot trade trails whole (the old split account's rule).
+  - **All trail:** every lot with the main account's exit.
+  - The replay uses the paper trades' own LivePlan (lab/exits.py) on the day's recording: the stock / index's 1-minute
+    bars (the stop checked on the bar's far side first), the option's recorded bid, the ask the trade paid, charges
+    from live/paper.py. The ATR is the one saved on the alert; without it the engine's own rule on the recorded bars
+    (a trade at the open gets its chart stop from 09:20, the -40% premium stop until then).
+  - Checked against the main account's six real trail trades of 11 Dec: same exit, time, price and net on all six.
+- **Bullet:** rules/exit_shadow.json (accounts, challengers, trail style, run time).
+- **Shown:** Paper page, under the account chips ("Exit test, shadow"): own exit vs each challenger per account, with
+  the days each was better. Nothing is traded and no account changes; the five keep their exit until Mandeep switches.
+- **First day (11 Dec, 50 trades):** own exit −₹42,421, half book · half trail −₹15,438, all trail −₹699. By account:
+  A −8.3K / −16.6K / −30.6K, B +15.1K / +14.5K / +6.6K, C (index) −19.4K / +36.8K / +92.8K, D −0.6K / −11.4K / −21.8K,
+  E −29.3K / −38.6K / −47.7K. One trend day: only the index account gained from trailing; the stock accounts lost
+  more. Days of both kinds decide (claude/hold_vs_quick.md).
+- Self-check exit_shadow. Tests: tests/test_exit_shadow_359.py. Full tests 1088 passed; Lab regression 3862 of 3862
+  identical; Paper page checked headless at 1280 and 390 (no errors, no sideways scroll).
+
 ## 3.58: the Strategy Lab's 3-year history and every other old-data reader are cut (11 Dec 2026)
 
 Mandeep, 18:36: "yes purana sab fix karo" (to: also cut the Strategy Lab's own 3-year bar table?).
@@ -159,7 +185,8 @@ Mandeep, 18:36: "yes purana sab fix karo" (to: also cut the Strategy Lab's own 3
   days they were scored on (their saved period): 3862 of 3862 identical.
 - Tests: tests/test_window_358.py. Self-check recorded_days_only lists the 3.58 readers. Older tests run with the
   window open (tests/conftest.py), also in Lab jobs in a child process (env STOCKWAY_TEST_OPEN_WINDOW, test-only:
-  the self-check fails if the app has it). Full tests 1079 passed; Lab regression 3862 of 3862 identical.
+  the self-check fails if the app has it). Full tests 1078 passed, then the one child-process test fixed and
+  passed; Lab regression 3862 of 3862 identical.
 
 ## 3.57: the 5-year readers 3.47 missed are cut; research reads the recorded days only (11 Dec 2026)
 

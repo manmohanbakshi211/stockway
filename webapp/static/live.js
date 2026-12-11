@@ -1359,6 +1359,10 @@ async function pagePaper() {
         lastBooks = Date.now();                                           // 2.78.1: never held up waiting for them
         side("/api/live/paper/books", (v) => { L.books = v || L.books || null; });
       }
+      if (first || !L.ppXsAt || Date.now() - L.ppXsAt > 120000) {       // 3.59: the exit shadow, made once a day
+        L.ppXsAt = Date.now();
+        side("/api/live/paper/exit_shadow", (v) => { L.ppXs = v || L.ppXs || null; });
+      }
       if (first || !L.ppTotAt || Date.now() - L.ppTotAt > 6000) {        // 2.69: every account added up
         L.ppTotAt = Date.now();
         side("/api/live/paper/total", (v) => { L.ppTotal = v || L.ppTotal || null; });
@@ -1455,6 +1459,26 @@ function bookHead(p) {
     ${p.error ? `<div class="banner">This account had an error and was skipped: ${esc(p.error)}</div>` : ""}`;
 }
 
+/* 3.59 exit shadow (live/exitshadow.py; Mandeep, 12 Dec 2026: "Pending wala complete karo"): each of the five accounts'
+   closed trades with half the lots booked by its own exit and half trailed like the main account, and all trailed.
+   Replayed after the close on the day's recording; nothing is traded. */
+function exitShadow(x) {
+  if (!x) return "";
+  const nm = x.names || {}, ch = x.challengers || Object.keys(nm);
+  const rs = (v) => v == null ? "–" : `<span class="nw ${v >= 0 ? "up" : "down"}">${sgnR(v)}</span>`;
+  const accts = (x.accounts || []).filter((a) => a.trades);
+  const bk = ((L.books || {}).books || []).reduce((o, b) => { o[b.id] = b.name; return o; }, {});
+  const t = x.total || {};
+  const days = Math.max(0, ...accts.map((a) => a.days || 0));
+  const head = !accts.length ? `made once a day after the close (${esc(x.after || "15:50")}); the first table comes after the five accounts' next closed trades`
+    : `${days} day${days === 1 ? "" : "s"}, ${t.trades} trades: own exit ${rs(t.actual)} · ${ch.map((c) => `${esc(nm[c] || c)} ${rs(t[c])}`).join(" · ")}`;
+  const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td>
+      ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days}</small></td>`).join("")}</tr>`).join("");
+  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Exit test, shadow: ${head}</summary>
+    ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <p class="note">Same trades, a second exit, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json.</p></details>`;
+}
+
 /* 2.69 (Mandeep: "sabhi trades ka mila ke bhi dikhao"): every paper account added up, on every tab */
 function paperTotal(t) {
   if (!t || !t.total) return "";
@@ -1526,6 +1550,7 @@ function drawPaper(p, first) {
         <a class="btn" href="#/briefs">Day report</a></div></div>
     ${paperTotal(L.ppTotal)}
     ${bookTabs()}
+    ${exitShadow(L.ppXs)}
     ${isMain ? "" : bookHead(p)}
     ${skippedLine(p.skipped_today)}
     <div class="kpis kpi6 acct">
@@ -1562,6 +1587,7 @@ function drawPaper(p, first) {
   { const sel = $("#pp-book-sel"); if (sel) sel.onchange = () => { if (!sel.value) return; L.paperBook = sel.value; L.paperAll = false;
       location.hash = L.paperBook === "main" ? "#/paper" : `#/paper?b=${encodeURIComponent(L.paperBook)}`; }; }
   { const fd = $("#pp-fold"); if (fd) fd.ontoggle = () => { L.ppFold = fd.open; }; }
+  { const fx = $("#pp-xs"); if (fx) fx.ontoggle = () => { L.ppXsOpen = fx.open; }; }
   { const f = $("#bk-cap-form"); if (f) f.onsubmit = async (ev) => { ev.preventDefault();
       const v = ($("#bk-cap").value || "").trim(); if (!v) return;
       try { const r = await post(`/api/live/paper/books/${encodeURIComponent(p.book)}`, { amount: v }); toast(`${p.name}: capital ${rupees(r.capital)}`); L.books = null; pagePaper(); } catch (e) { toast(e.message); } }; }

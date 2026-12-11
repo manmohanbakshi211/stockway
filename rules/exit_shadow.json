@@ -1,0 +1,26 @@
+{
+ "about": "3.59 exit shadow (live/exitshadow.py, gun; Mandeep, 12 Dec 2026, 03:35: 'Pending wala complete karo'). The five accounts' closed trades with a second exit, recorded only: half_trail = half the lots (rounded down) keep the trade's own exit, the rest trail like the main account (rules/paper_exit.json style); all_trail = every lot trails like the main account. One-lot trades are trailed whole in half_trail. Replayed after the close on the day's recording (1-minute bars of the stock / index, the option's recorded bid). Nothing is traded, no account changes; the five keep their own exit until Mandeep switches. Why: claude/hold_vs_quick.md (15 recorded days, underlying only: the hold / trail exit won all 7 trend days, the quick exit 5 of 8 range days; half and half had the smallest worst day).",
+ "valid_from": "2026-12-11",
+ "on": true,
+ "after": "15:50",
+ "exit_hhmm": "15:15",
+ "style": "chand",
+ "accounts": [
+  "five_conviction",
+  "five_zones",
+  "five_index",
+  "five_inplay",
+  "five_breakout"
+ ],
+ "challengers": {
+  "half_trail": {
+   "name": "Half book · half trail",
+   "book_frac": 0.5,
+   "one_lot": "trail"
+  },
+  "all_trail": {
+   "name": "All trail (main account's exit)",
+   "book_frac": 0.0
+  }
+ }
+}

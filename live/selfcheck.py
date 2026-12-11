@@ -569,6 +569,24 @@ def static_checks(cfg: dict | None = None) -> list:
                       ok52, f"{len(on52)} accounts on, {len(bk52) - len(on52)} switched off with their records kept; paper only"))
     except Exception as e:
         out.append(_c("five_accounts", "Five paper accounts", False, f"could not load: {e}"))
+    try:                                                  # 3.59: the five accounts' exit shadow (recorded only)
+        import inspect as _in59
+        from . import exitshadow as _xs59, engine as _en59
+        import json as _js59
+        c59 = _xs59.cfg()
+        r59 = Path(__file__).resolve().parents[1] / "rules"
+        bk59 = (_js59.loads((r59 / "paper_books.json").read_text()).get("books") or {})
+        ex59 = _js59.loads((r59 / "paper_exit.json").read_text()).get("style")
+        acc59 = list(c59.get("accounts") or [])
+        ok59 = bool(c59.get("on")) and bool(acc59) and all((bk59.get(a) or {}).get("on") for a in acc59) \
+            and set(c59.get("challengers") or {}) >= {"half_trail"} and c59.get("style") == ex59 \
+            and '("exit_shadow", today)' in _in59.getsource(_en59)
+        out.append(_c("exit_shadow", "Exit shadow: the five accounts' trades with half booked by their own exit and half "
+                                     "trailed like the main account, replayed after the close (3.59)", ok59,
+                      f"{len(acc59)} accounts, challengers {', '.join(c59.get('challengers') or {})}, trail style "
+                      f"{c59.get('style')} (main account's exit: {ex59}); recorded only, nothing traded"))
+    except Exception as e:
+        out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
     try:                                                  # 3.31: big move ahead (shadow reading on every alert)
         from lab import bigmove as _bm31, proc as _pr31
         from live import bigmove as _lbm31

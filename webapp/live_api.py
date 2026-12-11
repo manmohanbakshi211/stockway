@@ -401,6 +401,16 @@ def excursion_view():
     return clean(X.summary(engine().data_dir) or {"made": None})
 
 
+@router.get("/api/live/paper/exit_shadow")
+def exit_shadow_view():
+    """3.59 exit shadow (live/exitshadow.py): the five accounts' closed trades with half booked by their own exit and half
+    trailed like the main account (and all trailed), replayed on the day's recording. Recorded only."""
+    from live import exitshadow as XS
+    c = XS.cfg()
+    names = {k: (v or {}).get("name") or k for k, v in (c.get("challengers") or {}).items()}
+    return clean({**(XS.summary(engine().data_dir) or {"made": None}), "names": names, "after": c.get("after")})
+
+
 @router.get("/api/quality")
 def quality_view():
     """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the
