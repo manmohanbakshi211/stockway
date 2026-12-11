@@ -1578,7 +1578,11 @@ async def lab_dhan_auto_on(req: Request):
             res = dhan_auto.generate(cid, pin, secret)
             save_user_settings({"lab.dhan_token": res["token"]})
     except dhan_auto.AuthRefused as e:
-        raise HTTPException(400, f"Dhan refused this PIN / TOTP key ({e}). Nothing was saved. Is TOTP set up and confirmed on web.dhan.co?")
+        raise HTTPException(400, f"Dhan refused this PIN / TOTP key ({e}). Nothing was saved. Check: the client ID is the "
+                                 "10-digit number on your Dhan profile; the PIN is the one you log in to Dhan with; the key is "
+                                 "the text under the latest QR (after Disable / Set-up TOTP only the newest key works); TOTP "
+                                 "is confirmed on web.dhan.co. If you just confirmed it, wait until your Authenticator shows "
+                                 "a new code, then try again.")
     except Exception as e:
         raise HTTPException(502, str(e))
     where = dhan_auto.store(pin, secret)

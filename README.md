@@ -126,6 +126,24 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.50: the Dhan PIN / TOTP form keeps what you typed and says why Dhan refused (11 Dec 2026)
+
+Mandeep, 05:42 (setting up Dhan on the new Mac): "when i am saving it disappears".
+
+- **Before:** on System & logins (and Strategy desk → Dhan keys) **Save** stored only the client ID / token, then
+  redrew the card: a typed Dhan PIN and TOTP key vanished without being saved. **Turn on automatic login** redrew the
+  card even when Dhan refused, so the boxes emptied, and the reason was a toast that faded in seconds.
+- **Now:** Save with a PIN or key typed runs the same check as Turn on automatic login (one field only: "enter both").
+  A refusal keeps the PIN and key in their boxes and shows Dhan's reason inside the card until you change something;
+  the 15 s refresh still waits while they are typed. Success empties the boxes as before (PIN and key go to the
+  macOS Keychain, never to the settings file).
+- **The refusal message** now lists what to check: the client ID is the 10-digit number on the Dhan profile, the PIN is
+  the Dhan login PIN, only the newest key works after Disable / Set-up TOTP, and a code just used to confirm TOTP is
+  refused again, so wait for the next code. The PIN and key are never in the message.
+- Gun only (the app's form); nothing about alerts, trades or research changes. Tests: tests/test_dhan_form_350.py;
+  headless: both pages at 1280 and 390 px with Dhan answered by the test (refusal kept, refresh did not wipe, success
+  cleared), no console errors, no sideways scroll.
+
 ## 3.49: world markets checked for 2026 changes; NYSE holidays and early closes as dated data (11 Dec 2026)
 - **Mandeep (11 Dec, 02:25):** "USA market or global markets mein bhi agar kuch changes hai toh dekho or build accordingly".
 - **Checked** (exchange notices and news, and the data the app actually receives, 11 Dec 2026):

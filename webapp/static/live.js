@@ -2028,6 +2028,7 @@ async function pageDesk() {
           <div class="form-grid"><label class="field">Dhan PIN<input type="password" id="l-pin" inputmode="numeric" autocomplete="off"></label>
             <label class="field">TOTP key (text under the QR)<input type="password" id="l-totp" autocomplete="off"></label></div>
           <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="l-auto-on">Turn on automatic login</button>${st.dhan_token && st.dhan_token.auto && st.dhan_token.auto.on ? `<button class="btn" id="l-auto-off">Turn off</button>` : ""}</div>
+          <p id="l-dmsg" class="small" style="margin:6px 0 0"></p>
         </div>
         <div class="btn-row" style="margin-top:10px"><button class="btn" id="l-save">Save</button><button class="btn" id="l-test">Test Dhan</button>
           <button class="btn" id="l-dlogin">Log in with Dhan</button><button class="btn" id="l-renew">Renew now</button></div></details>
@@ -2053,16 +2054,20 @@ async function pageDesk() {
     } catch (e) { toast(e.message); return false; }
   };
   const job = async (path, body = {}) => { try { await post(path, body); state.jobSince = 0; $("#job-log").textContent = ""; watchJob(); } catch (e) { toast(e.message); } };
-  $("#l-save").onclick = async () => { if (await save()) pageDesk(); };
-  $("#l-save2").onclick = save;
-  $("#l-auto-on").onclick = async (e) => {
-    if (!(await save())) return;
+  // 3.50: the Dhan message stays on the page, a failed check keeps what you typed, and Save with a PIN / TOTP key
+  // typed turns on automatic login (Save used to redraw the page and drop them)
+  const dmsg = (t, bad) => { const el = $("#l-dmsg"); if (el) { el.textContent = t || ""; el.className = "small" + (bad ? " down" : ""); } };
+  const dhanAuto = async (btn) => {
     const pin = $("#l-pin").value.trim(), secret = $("#l-totp").value.trim();
-    if (!pin || !secret) { toast("Enter your Dhan PIN and the TOTP key"); return; }
-    e.target.disabled = true; e.target.textContent = "Checking with Dhan…";
+    if (!pin || !secret) { dmsg("Enter both your Dhan PIN and the TOTP key, then press Turn on automatic login.", true); return; }
+    btn.disabled = true; btn.textContent = "Checking with Dhan…"; dmsg("Checking the PIN and TOTP key with Dhan…");
     try { const r = await post("/api/lab/dhan/auto", { pin, secret }); $("#l-pin").value = ""; $("#l-totp").value = "";
       toast(`Automatic login on: new token valid till ${(r.token && r.token.expires) || "tomorrow"}`); pageDesk(); }
-    catch (err) { toast(err.message); e.target.disabled = false; e.target.textContent = "Turn on automatic login"; } };
+    catch (err) { dmsg(err.message, true); btn.disabled = false; btn.textContent = "Turn on automatic login"; } };
+  const pinTyped = () => !!((($("#l-pin") || {}).value || "").trim() || (($("#l-totp") || {}).value || "").trim());
+  $("#l-save").onclick = async () => { if (!(await save())) return; if (pinTyped()) { await dhanAuto($("#l-auto-on")); return; } pageDesk(); };
+  $("#l-save2").onclick = save;
+  $("#l-auto-on").onclick = async (e) => { if (!(await save())) return; await dhanAuto(e.target); };
   if ($("#l-auto-off")) $("#l-auto-off").onclick = async () => { await fetch("/api/lab/dhan/auto", { method: "DELETE" }); toast("Automatic login off: PIN and key removed"); pageDesk(); };
   $("#l-dlogin").onclick = async () => { if (!(await save())) return; window.open("/dhan/login", "_blank"); };
   $("#l-renew").onclick = async () => { if (!(await save())) return; try { const r = await post("/api/lab/dhan/renew", {}); toast(`Token renewed: valid till ${r.token.expires}`); pageDesk(); } catch (e) { toast(e.message); } };
@@ -4766,7 +4771,7 @@ async function pageSystem() {
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
             <label class="field">Dhan PIN (for TOTP)<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
             <label class="field">TOTP key (text under Dhan's QR)<input id="sy-totp" type="password" autocomplete="off"></label></div>`,
-          `<button class="btn" id="sy-dsave">Save</button><button class="btn primary" id="sy-auto">${au.on ? "Save new PIN / key" : "Turn on automatic login"}</button>${au.on ? `<button class="btn" id="sy-auto-off">Turn off TOTP</button>` : ""}<button class="btn" id="sy-dtest">Test Dhan</button><button class="btn" id="sy-renew">Renew now</button>`)}
+          `<button class="btn" id="sy-dsave">Save</button><button class="btn primary" id="sy-auto">${au.on ? "Save new PIN / key" : "Turn on automatic login"}</button>${au.on ? `<button class="btn" id="sy-auto-off">Turn off TOTP</button>` : ""}<button class="btn" id="sy-dtest">Test Dhan</button><button class="btn" id="sy-renew">Renew now</button><div id="sy-dmsg" class="small" style="flex-basis:100%"></div>`)}
         ${card(cl, `<div class="small muted" style="margin-top:6px">Used today: ${cl.used || 0}. If it says "not logged in": open Terminal, type <code>claude</code>, log in.</div>
           ${cl.routing ? `<div class="small" style="margin-top:4px">Model per job: ${Object.entries(cl.tasks || {}).length ? Object.entries(cl.tasks).map(([k, v]) => `${esc(k)} → ${esc(v.model || "?")} (${v.n}×, ${v.avg_s}s${v.error ? ", error" : ""})`).join(" · ") : "Haiku for quick notes, Sonnet for alerts and answers, Opus for the evening research"}</div>` : ""}`,
           `<button class="btn" id="sy-ai">Test Claude (uses 1 message)</button><a class="btn" href="#/data">AI settings</a>`)}
@@ -4814,12 +4819,23 @@ async function pageSystem() {
     act("#sy-check", async (b) => { b.disabled = true; b.textContent = "Checking…"; const r = await post("/api/system/check", {}); live = Object.fromEntries(r.checks.map((c) => [c.id, c])); toast(`Live check done at ${r.at}`); draw(); });
     act("#sy-uplogout", async () => { await post("/api/live/logout", {}); toast("Logged out of Upstox"); draw(); });
     const saveDhan = async () => { const body = { "lab.dhan_client_id": $("#sy-cid").value.trim() }; const t = $("#sy-tok").value.trim(); if (t) body["lab.dhan_token"] = t; await post("/api/settings", body); };
-    act("#sy-dsave", async () => { await saveDhan(); toast("Saved"); draw(); });
-    act("#sy-auto", async (b) => { await saveDhan(); const pin = $("#sy-pin").value.trim(), secret = $("#sy-totp").value.trim(); if (!pin || !secret) { toast("Enter the Dhan PIN and the TOTP key"); return; }
-      b.disabled = true; b.textContent = "Checking with Dhan…"; try { const r = await post("/api/lab/dhan/auto", { pin, secret }); toast(`Automatic login on: token valid till ${(r.token && r.token.expires) || "tomorrow"}`); } finally { draw(); } });
+    // 3.50: Dhan messages stay in the card (a toast vanished before it could be read), and a failed check keeps what you typed
+    const dmsg = (t, bad) => { const el = $("#sy-dmsg"); if (el) { el.textContent = t || ""; el.className = "small" + (bad ? " down" : ""); } };
+    const dhanAuto = async (b) => {
+      const pin = $("#sy-pin").value.trim(), secret = $("#sy-totp").value.trim();
+      if (!pin || !secret) { dmsg("Enter both the Dhan PIN and the TOTP key, then press Turn on automatic login.", true); return; }
+      const label = b.textContent; b.disabled = true; b.textContent = "Checking with Dhan…"; dmsg("Checking the PIN and TOTP key with Dhan…");
+      try { const r = await post("/api/lab/dhan/auto", { pin, secret }); $("#sy-pin").value = ""; $("#sy-totp").value = "";
+        toast(`Automatic login on: token valid till ${(r.token && r.token.expires) || "tomorrow"}`); draw(); }
+      catch (e) { dmsg(e.message, true); b.disabled = false; b.textContent = label; }
+    };
+    act("#sy-dsave", async () => { await saveDhan();          // 3.50: Save with a PIN / TOTP key typed turns on automatic login (they were dropped before)
+      if ($("#sy-pin").value.trim() || $("#sy-totp").value.trim()) { await dhanAuto($("#sy-auto")); return; }
+      toast("Saved"); draw(); });
+    act("#sy-auto", async (b) => { await saveDhan(); await dhanAuto(b); });
     act("#sy-auto-off", async () => { await fetch("/api/lab/dhan/auto", { method: "DELETE" }); toast("Automatic login off: PIN and key removed"); draw(); });
-    act("#sy-dtest", async () => { await saveDhan(); const r = await post("/api/lab/dhan/test", {}); toast(`Dhan connected (${r.profile.dhanClientId || "ok"}${r.profile.dataPlan ? ", plan " + r.profile.dataPlan : ""})`); draw(); });
-    act("#sy-renew", async () => { const r = await post("/api/lab/dhan/renew", {}); toast(`Token renewed: valid till ${r.token.expires}`); draw(); });
+    act("#sy-dtest", async () => { await saveDhan(); try { const r = await post("/api/lab/dhan/test", {}); toast(`Dhan connected (${r.profile.dhanClientId || "ok"}${r.profile.dataPlan ? ", plan " + r.profile.dataPlan : ""})`); draw(); } catch (e) { dmsg(e.message, true); } });
+    act("#sy-renew", async () => { try { const r = await post("/api/lab/dhan/renew", {}); toast(`Token renewed: valid till ${r.token.expires}`); draw(); } catch (e) { dmsg(e.message, true); } });
     act("#sy-ai", async () => { const r = await post("/api/ai/test", {}); toast(`${r.by} answered: ${r.text}`); draw(); });
     act("#sy-tg", async () => { await post("/api/telegram/test", {}); toast("Test message sent"); });
     stopPageTimer();
