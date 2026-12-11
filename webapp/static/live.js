@@ -619,6 +619,38 @@ function qStream(page) {
 /* 2.51 (Mandeep: "websocket for charting, tick-by-tick and price at the same time"): an open chart keeps a websocket to
    this app (/ws/ticks) and moves with every new price (~0.1 s) instead of asking every 2 seconds. The app reads its own
    prices; nothing new connects to a broker. Falls back to asking every 2 s if the stream drops. */
+const CH_LONG_TFS = ["1D", "1W", "1M"];
+// 3.55: a chart time (IST written as UTC seconds; a "YYYY-MM-DD" string or {year, month, day} also accepted) as seconds
+function chTimeSec(t) {
+  if (typeof t === "number") return t;
+  if (typeof t === "string") return Date.parse(t.slice(0, 10) + "T00:00:00Z") / 1000;
+  if (t && t.year) return Date.UTC(t.year, t.month - 1, t.day) / 1000;
+  return 0;
+}
+// the day / week (Monday) / month a chart-time second belongs to, and its HH:MM
+function chPeriod(sec, tf) {
+  const d = new Date(sec * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate();
+  if (tf === "1M") return `${y}-${m}`;
+  if (tf === "1W") return new Date(Date.UTC(y, m, dd - ((d.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+  return `${y}-${m}-${dd}`;
+}
+function chHM(sec) { return new Date(sec * 1000).toISOString().slice(11, 16); }
+// 3.55: what a bare price (no forming candle) does to the chart. Before 09:15 the stream has no candle yet, and every
+// pre-open price used to be written into the last candle, even yesterday's 15:25 bar. Now: intraday and seconds
+// charts wait for the day's first candle ("none"); a daily / weekly / monthly candle moves only with a price of its
+// own day / week / month ("move"); a new day's daily candle starts at 09:15 ("new").
+function chPriceBar(lastBar, p, ttUtc, tf) {
+  if (!CH_LONG_TFS.includes(tf) || !lastBar) return { act: "none" };
+  const tick = ttUtc + 19800;                                    // IST written as UTC, like the chart's times
+  const last = chTimeSec(lastBar.time);
+  if (chPeriod(last, tf) === chPeriod(tick, tf))
+    return { act: "move", bar: { ...lastBar, close: p, high: Math.max(lastBar.high, p), low: Math.min(lastBar.low, p) } };
+  if (tf === "1D" && last < tick && chHM(tick) >= "09:15") {
+    const day = new Date(tick * 1000), t0 = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 9, 15) / 1000;
+    return { act: "new", bar: { time: t0, open: p, high: p, low: p, close: p } };
+  }
+  return { act: "none" };
+}
 function chStreamStop() { if (typeof CH !== "undefined" && CH.ws) { try { CH.ws.onclose = null; CH.ws.close(); } catch (_) {} CH.ws = null; CH.wsAt = 0; } }
 function chStream() {
   chStreamStop();
@@ -642,8 +674,10 @@ function chStream() {
       if (c.time > lastBar.time) { CH.bars.push(c); CH.vol.push(v); } else { CH.bars[CH.bars.length - 1] = c; CH.vol[CH.vol.length - 1] = v; }
       if (CH.series.vol && CH.hasVol) CH.series.vol.update(v);
     } else if (d.p) {                                   // daily / weekly / monthly: move the last candle's close
-      const c = { ...lastBar, close: d.p, high: Math.max(lastBar.high, d.p), low: Math.min(lastBar.low, d.p) };
-      CH.bars[CH.bars.length - 1] = c; CH.series.candle.update(c);
+      // 3.55 (Mandeep, 11 Dec 2026 09:06: "new day 11 dec but showing 10 dec"): see chPriceBar
+      const r = chPriceBar(lastBar, d.p, d.tt || Date.now() / 1000, CH.tf);
+      if (r.act === "move") { CH.bars[CH.bars.length - 1] = r.bar; CH.series.candle.update(r.bar); }
+      else if (r.act === "new") { CH.bars.push(r.bar); CH.vol.push({ time: r.bar.time, value: 0, color: alpha(C.up, .35) }); CH.series.candle.update(r.bar); }
     }
     const old = $("#ch-price"); if (old) old.style.display = "none";          // one price on screen: the streamed one
     const el = $("#ch-live"); if (el) el.innerHTML = `<b>${fx(d.p)}</b> ${d.chg_pct != null ? fpc(d.chg_pct) : ""} <small class="muted" title="Exchange time of this price · streamed live">● ${d.tt ? clockTs(d.tt) : ""}</small>`;

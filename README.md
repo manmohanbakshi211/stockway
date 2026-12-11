@@ -126,6 +126,19 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.55: pre-open prices no longer rewrite yesterday's last candle (11 Dec 2026)
+
+Mandeep, 09:06 (screenshot: Nifty 5-minute chart, the 10 Dec 15:25 candle pulled down to 25,596.9, today's pre-open
+price): "time error new day 11dec but showing 10 dec".
+
+- **Cause:** before 09:15 the chart stream has no forming candle (today's bars start at 09:15), so it sends only the
+  price; the chart treated a bare price as a daily chart's update and moved the last candle on screen, which on an
+  intraday chart was yesterday's 15:25 bar. Only the browser's copy was wrong: a reload showed the real candle.
+- **Now** (`chPriceBar` in live.js): intraday and seconds charts wait for the day's first candle; a daily / weekly /
+  monthly candle moves only with a price of its own day / week / month; a new day's daily candle starts at 09:15.
+- Tests: tests/test_chart_preopen_355.py runs the rule in node (5m / 1m / 1H / 5s at 09:06 untouched; 1D same day
+  moves, next day pre-open untouched, 09:16 new candle at 09:15; week and month edges; a "YYYY-MM-DD" time).
+
 ## 3.54: Pro is gone from the menu (11 Dec 2026)
 
 Mandeep, 08:39: "delete the pro also". The Pro link is removed from the side menu (and the phone menu). Its paper
