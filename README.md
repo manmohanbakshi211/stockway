@@ -126,6 +126,12 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.54: Pro is gone from the menu (11 Dec 2026)
+
+Mandeep, 08:39: "delete the pro also". The Pro link is removed from the side menu (and the phone menu). Its paper
+accounts were already switched off in 3.52. The page code stays (`#/pro`), like every switched-off account, so its
+record can still be read; nothing else changes.
+
 ## 3.53: the Paper page's accounts as coloured chips (11 Dec 2026)
 
 Mandeep, 08:06: "dropdown nahi main chips banado ... un chips ko green red status ke hisab se ... current open trades /

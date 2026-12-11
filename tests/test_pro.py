@@ -228,7 +228,8 @@ def test_pro_page_and_api(tmp_path, monkeypatch):
     assert [x["sym"] for x in s["signals"]["medium"]] == ["TCS"] and s["signals"]["strong"] == []
     assert c.get("/api/live/pro?seg=x").status_code == 400
     js = (ROOT / "webapp" / "static" / "live.js").read_text()
-    assert "Object.assign(PAGES, { pro: pagePro })" in js and 'href="#/pro"' in (ROOT / "webapp" / "static" / "index.html").read_text()
+    # 3.54 (Mandeep, 11 Dec 2026: "delete the pro also"): the Pro link is gone from the menu; the page code stays (#/pro)
+    assert "Object.assign(PAGES, { pro: pagePro })" in js and 'href="#/pro"' not in (ROOT / "webapp" / "static" / "index.html").read_text()
 
 
 def test_pro_page_has_a_tab_for_everything_it_watches(tmp_path, monkeypatch):
