@@ -1,7 +1,8 @@
 {
   "about": "2.84 Trend Rider v1, the option-buying setup (Mandeep, 22 Nov 2026: 'ek achhi option buying ka set-up banana hai'; plan: the project doc claude/buying_setup_plan.md). Every index and F&O stock, 1 lot, sized by the capital chosen in the app. On trial (registry 'trend_rider', shadow): recorded, graded and paper-tested on the test bench only; nothing you see or trade changes until Mandeep switches it on. windows: minutes since 09:15 at the bar's close (5-60 = 09:20-10:15, 120-240 = 11:15-13:15). Starting numbers from the 5-19 Nov bench data and the research in the plan; the Lab tunes them.",
   "valid_from": "2026-11-23",
-  "on": true,
+  "on": false,
+  "off_note": "3.56 (Mandeep, 11 Dec 2026: \"delete the pro also\"; the Trend Rider live scan took up to 6.6 s of the 5-minute scan with no account left that trades it): switched off, its code and tests kept; \"on\": true brings it back.",
   "windows": [[5, 60], [120, 240]],
   "trend_day": {"min": 50, "weights": {"narrow": 1.0, "drive": 1.0, "extension": 1.0, "vwap_side": 1.5, "vwap_slope": 1.0}},
   "vwap": {"dist_atr": [0.1, 1.5], "slope_bars": 3},

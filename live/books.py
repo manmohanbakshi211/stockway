@@ -193,6 +193,11 @@ class Books:
                 return "no quality score yet"
             if not qv.get("take"):
                 return f"quality {qv.get('q')}% below the bar"
+        if p.get("min_ta"):                             # 3.56: the technical funnel's grade (live/funnel.py; chart facts only)
+            from .funnel import at_least
+            g = (d.get("ta") or {}).get("grade")
+            if not at_least(g, str(p["min_ta"])):
+                return f"technical grade {g or 'none'} (needs {p['min_ta']} or better)"
         if p.get("min_model_p") is not None:            # 3.26: the conviction model's chance (live/learn.py Ranker), meta-label
             mp = d.get("model_p")
             if mp is None:
@@ -258,10 +263,18 @@ class Books:
                 why = ("the main account did not take it" if not main else None) if mirror else self.pick(bid, a, ds)
                 if why is None and not mirror:            # 3.52: segment and no-trade zones (the followers' bullets)
                     why = self._zone_why(sp.get("pick") or {}, a, now, bk)
+                if why is None and not mirror:            # 3.56: the option's bid / ask spread at entry
+                    why = self._spread_why(sp.get("pick") or {}, a, state, bk)
                 if why is None:
                     own = bool((sp.get("pick") or {}).get("own_risk"))
-                    risk = {"verdict": "PASS", "own": True, "lots": self._conf_lots(bk, a, state, now, sp["conf_size"])
-                            if sp.get("conf_size") else None} if own else \
+                    rl = self._risk_lots(bk, a, state, sp["risk_size"]) if own and sp.get("risk_size") else None
+                    if rl is not None and rl[0] is None:  # 3.56: even one lot risks more than the per-trade limit
+                        why = rl[1]
+                        self._count(bid, now, why)
+                        out[bid] = why
+                        continue
+                    risk = {"verdict": "PASS", "own": True, "lots": rl[0] if rl is not None else
+                            self._conf_lots(bk, a, state, now, sp["conf_size"]) if sp.get("conf_size") else None} if own else \
                         self.risk_for(a, now, book=bk, capital=ds["start"] if ds else None) if self.risk_for and not mirror \
                         else ((a.get("data") or {}).get("risk") or {})   # 3.30 own_risk: the account's own limits and
                     #                                                     sizing (capital x risk_pct over the stop) decide
@@ -331,6 +344,57 @@ class Books:
             if p.get("max_hour_range_pct") is not None and bp is not None and bp > float(p["max_hour_range_pct"]):
                 return f"wild last hour ({bp:.2f}% range, above {float(p['max_hour_range_pct']):g}%)"
         return None
+
+    @staticmethod
+    def _spread_why(p: dict, a: dict, state, bk) -> str | None:
+        """3.56 (11 Dec 2026: SYRMA's call was bought at a 33% spread, ask 68.35 / bid ~49, and lost 28.6% while the stock
+        fell 0.9%; the 7 trades above a 3% spread lost Rs40K of the five accounts' Rs42K). The option's live bid / ask
+        spread, as a share of the mid price, at most max_spread_pct for a stock option and max_spread_index_pct for an
+        index option (bullets in the account's pick). No live bid / ask: not taken."""
+        lim_s, lim_i = p.get("max_spread_pct"), p.get("max_spread_index_pct")
+        if lim_s is None and lim_i is None:
+            return None
+        o = a.get("option") or {}
+        inst = state.get(o.get("key")) if (state is not None and o.get("key")) else None
+        bid_, ask_ = (float(getattr(inst, "bid", 0) or 0), float(getattr(inst, "ask", 0) or 0)) if inst is not None else (0.0, 0.0)
+        if bid_ <= 0 or ask_ <= 0 or ask_ < bid_:
+            return "no live bid / ask for the option"
+        sp_ = (ask_ - bid_) / ((ask_ + bid_) / 2) * 100
+        lim = lim_i if a.get("sym") in bk._index_syms(a) else lim_s
+        if lim is not None and sp_ > float(lim):
+            return f"option spread {sp_:.1f}% wider than {float(lim):g}%"
+        return None
+
+    def _risk_lots(self, bk, a: dict, state, rs: dict) -> tuple:
+        """3.56 lots by risk (Mandeep, 11 Dec 2026: "loss practically per trade par aur kam kaise ho"). The trade's loss at
+        its chart stop is about lots x lot x price x stop %, where stop % is the option's distance to the chart stop
+        (delta x the stock's / index's distance / the option's price; delta 0.5 when the alert carries none), at least
+        stop_floor_pct (a stop is never free: spread, gap, theta) and at most stop_cap_pct (the premium stop). Lots =
+        risk_pct of the account's capital over that loss, within max_premium_pct of capital in premium and max_lots.
+        One lot risking more than max_risk_pct of capital: not taken. On 11 Dec the share-of-capital sizing put 7 lots
+        into one NIFTY call (Rs72K, -Rs21.6K at the chart stop); at 1% risk it is 2 lots (-Rs6.2K).
+        Returns (lots, None) or (None, why not); (None, None) when there is no live price (the account's sizing decides)."""
+        o = a.get("option") or {}
+        inst = state.get(o.get("key")) if (state is not None and o.get("key")) else None
+        P = float((inst.ask or inst.ltp) if inst is not None and inst.ltp else 0)
+        lot = int(o.get("lot") or 0)
+        if P <= 0 or lot <= 0:
+            return None, "no live price for the option"
+        stop = ((a.get("data") or {}).get("levels") or {}).get("stop")
+        und = state.get(a.get("und_key")) if (state is not None and a.get("und_key")) else None
+        S = float(und.ltp) if und is not None and getattr(und, "ltp", None) else float(a.get("price") or 0)
+        far = float(rs.get("stop_cap_pct", 25))
+        if stop is not None and S:
+            far = abs(float(o.get("delta") or 0.5)) * abs(S - float(stop)) / P * 100
+        far = min(max(far, float(rs.get("stop_floor_pct", 10))), float(rs.get("stop_cap_pct", 25)))
+        cap = float(bk.cfg["capital"])
+        per = P * lot * far / 100
+        lim = cap * float(rs.get("max_risk_pct", 1.5)) / 100
+        if per > lim:
+            return None, f"one lot risks Rs{per:,.0f} at the stop, over the Rs{lim:,.0f} per-trade limit"
+        n = int(cap * float(rs.get("risk_pct", 1)) / 100 // per)
+        n = min(n, int(cap * float(rs.get("max_premium_pct", 15)) / 100 // (P * lot)), int(bk.cfg.get("max_lots") or 50))
+        return max(1, n), None
 
     @staticmethod
     def _conf_lots(bk, a: dict, state, now: dt.datetime, cs: dict) -> int | None:

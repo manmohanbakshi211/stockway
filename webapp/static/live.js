@@ -381,6 +381,19 @@ function idxMore(m) {
   return sr + (rows ? `<details class="fold" style="margin:6px 0 0;padding:4px 8px" ${L.idxMore ? "open" : ""} ontoggle="L.idxMore=this.open"><summary>Day, 52 weeks, all-time, trend</summary><dl class="ic-grid ic-more">${rows}</dl></details>` : "");
 }
 
+/* 3.56: the technical funnel's grade on an alert (live/funnel.py; chart facts only: VWAP side, last 15 minutes, opening
+   range, volume, order flow, chart reward; no model, news or AI) */
+function taChip(t) {
+  if (!t || !t.grade) return "";
+  const tip = (t.checks || []).map((c) => `${c.ok ? "✓" : "✗"} ${c.label}${c.must ? " (must)" : ""}`).join("\n");
+  return `<span class="pill ta-grade ta-${t.grade}" title="Technical grade ${t.grade}: ${t.score} of ${t.of} chart checks pass (chart facts only)\n${esc(tip)}">TA ${t.grade} · ${t.score}/${t.of}</span>`;
+}
+function taLine(t) {
+  if (!t || !t.checks) return "";
+  const c = (x) => `<span class="ev ${x.ok ? "yes" : "no"}">${x.ok ? "✓" : "✗"} ${esc(x.label)}${x.must ? " <small>(must)</small>" : ""}</span>`;
+  const i = (x) => x.ok == null ? "" : `<span class="ev" title="Shown, not scored: it did not help on the recorded days">${x.ok ? "✓" : "✗"} ${esc(x.label)} <small>(info)</small></span>`;
+  return `<p class="small" style="margin:4px 0 2px"><b>Technical grade ${esc(t.grade)}</b> <span class="muted">${t.score} of ${t.of} chart checks</span></p><div class="evs">${(t.checks || []).map(c).join("")}${(t.info || []).map(i).join("")}</div>`;
+}
 function alertItem(a, full = false, extra = "") {
   const o = a.option, d = a.data || {};
   const lv = d.levels || {}, st = d.structure, tr = d.track;
@@ -437,21 +450,21 @@ function alertItem(a, full = false, extra = "") {
       ? `<p class="risk pass small" title="${esc((r.warnings || []).join(" "))}"><b>Risk PASS</b> · ${r.lots} lot${r.lots > 1 ? "s" : ""} · max loss ${rupees(r.max_loss)}</p>`
       : `<p class="risk block small" title="${esc((r.reasons || []).join(" "))}"><b>Risk BLOCK</b> · ${esc(String((r.reasons || [])[0] || "").slice(0, 90))}</p>`;
     const chips = `${strictP}${conv}${ev}${xChip}${reachChip}${ctxChips}`;
-    const more = [track ? `<p class="small" style="margin:2px 0">${track}</p>` : "", d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : "",
+    const more = [taLine(d.ta), track ? `<p class="small" style="margin:2px 0">${track}</p>` : "", d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : "",
       bigLine(d.bigger), eventLine(d.event_risk), chips ? `<div class="evs">${chips}</div>` : "", pro, mvLine(d.mv),
       r && r.verdict === "PASS" && (r.warnings || []).length ? riskLine(r) : "",
       a.ai ? `<div class="ai-text">${fmtAI(a.ai)}</div>` : ""].filter(Boolean).join("");
     return `<li class="alert sev${a.severity} compact" data-aid="${a.id}">
     <div class="al-time">${hms(a.ts)}<span class="sevtag s${a.severity}">${SEV[a.severity]}</span>${score}</div>
-    <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a>${strictP ? " " + strictP : ""}</div>
+    <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a>${strictP ? " " + strictP : ""} ${taChip(d.ta)}</div>
       <p class="al-detail">${esc(a.detail)}${link}</p>${live ? `<p class="small" style="margin:2px 0">${live}</p>` : ""}
       ${facts ? `<p class="small al-facts">${facts}</p>` : ""}${trade}${risk}
       ${more ? `<details class="al-more"><summary>More: checks, bigger picture${pro ? ", Pro plan" : ""}${a.ai ? ", AI" : ""}</summary>${more}</details>` : ""}${extra}</div></li>`;
   }
   return `<li class="alert sev${a.severity}" data-aid="${a.id}">
     <div class="al-time">${hms(a.ts)}<span class="sevtag s${a.severity}">${SEV[a.severity]}</span>${score}</div>
-    <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a></div>
-      <p>${esc(a.detail)}${link} <span class="muted small">${esc(KIND[a.kind] || a.kind)}</span> ${track}</p>${live ? `<p class="small" style="margin:2px 0 6px">${live}</p>` : ""}
+    <div class="al-body"><div class="al-title">${arrow(a.direction)} <a href="${a.sym === "GLOBAL" ? "#/world" : `#/chart?s=${encodeURIComponent(a.sym)}`}">${esc(a.title)}</a> ${taChip(d.ta)}</div>
+      <p>${esc(a.detail)}${link} <span class="muted small">${esc(KIND[a.kind] || a.kind)}</span> ${track}</p>${taLine(d.ta)}${live ? `<p class="small" style="margin:2px 0 6px">${live}</p>` : ""}
       ${d.muted ? `<p class="muted small">⤓ ${esc(d.muted)}</p>` : ""}${bigLine(d.bigger)}${eventLine(d.event_risk)}
       ${ev || ctxChips || conv || fits || strictP || xChip || reachChip ? `<div class="evs">${strictP}${conv}${fits}${ev}${xChip}${reachChip}${ctxChips}</div>` : ""}${plan}${pro}${mvLine(d.mv)}${trade}${riskLine(d.risk)}
       ${a.ai ? `<div class="ai-text">${fmtAI(a.ai)}</div>` : ""}${extra}</div></li>`;
@@ -1265,16 +1278,21 @@ async function pageAlerts() {
   const view = params.get("view") || LS.get("alertsView", "focus");
   const sym = params.has("sym") ? params.get("sym") : LS.get("alertsSym", "");
   const kind = params.has("kind") ? params.get("kind") : LS.get("alertsKind", "");
+  const ta = params.has("ta") ? params.get("ta") : LS.get("alertsTA", "B");   // 3.56: technical funnel (A / B and up / all)
   const day = params.get("day") || "latest";
   const rep = params.has("rep") ? params.get("rep") === "1" : LS.get("alertsRep", "0") === "1";   // 3.05: repeats shown?
-  LS.set("alertsView", view); LS.set("alertsSym", sym); LS.set("alertsKind", kind); LS.set("alertsRep", rep ? "1" : "0");
+  LS.set("alertsView", view); LS.set("alertsSym", sym); LS.set("alertsKind", kind); LS.set("alertsRep", rep ? "1" : "0"); LS.set("alertsTA", ta);
   const d = await api(`/api/live/alerts?day=${day}&view=${view}${sym ? `&sym=${encodeURIComponent(sym)}` : ""}${rep ? "&repeats=1" : ""}`);
   if (d.shadow) VIEWS.push(["shadow", "Shadow Focus", `On trial: ${d.shadow.label}. Recorded only: nothing you see, get on Telegram or paper-trade changes`]);
   const cnt = d.counts || {};
   const byKind = {};
-  d.alerts.forEach((a) => { byKind[a.kind] = (byKind[a.kind] || 0) + 1; });
-  const shown = kind ? d.alerts.filter((a) => a.kind === kind) : d.alerts;
-  const go = (p) => { const q = new URLSearchParams({ day: d.day || "", view, sym, kind, rep: rep ? "1" : "0", ...p }); location.hash = `#/alerts?${q}`; };
+  const gOf = (a) => ((a.data || {}).ta || {}).grade;
+  const taOk = (a) => !(a.direction === "up" || a.direction === "down") || ta === "all" || (ta === "A" ? gOf(a) === "A" : gOf(a) === "A" || gOf(a) === "B");
+  const taN = { A: d.alerts.filter((a) => gOf(a) === "A").length, B: d.alerts.filter((a) => gOf(a) === "A" || gOf(a) === "B").length, all: d.alerts.length };
+  const graded = d.alerts.filter(taOk);
+  graded.forEach((a) => { byKind[a.kind] = (byKind[a.kind] || 0) + 1; });
+  const shown = kind ? graded.filter((a) => a.kind === kind) : graded;
+  const go = (p) => { const q = new URLSearchParams({ day: d.day || "", view, sym, kind, ta, rep: rep ? "1" : "0", ...p }); location.hash = `#/alerts?${q}`; };
   const R = d.repeats || {};
   const repLine = R.hidden ? `<p class="small muted" style="margin:0 0 8px">${rep ? `Showing every alert, repeats included (${R.hidden}).` : `${R.hidden} repeat${R.hidden > 1 ? "s" : ""} hidden: one alert per stock every ${esc(String(R.window_min || 30))} minutes unless a stronger or Focus one comes. All are still saved, graded and paper traded as before.`} <button class="link-btn small" id="al-rep">${rep ? "Hide repeats" : "Show them"}</button></p>` : "";
   const vName = (VIEWS.find((v) => v[0] === (d.view || view)) || VIEWS[1])[1];
@@ -1282,10 +1300,11 @@ async function pageAlerts() {
     <div class="toolbar"><div class="btn-row">
       <label class="field inline">Day <select id="al-day">${d.days.map((x) => `<option value="${x.day}" ${x.day === d.day ? "selected" : ""}>${x.day} (${x.n})</option>`).join("") || `<option>No alerts yet</option>`}</select></label>
       <div class="seg">${VIEWS.map(([v, l, t]) => `<button data-v="${v}" aria-pressed="${(d.view || view) === v}" title="${esc(t)}">${l}${cnt[v] != null ? ` <small class="muted">${cnt[v]}</small>` : ""}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Technical grade" title="Technical funnel: chart facts only (VWAP side, last 15 minutes, opening range, volume, order flow, chart reward). Market news and global alerts always show.">${[["A", "Grade A"], ["B", "A + B"], ["all", "All grades"]].map(([v, l]) => `<button data-ta="${v}" aria-pressed="${ta === v}">${l} <small class="muted">${taN[v]}</small></button>`).join("")}</div>
       <input type="search" id="al-sym" placeholder="Symbol" value="${esc(sym)}" aria-label="Filter by symbol"></div>
       <button class="btn" id="al-dens" title="Compact shows the essentials; the rest is under More on each alert">${LS.get("al_full", false) ? "Compact cards" : "Full cards"}</button></div>
     <div class="chips small al-kinds" role="group" aria-label="Filter by alert type">
-      <button class="chip${kind ? "" : " on"}" data-k="" aria-pressed="${!kind}">All types ${d.alerts.length}</button>
+      <button class="chip${kind ? "" : " on"}" data-k="" aria-pressed="${!kind}">All types ${graded.length}</button>
       ${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<button class="chip${kind === k ? " on" : ""}" data-k="${esc(k)}" aria-pressed="${kind === k}">${esc(KIND[k] || k)} ${n}</button>`).join("")}
       ${kind && !byKind[kind] ? `<button class="chip on" data-k="${esc(kind)}" aria-pressed="true">${esc(KIND[kind] || kind)} 0</button>` : ""}</div>
     ${repLine}
@@ -1307,6 +1326,7 @@ async function pageAlerts() {
   const rb = $("#al-rep"); if (rb) rb.onclick = () => go({ rep: rep ? "0" : "1" });
   main.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => go({ view: b.dataset.v }));
   main.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => go({ kind: b.dataset.k }));
+  main.querySelectorAll("[data-ta]").forEach((b) => b.onclick = () => go({ ta: b.dataset.ta }));
   $("#al-sym").onchange = (e) => go({ sym: e.target.value.trim().toUpperCase() });
   $("#al-dens").onclick = () => { LS.set("al_full", !LS.get("al_full", false)); route(); };
   bindAlertButtons(main);

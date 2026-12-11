@@ -1033,3 +1033,8 @@ details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
 .nz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; margin: 10px 0 0; }
 .nz-item { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.18)); min-width: 0; }
 .nz-item small { display: block; overflow-wrap: anywhere; }
+/* 3.56: technical funnel grade on alerts */
+.pill.ta-grade { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.ta-A { background: var(--up-soft); color: var(--up); border-color: var(--up); }
+.pill.ta-B { background: var(--paper); color: var(--ink); }
+.pill.ta-C { color: var(--muted); }

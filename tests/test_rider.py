@@ -7,6 +7,15 @@ import numpy as np
 
 from lab import rider as R
 from live.rider import Rider
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _rider_scan_on(monkeypatch):
+    """3.56: the app's live Trend Rider scan is off (rules/buy_setup.json "on": false; Mandeep, 11 Dec 2026: "delete the
+    pro also"); its mechanics are still tested so "on": true brings it back as it was."""
+    real = R.cfg
+    monkeypatch.setattr(R, "cfg", lambda: {**real(), "on": True})
 
 
 def _bars(closes, wick=0.4, vol=1000.0, start=1795000000.0):

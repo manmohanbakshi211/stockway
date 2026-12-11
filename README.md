@@ -126,6 +126,47 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.56: technical funnel, spread limit, lots by risk, time budget; the five accounts improved in place (11 Dec 2026)
+
+Mandeep, 16:04, after the five accounts' first day (Main +Rs27.9K; A -8.3K, B +15.1K, C -19.4K, D -0.6K, E -29.3K):
+"Ab humein iske ilawa new accounts nahi banane. Inko hi better karna hai ... loss practically per trade par aur kam kaise
+ho sakta hai or better moves kaise pakad sakte hain. Trade limit ka bhi budget banao ... alerts ko better karna chahiye
+ek professional trader ki tarah ... funnel better karni hai. Aisa na ho ki kuch bhi baised ho technical analysis ke ilawa."
+
+What the day showed (the 11 Dec recording, live.db copy): 40 of 50 trades before 10:00 (A used its 15 by 09:20, B its
+10 by 09:19, E its 10 by 09:35) while the money was in the 11:00-15:30 trend; the conviction model rates alerts high
+only in the morning (median 32% at 09:00, 6% at 14:00, none 50%+ after 11:00); 7 trades bought at a 3%+ spread lost
+Rs40K (SYRMA's call at a 33% spread: -28.6% while the stock fell 0.9%); the share-of-capital sizing put 7 lots into one
+Nifty call (-Rs21.6K).
+
+- **Technical funnel** (`live/funnel.py` gun, `rules/funnel.json` bullet): every directional alert gets a grade from
+  chart facts only (no model, news, global cue or AI): VWAP side and the last 15 minutes (both must pass), outside the
+  opening range its way, volume 1.5x+, order flow, chart reward 2x+. A = all six, B = five, C = less. Tested on 19
+  recorded days (42,109 alerts, on the stock / index: +1.5R before -1R in 60 minutes): all alerts 37.4% / 38.1% win on
+  the first 9 / last 10 days; grade A 43.9% / 44.1% (+0.29R / +0.20R at 60 min); the conviction model's 50%+ 38.3% /
+  43.8%. Market agreement and the daily trend did not help: shown on the card as information, not scored. Waiting
+  for a 5-minute close before a breakout entry gave the same result (later price): not added. Saved with each alert
+  (`data.ta`), on every alert card (TA A / B / C, the checks under More) and as a filter on the Alerts page
+  (Grade A / A + B / All; A + B by default; news and market-wide alerts always show).
+- **The five accounts, improved in place** (no new accounts; records continue): A and B take grade A (A "Top technical"
+  replaces the conviction model; B = A + its no-trade zones); C, D, E grade B or better. All five:
+  option spread at most 2% (stock) / 1% (index); lots by risk (`Books._risk_lots`: 1% of capital at the chart stop,
+  the stop counted 10-25% on the option, a lot risking over 1.5% not taken, at most 15% of capital in premium);
+  premium cap -25%; time budget (`PaperBook._budget_why`, paper `time_budget`): entries from 09:25, a budget per window
+  09:25-10:30 / 10:30-12:30 / 12:30-15:00 (A, B 4+4+4; D, E 4+3+3; C 2+2+2); CPR breakouts dropped.
+  On 11 Dec's own trades: 36 of 50 would not pass the grade (-Rs32.0K), 3 the spread (-Rs22.2K); the 11 kept made
+  +Rs11.8K as traded, +Rs0.9K with lots by risk. One day, not proof; the budget's later trades cannot be replayed.
+- **Trend hold tested, not added:** a chandelier trail on the stock / index while it stays on its side of VWAP, vs
+  the five's exit, on the same 19 days: +0.058R vs +0.059R a trade on the first 9 days, +0.102R vs +0.053R on the last
+  10. Not steady enough; the app already grades a chandelier exit on every alert each day (plan_outcomes "chand").
+- **Telegram:** a 401 / 404 answer (wrong bot token or chat) stops sending until either changes, with one log line
+  (11 Dec: ~100 "Telegram failed: 404" lines).
+- **Trend Rider live scan off** (`rules/buy_setup.json` "on": false, after "delete the pro also"): it took up to 6.6 s
+  of the 5-minute scan with no account trading it. Code and tests kept.
+- Not changed, asked: the scenario engine, candle forecast, pattern stats and Time Machine still read Nifty / Bank Nifty
+  history since 2022 (3.47 missed them); cutting them to the recorded days guts those features, so it is Mandeep's call.
+- Tests: tests/test_funnel_356.py; tests/test_five_352.py updated to 3.56; tests/test_rider.py runs with the scan on.
+
 ## 3.55: pre-open prices no longer rewrite yesterday's last candle (11 Dec 2026)
 
 Mandeep, 09:06 (screenshot: Nifty 5-minute chart, the 10 Dec 15:25 candle pulled down to 25,596.9, today's pre-open

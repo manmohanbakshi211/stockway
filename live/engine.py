@@ -2959,6 +2959,14 @@ class LiveEngine:
             if self._every("reach_err", 600, clock_time=False):
                 self.log(f"Target odds skipped: {e}")
         _t = self._ep("Big move ahead", _t)
+        try:                                            # 3.56: the technical funnel's grade (live/funnel.py; chart facts only)
+            from . import funnel as _funnel
+            _ta = _funnel.grade(a)
+            if _ta:
+                a["data"] = {**(a.get("data") or {}), "ta": _ta}
+        except Exception as e:
+            if self._every("ta_err", 600, clock_time=False):
+                self.log(f"Technical grade skipped: {e}")
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
         new_story = not s or ts - s["last"] > STORY_GAP_MIN * 60

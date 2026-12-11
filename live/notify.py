@@ -40,7 +40,20 @@ class Telegram:
 
     def enabled(self):
         tg = self.get_cfg().get("telegram", {})
-        return bool(tg.get("bot_token") and tg.get("chat_id"))
+        if not (tg.get("bot_token") and tg.get("chat_id")):
+            return False
+        bad = getattr(self, "bad", None)                  # 3.56: Telegram said this bot token / chat does not exist
+        if bad and bad == (str(tg.get("bot_token")), str(tg.get("chat_id"))):
+            return False
+        return True
+
+    def _refused(self, tg: dict, code: int, text: str) -> None:
+        """3.56 (11 Dec 2026: "Telegram failed ... 404 Not Found" after every alert, ~100 times, because the bot token was
+        never set up on the new Mac). A 401 / 404 means the token or chat is wrong: sending stops until either changes
+        in the settings, with one line saying so. Other failures are logged as before."""
+        self.bad = (str(tg.get("bot_token")), str(tg.get("chat_id")))
+        self.log(f"Telegram is not set up right (Telegram answered {code}: {_mask(text[:80])}): no more messages until the "
+                 f"bot token or chat ID is changed in Data & settings")
 
     def send(self, text):
         if self.enabled():
@@ -64,7 +77,14 @@ class Telegram:
                 if r.status_code == 400 and "parse entities" in r.text:     # 2.79: a stray "<" in the text: send it plain
                     r = requests.post(url, data={"chat_id": tg["chat_id"], "text": plain(text),
                                                  "disable_web_page_preview": "true"}, timeout=20)
-                if r.status_code != 200:
+                if r.status_code in (401, 404) or (r.status_code == 400 and "chat not found" in r.text.lower()):
+                    self._refused(tg, r.status_code, r.text)
+                    while not self.q.empty():             # what was queued for the wrong bot is dropped
+                        try:
+                            self.q.get_nowait()
+                        except queue.Empty:
+                            break
+                elif r.status_code != 200:
                     self.log(f"Telegram failed: {_mask(r.text[:160])}")
             except requests.exceptions.ConnectionError as e:                 # 2.79: one short line, never the URL
                 self.log("Telegram not sent: no internet" if "Resolution" in str(e) or "resolve" in str(e)

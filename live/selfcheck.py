@@ -551,12 +551,21 @@ def static_checks(cfg: dict | None = None) -> list:
         on52 = sorted(k for k, b in bk52.items() if b.get("on", True))
         ok52 = (len(ids52) == 5 and on52 == sorted(ids52)
                 and all((bk52[k].get("paper") or {}).get("handoff") and (bk52[k].get("paper") or {}).get("reversal")
-                        and (bk52[k].get("chart_rr") or {}).get("level_stop") and bk52[k].get("exit_list") == [None, 30, 400, 10, 0.55]
-                        and bk52[k].get("review") == "show" for k in ids52)
+                        and (bk52[k].get("chart_rr") or {}).get("level_stop") and bk52[k].get("exit_list") == [None, 25, 400, 10, 0.55]
+                        and bk52[k].get("review") == "show"
+                        and (bk52[k].get("pick") or {}).get("min_ta") in ("A", "B")          # 3.56: technical grade
+                        and (bk52[k].get("pick") or {}).get("max_spread_pct") is not None     # 3.56: spread limit
+                        and (bk52[k].get("risk_size") or {}).get("risk_pct")                  # 3.56: lots by risk
+                        and ((bk52[k].get("paper") or {}).get("time_budget") or {}).get("windows")   # 3.56: time budget
+                        for k in ids52)
                 and len({json.dumps(bk52[k].get("pick"), sort_keys=True) for k in ids52}) == 5
                 and hasattr(_bk.Books, "_zone_why"))
-        out.append(_c("five_accounts", "Five paper accounts: A conviction, B + no-trade zones, C index price action, D in-play "
-                                       "movers, E stock breakouts; one exit on both charts (3.52)",
+        from . import funnel as _fn52
+        fc52 = _fn52.cfg()
+        ok52 = ok52 and len(fc52.get("checks") or []) >= 5 and any(c.get("must") for c in fc52.get("checks") or [])
+        out.append(_c("five_accounts", "Five paper accounts: A top technical, B + no-trade zones, C index price action, D in-play "
+                                       "movers, E stock breakouts; technical grade, spread limit, lots by risk, time budget; "
+                                       "one exit on both charts (3.52, 3.56)",
                       ok52, f"{len(on52)} accounts on, {len(bk52) - len(on52)} switched off with their records kept; paper only"))
     except Exception as e:
         out.append(_c("five_accounts", "Five paper accounts", False, f"could not load: {e}"))

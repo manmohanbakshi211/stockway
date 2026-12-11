@@ -1106,9 +1106,15 @@ def live_alerts(day: str | None = None, sym: str | None = None, min_sev: int = 1
             view = "focus"
         counts = {k: sum(1 for a in al if f(a)) for k, f in pick.items()}
         out = [a for a in al if pick[view](a)][:max(1, min(int(limit), 2000))]
+        from live import funnel as _funnel
         for a in out:                              # 2.50 (speed): the shadow Focus challengers' notes are read by nothing here
             if isinstance(a.get("data"), dict) and "focus_ch" in a["data"]:
                 a["data"] = {k: v for k, v in a["data"].items() if k != "focus_ch"}
+            if isinstance(a.get("data"), dict) and "ta" not in a["data"] and a.get("direction") in ("up", "down"):
+                try:                               # 3.56: alerts from before the funnel get their grade from the same facts
+                    a["data"] = {**a["data"], "ta": _funnel.grade(a)}
+                except Exception:
+                    pass
         days_ = e.store.alert_days(60)
         mark("days list")
         res = clean({"day": day, "alerts": out, "total": len(al), "counts": counts, "view": view, "days": days_, "shadow": shadow,

@@ -468,6 +468,8 @@ class PaperBook:
             blocked, why = True, f"Good day locked in (₹{booked:,.0f} booked, lock at ₹{lock:,.0f}). No new trades today."
         elif len(today) >= int(c["max_trades_day"]):
             blocked, why = True, f"{len(today)} trades today: over-trading guard reached."
+        elif c.get("time_budget") and (tb := self._budget_why(today, now)):
+            blocked, why = True, tb                       # 3.56: the day's trades spread over the session
         else:
             # tilt guard: two stop-losses in a row -> a cool-off before the next entry
             done = sorted((t for t in today if t["status"] == "closed" and t.get("exit_ts")), key=lambda t: t["exit_ts"])
@@ -478,6 +480,27 @@ class PaperBook:
                     blocked, why = True, f"Two stop-losses in a row: {left:.0f}-minute cool-off before the next trade."
         return {"blocked": blocked, "why": why, "booked_today": round(booked, 2), "trades_today": len(today),
                 "loss_limit": round(limit, 0), "risk_per_trade": round(float(c["capital"]) * float(c["risk_pct"]) / 100, 0)}
+
+    def _budget_why(self, today: list, now: dt.datetime) -> str | None:
+        """3.56 time budget (Mandeep, 11 Dec 2026: "trade limit ka bhi budget banao taaki baad me hours ki achhi trades
+        na chhute"; that day the accounts used every trade by 09:20-09:35 and had none left for the 11:00-15:30 trend).
+        paper cfg time_budget {"windows": [["HH:MM", "HH:MM", n], ...]}: new entries only inside a window, at most n
+        trades entered in each. None = an entry may open now."""
+        ws = (self.cfg.get("time_budget") or {}).get("windows") or []
+        if not ws:
+            return None
+        hm = now.strftime("%H:%M")
+        w = next((x for x in ws if str(x[0]) <= hm < str(x[1])), None)
+        if w is None:
+            nxt = next((str(x[0]) for x in sorted(ws) if str(x[0]) > hm), None)
+            return f"no new entries now (next entry window from {nxt})" if nxt else "no new entries after the last entry window"
+        used = sum(1 for t in today if t.get("entry_ts")
+                   and str(w[0]) <= dt.datetime.fromtimestamp(float(t["entry_ts"]), now.tzinfo or IST).strftime("%H:%M") < str(w[1]))
+        if used >= int(w[2]):
+            nxt = next((str(x[0]) for x in sorted(ws) if str(x[0]) >= str(w[1])), None)
+            return (f"{used} trades already in {w[0]}-{w[1]} (its budget is {int(w[2])})"
+                    + (f"; next window from {nxt}" if nxt else ""))
+        return None
 
     def update(self, state, now: dt.datetime, force_close=False, fast=False):
         """Exits and live marks of the open trades. fast=True (2.71, the engine's paper watcher, every 0.25 s): the same

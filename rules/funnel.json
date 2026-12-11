@@ -1,0 +1,26 @@
+{
+ "valid_from": "2026-12-11",
+ "about": "3.56 technical funnel (Mandeep, 11 Dec 2026: \"alerts ko better karna chahiye ek professional trader ki tarah ... funnel better karni hai. Aisa na ho ki kuch bhi baised ho technical analysis ke ilawa\"). Every directional alert gets a grade from chart facts only: no model, news, global cues or AI. Checks read the alert's own evidence (live/record.py evidence) and its chart levels. Only checks that helped on BOTH halves of 19 recorded days are scored; the two that did not help are shown as information.",
+ "checks": [
+  {"id": "vwap", "label": "on the trade's side of VWAP", "match": ["above vwap", "below vwap"], "must": true},
+  {"id": "trend15", "label": "last 15 minutes moving its way", "match": ["15 min"], "must": true},
+  {"id": "orange", "label": "outside the opening range, its way", "match": ["opening range"]},
+  {"id": "volume", "label": "volume 1.5x normal or more", "match": ["volume "]},
+  {"id": "flow", "label": "order flow (aggressive buyers / sellers) with it", "match": ["(order flow)"]},
+  {"id": "room", "label": "chart reward 2x the risk or more", "rr_min": 2}
+ ],
+ "info": [
+  {"id": "market", "label": "the market (Nifty) moving its way", "match": ["market rising", "market falling"]},
+  {"id": "daily", "label": "not against the daily trend"}
+ ],
+ "grades": {"A": 6, "B": 5},
+ "evidence": {
+  "test": "alerts of 4 Nov - 3 Dec and 11 Dec (19 recorded days, 42,109 alerts with a chart stop); on the stock / index itself: R = distance to the chart stop; win = +1.5R before -1R within 60 minutes (break-even 40%); first 9 days vs last 10 days",
+  "all": "37.4% / 38.1% win, +0.06R / +0.09R at 60 min",
+  "grade_A": "43.9% / 44.1% win, +0.29R / +0.20R (458 / 1,147 alerts)",
+  "vwap_and_15min_and_5_of_6": "40.0% / 42.6% win, +0.10R / +0.17R",
+  "conviction_model_50": "38.3% / 43.8% win, -0.06R / +0.32R (185 / 268 alerts, 5 / 7 days): less steady than grade A",
+  "not_helping": "market agreement (train 35.0% pass vs 40.7% fail) and the daily trend (37.2% vs 38.5%): shown, not scored",
+  "candle_close_wait": "breakouts that did not close beyond their level in their 5-minute candle won 22-23%, but waiting for the close gave the same result as entering at once (later price), and exiting a failed close lost more (-0.27R) than holding (-0.1R): not added"
+ }
+}

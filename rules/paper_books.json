@@ -1182,23 +1182,26 @@
    "retired_by": "3.52 (Mandeep, 11 Dec 2026: 'jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao'). Switched off, its trades and record kept; 'on': true brings it back."
   },
   "five_conviction": {
-   "name": "A · Conviction",
-   "short": "Alerts the conviction model rates 50%+ (one per stock a day), chart stop, both-chart exit",
-   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: any directional alert the conviction model (live/learn.py) gives 50%+, except the alert types that lost on 22 live days, one trade per stock a day. Why: the strongest lead we have (model 50%+ alerts hit +20% before -20% in 65% of 359 cases; Best buy +13.1% a trade on 11 recorded days, not proven). Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "name": "A · Top technical",
+   "short": "Grade A alerts only (every chart check passes), one per stock a day",
+   "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: alerts with technical grade A (VWAP side, last 15 minutes, outside the opening range, volume 1.5x+, order flow, chart reward 2x+: all six), any alert type except the ones that lost on 22 live days, one trade per stock a day. Replaces the conviction model (Mandeep: no bias beyond technical analysis); on 19 recorded days grade A won 43.9% / 44.1% (+0.29R / +0.20R) on the first / last days, the model's 50%+ 38.3% / 43.8%. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,
    "capital": null,
    "five": true,
    "pick": {
-    "min_model_p": 50,
     "skip_kinds": [
      "unusual_options",
      "trend_rider",
      "volume_surge",
      "setup_ema_pullback",
-     "order_flow"
+     "order_flow",
+     "setup_cpr_breakout"
     ],
     "first_per_sym": true,
-    "own_risk": true
+    "own_risk": true,
+    "min_ta": "A",
+    "max_spread_pct": 2,
+    "max_spread_index_pct": 1
    },
    "chart_rr": {
     "far_pct": 20,
@@ -1209,22 +1212,21 @@
    },
    "exit_list": [
     null,
-    30,
+    25,
     400,
     10,
     0.55
    ],
    "paper": {
-    "max_open": 15,
-    "max_trades_day": 15,
+    "max_open": 12,
+    "max_trades_day": 12,
     "risk_pct": 3,
-    "stop_pct": 30,
+    "stop_pct": 25,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
     },
-    "min_lots": 3,
     "max_lots": 50,
     "max_trade_pct": 15,
     "max_daily_loss_pct": 6,
@@ -1239,45 +1241,52 @@
      "persist_s": 2,
      "nomove_min": 20,
      "nomove_r": 0.3
+    },
+    "time_budget": {
+     "windows": [
+      [
+       "09:25",
+       "10:30",
+       4
+      ],
+      [
+       "10:30",
+       "12:30",
+       4
+      ],
+      [
+       "12:30",
+       "15:00",
+       4
+      ]
+     ]
     }
    },
-   "conf_size": {
-    "tiers": [
-     [
-      2.5,
-      15
-     ],
-     [
-      2.0,
-      10
-     ],
-     [
-      0,
-      5
-     ]
-    ],
-    "after": "12:00",
-    "after_mult": 0.5,
-    "expiry_after_mult": 0.5,
-    "min_lots_from_pct": 10
+   "review": "show",
+   "risk_size": {
+    "risk_pct": 1,
+    "max_risk_pct": 1.5,
+    "stop_floor_pct": 10,
+    "stop_cap_pct": 25,
+    "max_premium_pct": 15
    },
-   "review": "show"
+   "changed_356": "3.56: was A · Conviction (model 50%+)"
   },
   "five_zones": {
-   "name": "B · Conviction + no-trade zones",
-   "short": "A's entries, but never inside the first-hour range after 10:15, never 11:00-12:30, never against a trend day",
-   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: A's alerts, minus three no-trade zones: after 10:15 while the stock / index is still inside its 09:15-10:15 range (inside the range -Rs470 a trade vs -Rs252 outside on 11 days), 11:00-12:30 (124 entries 11:00-12:00 lost Rs1.35L, win 15%, red on 11 of 14 days), and against today's trend-day read. A vs B shows what the zones are worth on the same alerts. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "name": "B · Top technical + no-trade zones",
+   "short": "A's grade-A alerts, never inside the first-hour range after 10:15, never 11:00-12:30, never against a trend day",
+   "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: A's alerts minus three no-trade zones: after 10:15 while the stock / index is still inside its 09:15-10:15 range, 11:00-12:30, and against today's trend-day read. A vs B shows what the zones are worth. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,
    "capital": null,
    "five": true,
    "pick": {
-    "min_model_p": 50,
     "skip_kinds": [
      "unusual_options",
      "trend_rider",
      "volume_surge",
      "setup_ema_pullback",
-     "order_flow"
+     "order_flow",
+     "setup_cpr_breakout"
     ],
     "first_per_sym": true,
     "skip_inside_ib": true,
@@ -1286,7 +1295,10 @@
      "12:30"
     ],
     "skip_against_trend_day": true,
-    "own_risk": true
+    "own_risk": true,
+    "min_ta": "A",
+    "max_spread_pct": 2,
+    "max_spread_index_pct": 1
    },
    "chart_rr": {
     "far_pct": 20,
@@ -1297,22 +1309,21 @@
    },
    "exit_list": [
     null,
-    30,
+    25,
     400,
     10,
     0.55
    ],
    "paper": {
-    "max_open": 10,
-    "max_trades_day": 10,
+    "max_open": 12,
+    "max_trades_day": 12,
     "risk_pct": 3,
-    "stop_pct": 30,
+    "stop_pct": 25,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
     },
-    "min_lots": 3,
     "max_lots": 50,
     "max_trade_pct": 15,
     "max_daily_loss_pct": 6,
@@ -1327,34 +1338,41 @@
      "persist_s": 2,
      "nomove_min": 20,
      "nomove_r": 0.3
+    },
+    "time_budget": {
+     "windows": [
+      [
+       "09:25",
+       "10:30",
+       4
+      ],
+      [
+       "10:30",
+       "12:30",
+       4
+      ],
+      [
+       "12:30",
+       "15:00",
+       4
+      ]
+     ]
     }
    },
-   "conf_size": {
-    "tiers": [
-     [
-      2.5,
-      15
-     ],
-     [
-      2.0,
-      10
-     ],
-     [
-      0,
-      5
-     ]
-    ],
-    "after": "12:00",
-    "after_mult": 0.5,
-    "expiry_after_mult": 0.5,
-    "min_lots_from_pct": 10
+   "review": "show",
+   "risk_size": {
+    "risk_pct": 1,
+    "max_risk_pct": 1.5,
+    "stop_floor_pct": 10,
+    "stop_cap_pct": 25,
+    "max_premium_pct": 15
    },
-   "review": "show"
+   "changed_356": "3.56: was B · Conviction + no-trade zones"
   },
   "five_index": {
    "name": "C · Index price action",
-   "short": "Nifty / Bank Nifty and other index options only: breakouts, level breaks, VWAP and chart patterns, outside the zones",
-   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: index options only (cheaper to trade: index paper trades lost Rs24.6K with 37% wins vs stocks Rs2.59L with 28%), price-action alerts only (opening range, day high / low, previous-day high, CPR, VWAP, sharp move, chart patterns at levels), strength 2+, not inside the first-hour range after 10:15, not against the trend day. No model needed. Up to 6 trades a day, 2 open. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "short": "Index options only: price-action alerts with technical grade B or better, outside the zones",
+   "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: index options only, price-action alerts (opening range, day high / low, previous-day high, VWAP, sharp move, chart patterns), technical grade B or better, not inside the first-hour range after 10:15, not against the trend day. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,
    "capital": null,
    "five": true,
@@ -1368,7 +1386,6 @@
      "beyond_priced",
      "vwap_cross",
      "setup_pdh_break",
-     "setup_cpr_breakout",
      "setup_vwap_reclaim",
      "pattern_breakout_retest",
      "pattern_candle_at_level",
@@ -1383,7 +1400,10 @@
     "min_severity": 2,
     "skip_inside_ib": true,
     "skip_against_trend_day": true,
-    "own_risk": true
+    "own_risk": true,
+    "min_ta": "B",
+    "max_spread_pct": 2,
+    "max_spread_index_pct": 1
    },
    "chart_rr": {
     "far_pct": 20,
@@ -1394,7 +1414,7 @@
    },
    "exit_list": [
     null,
-    30,
+    25,
     400,
     10,
     0.55
@@ -1403,13 +1423,12 @@
     "max_open": 2,
     "max_trades_day": 6,
     "risk_pct": 3,
-    "stop_pct": 30,
+    "stop_pct": 25,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
     },
-    "min_lots": 3,
     "max_lots": 50,
     "max_trade_pct": 15,
     "max_daily_loss_pct": 6,
@@ -1424,34 +1443,41 @@
      "persist_s": 2,
      "nomove_min": 20,
      "nomove_r": 0.3
+    },
+    "time_budget": {
+     "windows": [
+      [
+       "09:25",
+       "10:30",
+       2
+      ],
+      [
+       "10:30",
+       "12:30",
+       2
+      ],
+      [
+       "12:30",
+       "15:00",
+       2
+      ]
+     ]
     }
    },
-   "conf_size": {
-    "tiers": [
-     [
-      2.5,
-      15
-     ],
-     [
-      2.0,
-      10
-     ],
-     [
-      0,
-      5
-     ]
-    ],
-    "after": "12:00",
-    "after_mult": 0.5,
-    "expiry_after_mult": 0.5,
-    "min_lots_from_pct": 10
+   "review": "show",
+   "risk_size": {
+    "risk_pct": 1,
+    "max_risk_pct": 1.5,
+    "stop_floor_pct": 10,
+    "stop_cap_pct": 25,
+    "max_premium_pct": 15
    },
-   "review": "show"
+   "changed_356": "3.56: was the same entry without the grade, spread, risk sizing and time budget"
   },
   "five_inplay": {
    "name": "D · In-play movers",
-   "short": "The first momentum alert of each stock on today's 09:20 in-play list (the day's likely big movers)",
-   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: the 10 F&O stocks most likely to make today's big moves (live/inplay.py, ranked at 09:20); the first momentum alert of each (sharp move, ORB, day high / low, previous-day high, beyond priced, OI build-up, CPR breakout), strength 2+, one per stock. Why: Mandeep's 'achhe moves nahi chodne'; the system alerted every top-10 mover the right way, but the accounts traded only 31% of them (those made +Rs2.98L); trades on in-play stocks +Rs4.3K on 82 vs -Rs55.8K on 599 others. No model needed. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "short": "The first momentum alert of each stock on today's 09:20 in-play list, technical grade B or better",
+   "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: the 10 F&O stocks most likely to make today's big moves (live/inplay.py, ranked at 09:20); the first momentum alert of each with technical grade B or better. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,
    "capital": null,
    "five": true,
@@ -1466,10 +1492,12 @@
      "day_low",
      "setup_pdh_break",
      "beyond_priced",
-     "oi_buildup",
-     "setup_cpr_breakout"
+     "oi_buildup"
     ],
-    "own_risk": true
+    "own_risk": true,
+    "min_ta": "B",
+    "max_spread_pct": 2,
+    "max_spread_index_pct": 1
    },
    "chart_rr": {
     "far_pct": 20,
@@ -1480,7 +1508,7 @@
    },
    "exit_list": [
     null,
-    30,
+    25,
     400,
     10,
     0.55
@@ -1489,13 +1517,12 @@
     "max_open": 10,
     "max_trades_day": 10,
     "risk_pct": 3,
-    "stop_pct": 30,
+    "stop_pct": 25,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
     },
-    "min_lots": 3,
     "max_lots": 50,
     "max_trade_pct": 15,
     "max_daily_loss_pct": 6,
@@ -1510,34 +1537,41 @@
      "persist_s": 2,
      "nomove_min": 20,
      "nomove_r": 0.3
+    },
+    "time_budget": {
+     "windows": [
+      [
+       "09:25",
+       "10:30",
+       4
+      ],
+      [
+       "10:30",
+       "12:30",
+       3
+      ],
+      [
+       "12:30",
+       "15:00",
+       3
+      ]
+     ]
     }
    },
-   "conf_size": {
-    "tiers": [
-     [
-      2.5,
-      15
-     ],
-     [
-      2.0,
-      10
-     ],
-     [
-      0,
-      5
-     ]
-    ],
-    "after": "12:00",
-    "after_mult": 0.5,
-    "expiry_after_mult": 0.5,
-    "min_lots_from_pct": 10
+   "review": "show",
+   "risk_size": {
+    "risk_pct": 1,
+    "max_risk_pct": 1.5,
+    "stop_floor_pct": 10,
+    "stop_cap_pct": 25,
+    "max_premium_pct": 15
    },
-   "review": "show"
+   "changed_356": "3.56: was the same entry without the grade, spread, risk sizing and time budget"
   },
   "five_breakout": {
    "name": "E · Stock breakouts with the trend",
-   "short": "Stock options on clean level breaks (opening range, day high / low, previous-day high, CPR, flags, retests), with the day's trend, outside the zones",
-   "explain": "3.52 (Mandeep, 11 Dec 2026: replace the many accounts with 5 unique ones to pick the final one from; chart and price action entries, exits, trailing and targets in all of them; no-trade zones; spot and option charts both watched so profit is booked at the reversal). Entry: stock options only, break-of-level alerts only (breaks beat bounces on the recorded days), strength 2+, one per stock, not inside the first-hour range after 10:15, not 11:00-12:30, not against today's trend-day read. No model needed, so it trades from the first day. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -30%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart (floor counted after 2 s on an index option, on a minute's last price on a stock option); if the stock / index makes a new best while the option does not (writers / IV taking it back), keep 90%; after 20 minutes a trade whose chart has not moved 0.3x its risk our way and is red is cut. No fixed target: the floors and the reversal book the profit. From 3.45's replay only the parts that helped are kept (the 85% lock from +45% cut the big runners, the climax floor and a -20% stock cap lost money). Sizing: the capital set in the app, 3% at risk over the stop, 3 lots minimum, more lots when the chart's reward is 2x+ (fewer after 12:00 and on expiry afternoons), at most 15% of capital in one trade, day stop -6%. Paper only.",
+   "short": "Stock options on level breaks with technical grade B or better, with the day's trend, outside the zones",
+   "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: stock options only, break-of-level alerts (opening range, day high / low, previous-day high, flags, retests; CPR breakouts dropped: they lost on the later recorded days), technical grade B or better, one per stock, not inside the first-hour range after 10:15, not 11:00-12:30, not against the trend-day read. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,
    "capital": null,
    "five": true,
@@ -1548,7 +1582,6 @@
      "day_high",
      "day_low",
      "setup_pdh_break",
-     "setup_cpr_breakout",
      "beyond_priced",
      "pattern_breakout_retest",
      "pattern_flag",
@@ -1562,7 +1595,10 @@
      "12:30"
     ],
     "skip_against_trend_day": true,
-    "own_risk": true
+    "own_risk": true,
+    "min_ta": "B",
+    "max_spread_pct": 2,
+    "max_spread_index_pct": 1
    },
    "chart_rr": {
     "far_pct": 20,
@@ -1573,7 +1609,7 @@
    },
    "exit_list": [
     null,
-    30,
+    25,
     400,
     10,
     0.55
@@ -1582,13 +1618,12 @@
     "max_open": 10,
     "max_trades_day": 10,
     "risk_pct": 3,
-    "stop_pct": 30,
+    "stop_pct": 25,
     "cooloff_min": 0,
     "reversal": {
      "tf_min": 5,
      "arm_pct": 10
     },
-    "min_lots": 3,
     "max_lots": 50,
     "max_trade_pct": 15,
     "max_daily_loss_pct": 6,
@@ -1603,29 +1638,36 @@
      "persist_s": 2,
      "nomove_min": 20,
      "nomove_r": 0.3
+    },
+    "time_budget": {
+     "windows": [
+      [
+       "09:25",
+       "10:30",
+       4
+      ],
+      [
+       "10:30",
+       "12:30",
+       3
+      ],
+      [
+       "12:30",
+       "15:00",
+       3
+      ]
+     ]
     }
    },
-   "conf_size": {
-    "tiers": [
-     [
-      2.5,
-      15
-     ],
-     [
-      2.0,
-      10
-     ],
-     [
-      0,
-      5
-     ]
-    ],
-    "after": "12:00",
-    "after_mult": 0.5,
-    "expiry_after_mult": 0.5,
-    "min_lots_from_pct": 10
+   "review": "show",
+   "risk_size": {
+    "risk_pct": 1,
+    "max_risk_pct": 1.5,
+    "stop_floor_pct": 10,
+    "stop_cap_pct": 25,
+    "max_premium_pct": 15
    },
-   "review": "show"
+   "changed_356": "3.56: was the same entry without the grade, spread, risk sizing and time budget"
   }
  },
  "five": {
@@ -1637,6 +1679,6 @@
    "five_inplay",
    "five_breakout"
   ],
-  "why": "3.52: the five candidate accounts (Mandeep, 11 Dec 2026). The other accounts are switched off with their records kept; the main account stays as the measuring stick. The final one is picked from these five on the fresh record."
+  "why": "3.52: the five candidate accounts (Mandeep, 11 Dec 2026). The other accounts are switched off with their records kept; the main account stays as the measuring stick. The final one is picked from these five on the fresh record. 3.56: improved in place after the first day (technical grade, spread limit, risk sizing, time budget); no new accounts."
  }
 }

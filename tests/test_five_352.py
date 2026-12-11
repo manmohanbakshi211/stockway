@@ -39,7 +39,7 @@ def test_all_five_share_the_chart_exit_and_watch_both_charts():
         s = sp[k]
         assert s["pick"]["own_risk"] is True and s["review"] == "show"
         assert s["chart_rr"] == {"far_pct": 20, "min_rr": 2, "delta": 0.5, "level_stop": True, "tf_min": 5}   # chart stop
-        assert s["exit_list"] == [None, 30, 400, 10, 0.55]                    # -30% cap, keep 55% once +10%, no fixed target
+        assert s["exit_list"] == [None, 25, 400, 10, 0.55]                    # 3.56: -25% cap, keep 55% once +10%, no target
         assert s["paper"]["reversal"] == {"tf_min": 5, "arm_pct": 10}          # spot chart: 5-minute reversal close
         h = s["paper"]["handoff"]                                                # option chart: floors, divergence, dead trade
         assert h == {"slabs": [[10, 0.55]], "div": 0.9, "persist_s": 2, "nomove_min": 20, "nomove_r": 0.3}
@@ -50,7 +50,7 @@ def test_entries_are_unique():
     sp = cfg()["books"]
     picks = [json.dumps(sp[k]["pick"], sort_keys=True) for k in FIVE]
     assert len(set(picks)) == 5
-    assert sp["five_conviction"]["pick"]["min_model_p"] == 50
+    assert sp["five_conviction"]["pick"]["min_ta"] == "A" and "min_model_p" not in sp["five_conviction"]["pick"]   # 3.56
     assert sp["five_zones"]["pick"]["skip_inside_ib"] and sp["five_zones"]["pick"]["skip_window"] == ["11:00", "12:30"]
     assert sp["five_index"]["pick"]["segment"] == "index" and "min_model_p" not in sp["five_index"]["pick"]
     assert sp["five_inplay"]["pick"]["in_play"] and sp["five_inplay"]["pick"]["first_per_sym"]
@@ -83,7 +83,7 @@ def test_a_zone_stops_the_entry_in_consider():
     for bk in b.books.values():
         bk.try_open = lambda *a, **k: opened.append(1) or None
     a = {"sym": "NIFTY", "direction": "up", "option": {"key": "k", "ltp": 100}, "kind": "orb", "severity": 3,
-         "data": {"levels": {"stop": 25000, "rr": 3}}, "price": 25100}
+         "data": {"levels": {"stop": 25000, "rr": 3}, "ta": {"grade": "A"}}, "price": 25100}   # 3.56: graded A
     out = b.consider(a, {}, dt.datetime(2026, 12, 11, 10, 30, tzinfo=IST))
     assert out["five_index"] == "inside the first-hour range (no-trade zone)"
     assert out["five_breakout"] in ("stock options only", "strength below 2") or "stock" in out["five_breakout"]
