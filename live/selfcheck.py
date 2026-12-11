@@ -659,15 +659,27 @@ def static_checks(cfg: dict | None = None) -> list:
         from lab import histwin as _hw57                  # 3.57: every research reader of data/history goes through it
         import importlib as _il57
         rd57 = ("live.analog", "live.candlecast", "lab.levelbook", "lab.extremes", "live.opengap", "live.timemachine",
-                "lab.disha_facts", "lab.expmove", "lab.nextopen", "lab.bigmove")
+                "lab.disha_facts", "lab.expmove", "lab.nextopen", "lab.bigmove",
+                # 3.58: the Strategy Lab's bar table and its learners, the option-history loops, every download
+                "lab.factory", "lab.situation", "lab.router_lab", "lab.daytype", "lab.disha", "lab.pattern_learn",
+                "lab.walk", "lab.edge", "lab.rider_lab", "lab.upstox_hist", "lab.data", "lab.stock_hist", "lab.bhav",
+                "lab.scenario", "lab.eod_study", "radar.market", "radar.news", "radar.pipeline")
         miss57 = [m for m in rd57 if "histwin" not in inspect.getsource(_il57.import_module(m))]
         an57 = inspect.getsource(_il57.import_module("live.analog"))
-        ok47 = ok47 and not miss57 and "dt.date(2022, 1, 1)" not in an57 and _hw57.since().isoformat() >= "2026-11-04"
-        out.append(_c("recorded_days_only", "Research on the live recorded days only: the 5-year code is cut (3.47, 3.57)", ok47,
+        fa58 = inspect.getsource(_il57.import_module("lab.factory").load_or_build)
+        ok58 = fa58.count("_hw.lab_cut(") == 3 and "return df\n" not in fa58 and _hw57.lab_min_days() > 0 \
+            and "snapshot_learnings" in inspect.getsource(_il57.import_module("webapp.server")._startup)
+        ok47 = ok47 and ok58 and not miss57 and "dt.date(2022, 1, 1)" not in an57 and _hw57.since().isoformat() >= "2026-11-04"
+        out.append(_c("recorded_days_only", "Research on the live recorded days only: the 5-year code and the Lab's 3-year "
+                      "history are cut (3.47, 3.57, 3.58)", ok47,
                       "the Fusion Lab judges every recorded day each night, with or without the Lab's history; no 5-year "
                       f"download, Lab, Fusion 5Y or rules; history read for research from {_hw57.since()} (scenario engine, "
-                      "candle forecast, Time Machine, line book, extremes, gap odds, expected move, next open, Big move, Disha)"
-                      + (f"; still there: {', '.join(gone47)}" if gone47 else "") + (f"; not cut: {', '.join(miss57)}" if miss57 else "")))
+                      "candle forecast, Time Machine, line book, extremes, gap odds, expected move, next open, Big move, Disha; "
+                      "3.58: the Strategy Lab's bar table and every job that learns from it, the option-history loops, every "
+                      f"download, the Daily Radar); a Lab job waits for {_hw57.lab_min_days()} recorded days and keeps its "
+                      "earlier result until then; the learnings were copied once to data/archive/before_3.58"
+                      + (f"; still there: {', '.join(gone47)}" if gone47 else "") + (f"; not cut: {', '.join(miss57)}" if miss57 else "")
+                      + ("" if ok58 else "; the Lab's bar table is not read through the window")))
     except Exception as e:
         out.append(_c("recorded_days_only", "Research on the live recorded days only (3.47)", False, f"could not load: {e}"))
     try:                                                  # 3.28: opening gap estimate (GIFT Nifty since Nifty's close)

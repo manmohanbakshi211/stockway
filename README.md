@@ -126,6 +126,41 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.58: the Strategy Lab's 3-year history and every other old-data reader are cut (11 Dec 2026)
+
+Mandeep, 18:36: "yes purana sab fix karo" (to: also cut the Strategy Lab's own 3-year bar table?).
+
+- **Gun:** lab/histwin.py gains `lab_cut()` (the Lab's bar table cut to the window; **TooFew** when it holds fewer
+  recorded days than the bullet `lab_min_days` = 60), `files()` (option-history files of the window's months),
+  `floor()` (every download's first day) and `split()` (a train / test date inside the window).
+- **The Strategy Lab and every job that learns from its bar table** (data/lab/factory_bars.parquet) read the window:
+  rule search, mass search, ML strategies (all through `factory.load_or_build`), situation picker, Day Router test,
+  day type, Disha, pattern learning. The saved table itself is not changed (it is the gun's table).
+- **Waits, saves nothing:** on fewer than 60 recorded days a Lab job says "waits for 60 recorded days from 04 Nov 2026
+  (has N)" and keeps its earlier result. Checked on the saved table (14 recorded days in it): rule search, mass search
+  and ML strategies stop before saving (the rule results in factory.json identical; only the idea queue grew); the
+  situation picker, Day Router test and the Lab part of pattern learning keep their files; day type (needs 120),
+  Disha (150) and the expected move now keep their trained model instead of writing a note over it (a 3.57 gap:
+  they would have replaced a working model when run on the short window).
+- **Option-history loops:** the Strategy desk backtest, the edge study and the Trend Rider test read days from the
+  window only.
+- **Downloads start at the window:** the Lab's option history (Upstox and Dhan; the "years" choice is gone from the
+  Strategy desk), stock option history, NSE end-of-day files (were from 2015), VIX for the EOD studies (2014), index
+  daily prices for the EOD study (2012), the Daily Radar's prices (2015) and news (2017). The Daily Radar learns from
+  years of daily bars, so it now waits and says why (no model was on this Mac).
+- **Line book:** its train / test split moves inside the window (was 2025-01-01, before every recorded day).
+- **Learnings copied once** (live/freshstart.py `snapshot_learnings`, at the first start of 3.58): the Lab results and
+  trained models listed in rules/history_window.json "snapshot" go to data/archive/before_3.58/learnings/ (a copy;
+  the app keeps using the originals). Tokens and settings files are never copied.
+- **The 95 live Strategy Lab rules stay live** (set-ups are tested on the fresh paper record; their live record can
+  switch them off as before). Once the window has 60 recorded days, the Lab re-scores them on the recorded days only.
+- Not research, not cut: the chart's older candles, 52-week high / low, the index members' 120 days (the live volume
+  "usual"), tools/ (read-only studies the app never runs). tools/lab_regression.py rescores the saved rules on the same
+  days they were scored on (their saved period): 3862 of 3862 identical.
+- Tests: tests/test_window_358.py. Self-check recorded_days_only lists the 3.58 readers. Older tests run with the
+  window open (tests/conftest.py), also in Lab jobs in a child process (env STOCKWAY_TEST_OPEN_WINDOW, test-only:
+  the self-check fails if the app has it). Full tests 1079 passed; Lab regression 3862 of 3862 identical.
+
 ## 3.57: the 5-year readers 3.47 missed are cut; research reads the recorded days only (11 Dec 2026)
 
 Mandeep, 17:18: "haan sahi kardo" (to: the scenario engine, candle forecast, pattern stats and Time Machine still read

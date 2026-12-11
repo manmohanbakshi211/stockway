@@ -21,7 +21,13 @@ def main(data_dir="data"):
         packs.activate(data_dir)
     except Exception as e:
         print("strategy-file exits not loaded:", e)
-    book = F.Book(pd.read_parquet(lab / "factory_bars.parquet"))
+    bars = pd.read_parquet(lab / "factory_bars.parquet")
+    p0 = ((st.get("period") or {}).get("train") or [None])[0]
+    if p0:                                                # 3.58: the same days the saved results were scored on (the
+        keep = (bars["date"].astype(str).str[:10] >= str(p0)[:10]).to_numpy()   # Lab now scores on the recorded days only)
+        if not keep.all():
+            bars = bars[keep].reset_index(drop=True)
+    book = F.Book(bars)
     changed = []
     for k, r in st.get("rules", {}).items():
         s = F.validate({**r, "source": r.get("source")}) or r

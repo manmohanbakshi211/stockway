@@ -180,7 +180,8 @@ def lean_book(f, rules: list):
             feats.add(c_[0])
     pnl = {"pnl_" + factory.pnl_key(r) for r in rules if r.get("exit")}
     cols = [c_ for c_ in dict.fromkeys(["sym", "date", "dir", "premium"] + sorted(feats) + sorted(pnl)) if c_ in have]
-    return factory.Book(pd.read_parquet(f, columns=cols), feats=sorted(feats & set(factory.FEATURES)))
+    from . import histwin as _hw                          # 3.58: the recorded days only (TooFew: fewer than the Lab needs)
+    return factory.Book(_hw.lab_cut(pd.read_parquet(f, columns=cols)), feats=sorted(feats & set(factory.FEATURES)))
 
 
 def learn(data_dir, log=print, book=None, rules: list | None = None, should_stop=lambda: False) -> dict:
@@ -199,7 +200,12 @@ def learn(data_dir, log=print, book=None, rules: list | None = None, should_stop
         f = factory.cache_path(data_dir)
         if not f.exists():
             return _save(data_dir, {"made": time.time(), "note": "No Lab bar table here yet (the nightly Lab builds it).", "rules": {}})
-        book = lean_book(f, rules)
+        from . import histwin as _hw
+        try:
+            book = lean_book(f, rules)
+        except _hw.TooFew as e:                           # 3.58: waits; the saved picker stays as it is
+            log(f"Situation picker {e}")
+            return {"note": f"Situation picker {e}", "kept": True}
     bars, curves, vix_cuts, med_now = _bar_table(book, c)
     key = ["day", "sym", "tod"]
     out_rules, all_hold, pick_hold, hold_tr = {}, [], [], []

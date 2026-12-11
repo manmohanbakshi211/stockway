@@ -133,6 +133,7 @@ FEATURES.update(OPT_FACTS)
 # 2.68 (gun pieces for the Ghanshyam option-buying course): fall / rise from the open, a confirmed hammer / shooting
 # star, the morning move, where the 2:20 candle sits, how much of today's fall / rise is taken back (lab/pafacts.py)
 from . import pafacts as PA  # noqa: E402
+from . import histwin as _hw  # noqa: E402  (3.58: the Lab reads the recorded days only)
 
 FEATURES.update(PA.FACTS)
 INDEX_SYMS =("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "SENSEX", "BANKEX")
@@ -1138,7 +1139,7 @@ def load_or_build(data_dir, log=print, should_stop=lambda: False, rebuild=False)
         stk = strikes_cfg()                               # 2.57: strike choices priced in the table
         no_stk = [c for c in (f"pnl_{e}@{n}" for n in stk["choices"] for e in stk["exits"]) if c not in df.columns]
         if all("pnl_" + s in df.columns for s in list(STYLES) + _file_exits(data_dir)) and not missing and not no_stk:
-            return df
+            return _hw.lab_cut(df)                       # 3.58: research reads the recorded days only
         log(f"New facts to test ({', '.join(missing[:6])}{'…' if len(missing) > 6 else ''}): rebuilding the bar table once…"
             if missing else "New strike choices to test: rebuilding the bar table once…" if no_stk
             else "New exit styles to test: rebuilding the bar table once…")
@@ -1146,13 +1147,13 @@ def load_or_build(data_dir, log=print, should_stop=lambda: False, rebuild=False)
     df = build(data_dir, log=log, should_stop=should_stop)
     if df.empty and cached is not None:                  # 2.57: nothing to rebuild from: keep the saved table (new columns
         log("No option history to rebuild from: using the saved bar table (new strike / exit columns not priced)")
-        return cached                                    # are simply missing; rules needing them can't be scored)
+        return _hw.lab_cut(cached)                                   # are simply missing; rules needing them can't be scored)
     if not df.empty:
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f.name + ".tmp")
         df.to_parquet(tmp, index=False)
         os.replace(tmp, f)
-    return df
+    return _hw.lab_cut(df)                               # 3.58: saved whole (the gun's table), read from the window
 
 
 # ------------------------------------------------------------------ strategies

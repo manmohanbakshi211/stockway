@@ -1,5 +1,27 @@
 {
  "valid_from": "2026-12-11",
  "research_from": "2026-11-04",
- "about": "3.57 (Mandeep, 11 Dec 2026, 17:18: \"haan sahi kardo\", to cutting what 3.47 missed): research and analysis read history only from research_from, the first live recorded day. The order of 11 Dec 01:04: \"saari 5year wala code permanently cut karna hai ... bas live recorded days\". Cut here: the scenario engine (and its pattern study), candle forecast, Time Machine's index history, the line book, extremes, gap odds, expected move, the next-open model, Big move ahead's option files and Disha's daily sources (participant OI, global, bhav). Nothing older is downloaded for them. Not research: the chart still shows older candles. Kept as learnings (3.47): models already trained (they retrain only on this window from now on). Move research_from to change the window; an older date brings back the old behaviour."
+ "about": "3.57 (Mandeep, 11 Dec 2026, 17:18: \"haan sahi kardo\", to cutting what 3.47 missed): research and analysis read history only from research_from, the first live recorded day. The order of 11 Dec 01:04: \"saari 5year wala code permanently cut karna hai ... bas live recorded days\". Cut here: the scenario engine (and its pattern study), candle forecast, Time Machine's index history, the line book, extremes, gap odds, expected move, the next-open model, Big move ahead's option files and Disha's daily sources (participant OI, global, bhav). Nothing older is downloaded for them. Not research: the chart still shows older candles. Kept as learnings (3.47): models already trained (they retrain only on this window from now on). Move research_from to change the window; an older date brings back the old behaviour. 3.58 (Mandeep, 11 Dec 18:36: \"yes purana sab fix karo\"): the Strategy Lab's 3-year bar table is cut too. Every Lab job that learns from data/lab/factory_bars.parquet (rule search, mass search, ML strategies, situation picker, Day Router test, day type, Disha, pattern learning), the option-history loops (Strategy desk backtest, edge study, Trend Rider test) and every download (Lab option history, NSE end-of-day files, VIX, Daily Radar prices and news) start at research_from. lab_min_days: a Lab job on fewer recorded days waits and saves nothing, so the earlier results and models stay. snapshot: these learnings are copied once (never moved) to data/archive/before_3.58/ before any job on the window can replace them. Not cut: tools/lab_regression.py, the code check of the gun, rescores the saved rules on the same table and period they were scored on.",
+ "lab_min_days": 60,
+ "snapshot": [
+  "lab/*.json",
+  "daytype.json",
+  "daytype.joblib",
+  "disha.json",
+  "disha.joblib",
+  "expmove.json",
+  "expmove.joblib",
+  "situation.json",
+  "router_lab.json",
+  "mass.json",
+  "mlstrat.json",
+  "bigmove.json",
+  "bigmove.joblib",
+  "reach.json",
+  "nextopen.json",
+  "peers.json",
+  "newsreact.json",
+  "candlecast/*",
+  "ranker2_upstox.joblib"
+ ]
 }

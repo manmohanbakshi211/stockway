@@ -202,8 +202,8 @@ def learn(data_dir, log=print, should_stop=lambda: False, parts: tuple | None = 
         return _save(data_dir, {"ok": False, "why": "no Nifty 1-minute history", "as_of": time.time()})
     t = table(daily, vix, glob)
     ev, p = walk(t)
-    if not ev:
-        return _save(data_dir, {"ok": False, "why": "not enough years", "as_of": time.time()})
+    if not ev:                                            # 3.58: a trained model stays until the window has enough days
+        return _save(data_dir, {"ok": False, "why": "not enough years", "as_of": time.time()}, keep=True)
     zero = [k for k in FEATS if t[k].isna().all()]
     m = _model().fit(_X(t, zero), t["y"])
     ev["events"] = event_x(t)
@@ -229,8 +229,10 @@ def event_x(t: pd.DataFrame) -> dict:
     return out
 
 
-def _save(data_dir, res: dict) -> dict:
+def _save(data_dir, res: dict, keep: bool = False) -> dict:
     p = Path(data_dir) / OUT
+    if keep and (Path(data_dir) / MODEL).exists():
+        return res
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(res, default=str))
     tmp.replace(p)

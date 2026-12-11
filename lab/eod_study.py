@@ -47,7 +47,8 @@ def spot_daily(sym, data_dir, log=print) -> pd.DataFrame:
     if f.exists() and time.time() - f.stat().st_mtime < 20 * 3600:
         return pd.read_parquet(f)
     import yfinance as yf
-    d = yf.download(YAHOO[sym], start="2012-01-01", interval="1d", progress=False, auto_adjust=False)
+    from . import histwin as _hw                          # 3.58: from the recorded days only (was 2012)
+    d = yf.download(YAHOO[sym], start=_hw.since().isoformat(), interval="1d", progress=False, auto_adjust=False)
     if isinstance(d.columns, pd.MultiIndex):
         d.columns = d.columns.get_level_values(0)
     d = d.reset_index().rename(columns={"Date": "date", "Open": "open", "High": "high", "Low": "low", "Close": "close"})

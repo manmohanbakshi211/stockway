@@ -68,7 +68,9 @@ def read_bars(data_dir, c: dict | None = None):
     have = set(pq.ParquetFile(f).schema.names)
     ex = "pnl_" + str((c.get("money") or {}).get("exit") or "trail")
     want = [k for k in dict.fromkeys(BASE + list(c["facts"]) + [ex]) if k in have]
-    return pq.read_table(f, columns=want, filters=[("sym", "in", list(c.get("syms") or ["NIFTY", "BANKNIFTY"]))]).to_pandas()
+    from . import histwin as _hw                          # 3.58: the recorded days only
+    return _hw.frame(pq.read_table(f, columns=want, filters=[("sym", "in", list(c.get("syms") or ["NIFTY", "BANKNIFTY"]))]).to_pandas(),
+                     "date")
 
 
 def table(df: pd.DataFrame, c: dict, at: int, data_dir=None) -> tuple[pd.DataFrame, list, dict]:
@@ -284,7 +286,7 @@ def learn(data_dir, log=print, df=None, c: dict | None = None) -> dict:
             joblib.dump({"checkpoints": models, "made": res["made"]}, data_dir / MODEL)
         except Exception as e:
             res["save_error"] = str(e)[:120]
-    return _save(data_dir, res)
+    return _save(data_dir, res, keep=not models)          # 3.58: nothing learnt (too few days): the trained model stays
 
 
 def _save(data_dir, res: dict, keep: bool = False) -> dict:

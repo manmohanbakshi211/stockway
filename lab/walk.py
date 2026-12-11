@@ -56,14 +56,15 @@ def run_grid(data_dir, syms=("NIFTY", "BANKNIFTY"), log=print, should_stop=lambd
     for si, sym in enumerate(syms):
         lot = UNDERLYINGS[sym]["lot"]
         log(f"Step {2 + si}/5: {sym}: reading days")
-        tab = day_table(data_dir, sym)
+        from . import histwin as _hw                      # 3.58: the recorded days only
+        tab = day_table(data_dir, sym, list(iter_days(data_dir, sym, start=_hw.since())))
         if tab.empty:
             log(f"  {sym}: no data")
             continue
         tab = tab.merge(vix, on="date", how="left")
         feats = {r["date"]: r for r in tab.to_dict("records")}
         n, t0 = 0, time.time()
-        for day in iter_days(data_dir, sym):
+        for day in iter_days(data_dir, sym, start=_hw.since()):
             if should_stop():
                 return pd.DataFrame(rows)
             f = feats.get(day.date)

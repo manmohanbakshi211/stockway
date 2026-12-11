@@ -49,7 +49,8 @@ def vix_daily(data_dir, log=print) -> pd.DataFrame:
     else:
         try:
             import yfinance as yf
-            d = yf.download("^INDIAVIX", start="2014-01-01", interval="1d", progress=False, auto_adjust=False, threads=False)
+            from . import histwin as _hw                  # 3.58: from the recorded days only (was 2014)
+            d = yf.download("^INDIAVIX", start=_hw.since().isoformat(), interval="1d", progress=False, auto_adjust=False, threads=False)
             if isinstance(d.columns, pd.MultiIndex):
                 d.columns = d.columns.get_level_values(0)
             y = d.reset_index().rename(columns={"Date": "date", "Close": "close"})[["date", "close"]].dropna()

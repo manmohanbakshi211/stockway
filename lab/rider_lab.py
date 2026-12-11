@@ -282,7 +282,8 @@ def run(data_dir, log=print, should_stop=lambda: False, syms=None, out_dir=None,
         if should_stop():
             break
         try:
-            days = list(iter_days(data_dir, sym))
+            from . import histwin as _hw                  # 3.58: the recorded days only
+            days = list(iter_days(data_dir, sym, start=_hw.since()))
         except Exception as e:
             log(f"Trend Rider test: {sym} skipped ({e})")
             continue

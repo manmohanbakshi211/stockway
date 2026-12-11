@@ -76,6 +76,8 @@ def download(dhan: Dhan, data_dir, syms=("NIFTY", "BANKNIFTY"), start: dt.date |
     """Fetch all months (skips months already complete). About 42 requests per month per index."""
     end = end or dt.date.today()
     start = start or dt.date(end.year - 3, end.month, 1)
+    from . import histwin as _hw                          # 3.58: nothing before the recorded days is downloaded
+    start = _hw.floor(start)
     hd = hist_dir(data_dir)
     jobs = []
     for sym in syms:

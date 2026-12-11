@@ -107,6 +107,8 @@ def outcomes(data_dir, cks: list, exits: list) -> pd.DataFrame:
     cols = [k for k in ["sym", "date", "tod", "dir", "dte", "premium", "pnl_ss50", "pnl_ss35", "pnl_ss25"]
             + ["pnl_" + e for e in exits] if k in have]
     b = pq.read_table(f, columns=cols, filters=[("sym", "in", IDX), ("tod", "in", [float(x) for x in cks])]).to_pandas()
+    from . import histwin as _hw                          # 3.58: the recorded days only
+    b = _hw.frame(b, "date")
     b["date"] = b["date"].astype(str).str[:10]
     s = b[b["dir"] == 0].drop(columns=["dir"]).rename(columns={"premium": "margin"})
     s = s[[k for k in ["sym", "date", "tod", "dte", "margin", "pnl_ss50", "pnl_ss35", "pnl_ss25"] if k in s.columns]]
@@ -231,6 +233,12 @@ def run(data_dir, log=print, capital: float = 500000.0, should_stop=lambda: Fals
     data_dir = Path(data_dir)
     if not cache_path(data_dir).exists():
         return _save(data_dir, {"note": "No Lab bar table here yet.", "made": time.time()})
+    from . import histwin as _hw                          # 3.58: on fewer recorded days than the Lab needs it waits and
+    import pyarrow.parquet as _pq58                       # saves nothing (the earlier test result stays)
+    _n58 = _hw.days(_hw.frame(_pq58.read_table(cache_path(data_dir), columns=["date"]).to_pandas(), "date"))
+    if _n58 < _hw.lab_min_days():
+        log(f"Router Lab {_hw.wait_note(_n58)}")
+        return {"note": f"Router Lab {_hw.wait_note(_n58)}", "kept": True}
     rc = rcfg()
     cks = [int(x) for x in rc.get("checkpoints") or [60]]
     import pyarrow.parquet as pq

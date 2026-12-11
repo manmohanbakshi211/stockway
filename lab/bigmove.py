@@ -202,8 +202,7 @@ def sources(data_dir) -> dict:
 def _recent(fs: list) -> list:
     """3.57: option files of the history window's months only (raw_YYYY-MM or raw_YYYY-MM-DD: the recorded days)."""
     from . import histwin as _hw
-    m0 = _hw.since().strftime("%Y-%m")
-    return [f for f in fs if f.stem[4:11] >= m0]
+    return _hw.files(fs)
 
 
 def extract(data_dir, c: dict | None = None, log=print, should_stop=lambda: False, since: str | None = None) -> pd.DataFrame:

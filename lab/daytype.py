@@ -238,7 +238,8 @@ def _read_table(data_dir, c: dict):
     import pyarrow.parquet as pq
     have = set(pq.ParquetFile(f).schema.names)
     want = [k for k in dict.fromkeys(BASE_COLS + list(c["facts"])) if k in have]
-    return pd.read_parquet(f, columns=want)
+    from . import histwin as _hw                          # 3.58: the recorded days only
+    return _hw.frame(pd.read_parquet(f, columns=want), "date")
 
 
 def learn(data_dir, log=print, df=None, c: dict | None = None) -> dict:
@@ -251,8 +252,9 @@ def learn(data_dir, log=print, df=None, c: dict | None = None) -> dict:
         return _save(data_dir, {"note": "No Lab bar table here yet.", "made": time.time()}, keep=True)
     t, cols = table(df, c)
     cols = [k for k in cols if t[k].notna().mean() >= float(c.get("min_fact_share", 0.5))]   # facts this history really has
-    if len(t) < int(c.get("min_days", 120)):
-        return _save(data_dir, {"note": f"needs {c.get('min_days', 120)}+ index days with a label (has {len(t)})", "made": time.time()})
+    if len(t) < int(c.get("min_days", 120)):              # 3.58: a trained model stays (keep) until the window has enough
+        return _save(data_dir, {"note": f"needs {c.get('min_days', 120)}+ index days with a label (has {len(t)})", "made": time.time()},
+                     keep=True)
     runs = []
     for name, spec in (c.get("models") or {"logit": {}}).items():
         try:

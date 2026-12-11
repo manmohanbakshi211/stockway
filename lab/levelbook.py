@@ -271,7 +271,8 @@ def build(data_dir, syms=("NIFTY", "BANKNIFTY"), log=print, save: bool = True) -
     if not ev:
         raise RuntimeError("no 1-minute index history on this Mac yet (data/history)")
     cuts = _speed_cuts(ev)
-    split = str(c.get("split_date") or "2025-01-01")
+    from . import histwin as _hw                          # 3.58: train / test both inside the recorded days
+    split = _hw.split([x["date"] for x in ev], 0.6, str(c.get("split_date") or "2025-01-01"))
     book = {"version": 1, "made": dt.datetime.now().isoformat(timespec="seconds"), "syms": used, "split": split,
             "speed_cuts": cuts, "params": {k: c.get(k) for k in ("touch", "window_min", "day_move_pct", "speed_lookback_min")},
             "touches": len(ev), "cells": summarise(ev, split, cuts)}

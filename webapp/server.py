@@ -274,6 +274,11 @@ def _startup():
             freshstart.run(ROOT / "data", log=lambda m: print(f"[fresh start] {m}"))
         except Exception as e:
             print(f"[fresh start] not done: {e}")
+        try:                                              # 3.58: the learnings copied once before the window runs
+            from live import freshstart
+            freshstart.snapshot_learnings(ROOT / "data", log=lambda m: print(f"[fresh start] {m}"))
+        except Exception as e:
+            print(f"[fresh start] learnings not copied: {e}")
     vendor = STATIC / "vendor" / "plotly.min.js"
     if not vendor.exists():
         from plotly.offline import get_plotlyjs
@@ -764,7 +769,12 @@ def lab_status():
     return clean({"data": have_data(ROOT / "data"), "synthetic": (hist_dir(ROOT / "data") / "SYNTHETIC").exists(),
                   "dhan": bool(c.get("dhan_client_id") and c.get("dhan_token")), "upstox": bool(_upstox_token()), "results": res,
                   "dhan_token": _dhan_token_status(),
-                  "years": c.get("years", 3)})
+                  "years": c.get("years", 3), "window_from": _lab_window_from()})
+
+
+def _lab_window_from() -> str:
+    from lab import histwin as _hw                        # 3.58: downloads start at the recorded days
+    return _hw.since().isoformat()
 
 
 @app.get("/api/lab/results")
@@ -790,8 +800,9 @@ def lab_eod_download():
     from lab.bhav import Bhavcopy
 
     def job(log, stop):
-        Bhavcopy(ROOT / "data", log).download(dt.date(2015, 1, 1), should_stop=stop, progress=_lab_progress(log, "Downloading end-of-day files"))
-    return {"id": JOBS.start("lab_eod", "Downloading 10+ years of NSE end-of-day F&O data", job)["id"]}
+        from lab import histwin as _hw                    # 3.58: the recorded days only (was 2015)
+        Bhavcopy(ROOT / "data", log).download(_hw.since(), should_stop=stop, progress=_lab_progress(log, "Downloading end-of-day files"))
+    return {"id": JOBS.start("lab_eod", "Downloading NSE end-of-day F&O data of the recorded days", job)["id"]}
 
 
 @app.post("/api/lab/eod/run")
@@ -969,7 +980,9 @@ def factory_view():
         out["ml"] = mlstrat.load(ROOT / "data")
     except Exception:
         out["ml"] = {}
-    out["has_history"] = any((ROOT / "data" / "history").glob("*/raw_*.parquet"))
+    from lab import histwin as _hw                        # 3.58: the Lab reads the recorded days only
+    out["has_history"] = bool(_hw.files(sorted((ROOT / "data" / "history").glob("*/raw_*.parquet"))))
+    out["window"] = {"from": _hw.since().isoformat(), "min_days": _hw.lab_min_days()}
     try:
         from webapp.live_api import engine as _eng
         e = _eng()
@@ -1712,8 +1725,9 @@ async def lab_download_start(req: Request):
         def up_job(log, stop):
             _clear_synthetic()
             end = dt.date.today() - dt.timedelta(days=1)
-            start = dt.date(end.year - years, end.month, 1)
-            log(f"Downloading 1-minute Nifty and Bank Nifty options from Upstox ({max(start, dt.date(2022, 1, 1)):%b %Y} to {end:%b %Y})")
+            from lab import histwin as _hw                # 3.58: the recorded days only (lab.years no longer reaches back)
+            start = _hw.floor(dt.date(end.year - years, end.month, 1))
+            log(f"Downloading 1-minute Nifty and Bank Nifty options from Upstox ({start:%d %b %Y} to {end:%d %b %Y}: the recorded days)")
             up_download(tok, ROOT / "data", start=start, end=end, log=log, should_stop=stop,
                         progress=_lab_progress(log, "Downloading history"))
         return {"id": JOBS.start("lab_download", "Downloading option history from Upstox", up_job)["id"]}
@@ -1727,8 +1741,9 @@ async def lab_download_start(req: Request):
         d = Dhan(c["dhan_client_id"], c["dhan_token"])
         d.background = True                     # 2.38: a bulk download gives way to screens, news and movers
         end = dt.date.today() - dt.timedelta(days=1)
-        start = dt.date(end.year - years, end.month, 1)
-        log(f"Downloading {years} years of 1-minute Nifty and Bank Nifty options ({start:%b %Y} to {end:%b %Y})")
+        from lab import histwin as _hw                    # 3.58: the recorded days only (lab.years no longer reaches back)
+        start = _hw.floor(dt.date(end.year - years, end.month, 1))
+        log(f"Downloading 1-minute Nifty and Bank Nifty options ({start:%d %b %Y} to {end:%d %b %Y}: the recorded days)")
         download(d, ROOT / "data", start=start, end=end, log=log, should_stop=stop,
                  progress=_lab_progress(log, "Downloading history"))
     return {"id": JOBS.start("lab_download", "Downloading option history from Dhan", job)["id"]}

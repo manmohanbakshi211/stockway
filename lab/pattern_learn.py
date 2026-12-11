@@ -448,10 +448,13 @@ def _lab_frame(data_dir, c_l: dict, should_stop=lambda: False) -> pd.DataFrame |
     cols = list(dict.fromkeys(["sym", "date", "bar", "dir", "premium", ex, "ret_b6"] + pats + facts))
     cols = [x for x in cols if x in have]
     parts, moves = [], []
+    from . import histwin as _hw                          # 3.58: the recorded days only
     for batch in pf.iter_batches(batch_size=200_000, columns=cols):
         if should_stop():
             return None
-        t = batch.to_pandas()
+        t = _hw.frame(batch.to_pandas(), "date")
+        if not len(t):
+            continue
         if "ret_b6" in t.columns:
             moves.append(t.loc[t["dir"] == 1, ["sym", "date", "bar", "ret_b6"]])
         t = t[t["dir"] != 0]
@@ -484,6 +487,9 @@ def learn_lab(data_dir, c: dict, log=print, should_stop=lambda: False) -> dict:
     df = _lab_frame(data_dir, c_l, should_stop)
     if df is None or df.empty:
         return {"error": "no Strategy Lab bar table with candle patterns here"}
+    from . import histwin as _hw                          # 3.58: fewer recorded days than the Lab needs: wait
+    if _hw.days(df, "day") < _hw.lab_min_days():
+        return {"error": f"Pattern learning (Lab bar table) {_hw.wait_note(_hw.days(df, 'day'))}", "wait": True}
     res = learn_rows(df, df["_y"].to_numpy(float), df["pat"].to_numpy(), c_l["dims"], c_l, c,
                      dict(c_l.get("patterns") or {}), fwd=df["_fwd"].to_numpy(float))
     res.update(source="lab", unit="share of premium", exit=c_l["exit"], syms=int(df["sym"].nunique()),
@@ -520,6 +526,13 @@ def run(data_dir, log=print, should_stop=lambda: False, out_dir=None) -> dict:
     out["secs"] = round(time.time() - t0, 1)
     d = Path(out_dir) if out_dir else data_dir / "lab"
     d.mkdir(parents=True, exist_ok=True)
+    if (out.get("lab") or {}).get("wait"):                # 3.58: the Lab-table result learnt before stays until enough days
+        try:
+            old = (json.loads((d / OUT).read_text()) or {}).get("lab") or {}
+            if old and not old.get("error"):
+                out["lab"] = {**old, "kept": out["lab"]["error"]}
+        except Exception:
+            pass
     tmp = d / (OUT + ".tmp")
     tmp.write_text(json.dumps(out, default=str))
     tmp.replace(d / OUT)

@@ -58,6 +58,8 @@ def download(token: str, data_dir, keys: dict, months=12, end: dt.date | None = 
     up = U.UpstoxHistory(token)
     end = end or dt.date.today() - dt.timedelta(days=1)
     start = end - dt.timedelta(days=int(months * 30.5) + 5)
+    from . import histwin as _hw                          # 3.58: nothing before the recorded days is downloaded
+    start = _hw.floor(start)
     hd = hist_dir(data_dir)
     U.STOCK_KEYS.update(keys)
     jobs = []

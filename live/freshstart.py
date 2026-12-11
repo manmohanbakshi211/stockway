@@ -113,3 +113,46 @@ def run(data_dir, log=print, now: dt.datetime | None = None) -> dict:
         tmp.write_text(json.dumps(rep, indent=1))
         tmp.replace(d / MARKER)
     return rep
+
+
+# ------------------------------------------------------------------ 3.58: the learnings, copied once before the window
+SNAP_ID = "3.58"
+SNAP_DIR = Path("archive") / "before_3.58" / "learnings"
+SNAP_MARK = "SNAPSHOT.json"
+
+
+def snapshot_learnings(data_dir, log=print, now: dt.datetime | None = None) -> dict:
+    """3.58 (Mandeep, 11 Dec 18:36: "yes purana sab fix karo"): the Strategy Lab and its learners read only the recorded
+    days now. Before any of them can replace a result learnt on the older history, those results and models are COPIED
+    (never moved: the app keeps using them) once into data/archive/before_3.58/learnings/. Which files: the bullet
+    rules/history_window.json "snapshot" (Lab results and trained models only; never a token or a settings file)."""
+    import shutil
+    from lab import histwin as _hw
+    d = Path(data_dir)
+    out = d / SNAP_DIR
+    if (out / SNAP_MARK).exists():
+        return {"skipped": "already done"}
+    if not d.exists():
+        return {"skipped": "no data folder"}
+    secret = ("token", "secret", "dhan_", "kite", "user_settings", "auth")
+    copied, problems = [], []
+    for pat in _hw.cfg().get("snapshot") or []:
+        for src in sorted(d.glob(pat)):
+            rel = src.relative_to(d)
+            if not src.is_file() or any(w in src.name.lower() for w in secret) or "archive" in rel.parts:
+                continue
+            try:
+                dst = out / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                copied.append(str(rel))
+            except Exception as e:
+                problems.append(f"{rel}: {e}")
+    rep = {"id": SNAP_ID, "at": (now or dt.datetime.now()).isoformat(timespec="seconds"), "copied": copied,
+           "problems": problems, "window_from": _hw.since().isoformat()}
+    if not problems:                          # a file that could not be copied is tried again on the next start
+        out.mkdir(parents=True, exist_ok=True)
+        (out / SNAP_MARK).write_text(json.dumps(rep, indent=1))
+    if copied:
+        log(f"{len(copied)} learnings copied to {SNAP_DIR}/ (the Lab now learns from the recorded days only)")
+    return rep

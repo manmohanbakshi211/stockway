@@ -20,6 +20,10 @@ liye or bas live recorded days, jisme barik se barik information analysis ke liy
 - The fresh record starts at the first start of 3.47: the old trades are in data/archive/before_3.47 (read a copy of
   it for research, never a live file). Learnings (README notes, rules files, data/lab) and the system stay as they are.
 - Report progress against the Rs 15K a day target on the fresh record only.
+- 3.57 / 3.58 ("haan sahi kardo", "yes purana sab fix karo"): every research reader, Lab job and download goes through
+  lab/histwin.py (rules/history_window.json research_from 2026-11-04). The Strategy Lab's bar table is read through
+  `lab_cut()`; a Lab job on fewer than lab_min_days recorded days waits and saves nothing (earlier results and trained
+  models stay). A new reader or download of history must use histwin too (self-check recorded_days_only).
 
 ## 3 Dec 2026: option buying is the priority; the edge must come from buying
 Mandeep: "bhai ye samajh lo ki humein option buying hi priority par rakhna hai or usi mein edge chahiye. bar bar nahi

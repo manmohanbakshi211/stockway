@@ -262,6 +262,8 @@ def download(token: str, data_dir, syms=("NIFTY", "BANKNIFTY"), start: dt.date |
     end = end or dt.date.today() - dt.timedelta(days=1)
     start = start or dt.date(end.year - 3, end.month, 1)
     start = max(start, dt.date(2022, 1, 1))              # Upstox 1-minute index data starts in 2022
+    from . import histwin as _hw                          # 3.58: nothing before the recorded days is downloaded
+    start = _hw.floor(start)
     hd = hist_dir(data_dir)
     for s in list(syms) + ["INDIAVIX"]:
         _save_daily(up, hd, s, start, end, log)

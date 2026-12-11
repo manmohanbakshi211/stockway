@@ -4086,7 +4086,10 @@ class LiveEngine:
                     proc.run(job16, self.data_dir, log=log, pause=self.lab_paused, **({"capital": cap16} if job16 == "router_lab" else {}))
                 except Exception as e:
                     log(f"{job16} failed: {e}")
-            proc.run("factory", self.data_dir, log=log, n_random=6000, n_mutate=3000, pause=self.lab_paused)
+            try:                                          # 3.58: on too few recorded days it waits; the rest still run
+                proc.run("factory", self.data_dir, log=log, n_random=6000, n_mutate=3000, pause=self.lab_paused)
+            except Exception as e:
+                log(f"Rule search: {e}")
             try:                                          # 2.73: which live rule fits which market situation
                 proc.run("situation", self.data_dir, log=log, pause=self.lab_paused)
             except Exception as e:

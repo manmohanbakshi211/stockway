@@ -105,7 +105,8 @@ def _to_daily(points: list, agg: str = "mean") -> pd.Series:
 
 def _periods(today: pd.Timestamp):
     """One request per calendar year (120 requests for 10 years x 6 topics x 2 measures)."""
-    for yr in range(GDELT_START.year, today.year + 1):
+    from lab import histwin as _hw                        # 3.58: news of the recorded days only (was 2017 on)
+    for yr in range(max(GDELT_START.year, _hw.since().year), today.year + 1):
         start = pd.Timestamp(f"{yr}-01-01")
         end = min(pd.Timestamp(f"{yr}-12-31 23:59:59"), today + pd.Timedelta(hours=23, minutes=59))
         yield yr, start, end, yr < today.year

@@ -46,4 +46,6 @@ def _history_window_open(request, monkeypatch):
     import datetime as _dt
     from lab import histwin
     monkeypatch.setattr(histwin, "since", lambda: _dt.date(2000, 1, 1))
+    monkeypatch.setattr(histwin, "lab_min_days", lambda: 0)          # 3.58: the Lab's minimum, off for the older tests
+    monkeypatch.setenv(histwin.TEST_OPEN, "1")                       # 3.58: also in Lab jobs run in a child process
     yield

@@ -93,6 +93,8 @@ class Bhavcopy:
     def download(self, start: dt.date, end: dt.date | None = None, should_stop=lambda: False,
                  progress=lambda a, b: None, workers: int = 3):
         end = end or dt.date.today() - dt.timedelta(days=1)
+        from . import histwin as _hw                      # 3.58: nothing before the recorded days is downloaded
+        start = _hw.floor(start)
         have = set(self.done["ok"]) | set(self.done["missing"])
         days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
         todo = [d for d in days if d.weekday() < 5 and d.isoformat() not in have]

@@ -41,6 +41,14 @@ def _download(symbol: str, start: str) -> pd.DataFrame:
 
 
 def load_ticker(name: str, symbol: str, start: str, cache_dir: str, refresh: bool = True) -> pd.DataFrame:
+    """3.58 (Mandeep, 11 Dec: "yes purana sab fix karo"): real prices from the recorded days only (lab/histwin.py):
+    nothing older is downloaded, and an older cache is read from the window on."""
+    from lab import histwin as _hw
+    df = _load_ticker(name, symbol, _hw.floor(str(start)), cache_dir, refresh)
+    return df[df.index >= pd.Timestamp(_hw.since())] if df is not None and len(df) else df
+
+
+def _load_ticker(name: str, symbol: str, start: str, cache_dir: str, refresh: bool = True) -> pd.DataFrame:
     path = Path(cache_dir) / f"mkt_{name}.parquet"
     cached = ns_frame(pd.read_parquet(path)) if path.exists() else None
     if cached is not None and not refresh:

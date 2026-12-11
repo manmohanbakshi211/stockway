@@ -2077,12 +2077,12 @@ async function pageDesk() {
     <h2 id="desk-data">Data and settings</h2>
     <div class="split">
       <div class="panel"><h3>1. Historical option data</h3>
-        <p><b>Upstox Plus</b> ${st.upstox ? `<span class="pill p-up">logged in</span>` : `<span class="pill p-down">not logged in</span>`}: 1-minute prices and OI of expired Nifty and Bank Nifty options (from 2022).</p>
+        <p><b>Upstox Plus</b> ${st.upstox ? `<span class="pill p-up">logged in</span>` : `<span class="pill p-down">not logged in</span>`}: 1-minute prices and OI of expired Nifty and Bank Nifty options (the recorded days only).</p>
         <ol class="steps"><li>Upstox Plus plan active on your account.</li>
           <li>Log in on <a href="#/connect">Live setup</a> (after upgrading, log out and log in once so the new plan is picked up).</li>
           <li><b>Check access</b>, then <b>Download history</b>. It resumes where it stopped; leave the app open.</li></ol>
         <div class="form-grid" style="margin-top:12px">
-          <label class="field">History to download<select id="l-years">${[1, 2, 3, 4].map((v) => `<option value="${v}" ${Number(settings["lab.years"] || 3) === v ? "selected" : ""}>${v} year${v > 1 ? "s" : ""}</option>`).join("")}</select><small>About 5,000 requests per year (roughly 1 hour per year of history, within Upstox limits).</small></label>
+          <div class="field" id="l-window" style="display:grid;gap:6px;font-size:14px"><span style="font-weight:600">History to download</span><span>The recorded days only: from <b>${esc(st.window_from ? shortDate(st.window_from) : "the first recorded day")}</b></span><small>Nothing older is downloaded or tested (3.58).</small></div>
         </div>
         <div class="btn-row" style="margin-top:14px"><button class="btn" id="l-uptest" ${st.upstox ? "" : "disabled"}>Check access</button>
           <button class="btn primary" id="l-dl" ${st.upstox ? "" : "disabled"}>Download history</button></div>
@@ -2122,7 +2122,7 @@ async function pageDesk() {
     try {
       await post("/api/settings", { "lab.dhan_client_id": $("#l-cid").value.trim(), "lab.dhan_token": $("#l-tok").value.trim(),
         "lab.dhan_api_key": $("#l-akey").value.trim(), "lab.dhan_api_secret": $("#l-asec").value.trim(),
-        "lab.years": Number($("#l-years").value), "lab.capital": (parseAmount($("#l-cap").value).value) || (() => { throw new Error(parseAmount($("#l-cap").value).error); })(),
+        "lab.capital": (parseAmount($("#l-cap").value).value) || (() => { throw new Error(parseAmount($("#l-cap").value).error); })(),
         "lab.risk_pct": Number($("#l-risk").value), "lab.daily_stop_pct": Number($("#l-stop").value), "lab.auto_trade": $("#l-auto").checked });
       toast("Saved"); return true;
     } catch (e) { toast(e.message); return false; }
@@ -4326,7 +4326,7 @@ async function pageLab() {
         <td class="small">${b.error ? `<span class="down">${esc(b.error)}</span>` : b.done ? `${b.rules} rules found (${esc(b.at)})${b.cannot.length ? `<br><span class="muted">Can't test yet: ${b.cannot.slice(0, 4).map((c) => esc(c.idea || "") + (c.needs ? ` (needs ${esc(c.needs)})` : "")).join("; ")}</span>` : ""}` : `<span class="muted">not read yet</span>`}</td>
         <td><button class="btn" data-read="${esc(b.name)}" ${f.ai ? "" : "disabled title='Connect Claude in Live setup first'"}>${b.done ? "Read again" : "Read with Claude"}</button></td></tr>`).join("");
     const runs = (f.runs || []).slice().reverse().map((r) => `<tr><td>${esc((r.at || "").replace("T", " "))}</td><td class="r">${r.tried.toLocaleString("en-IN")}</td><td class="r">${r.train_pass}</td><td class="r"><b>${r.promoted}</b></td><td class="r">${r.luck_expected}</td><td class="r">${r.secs}s</td></tr>`).join("");
-    main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Strategy Lab</h1><p class="lede" style="margin-bottom:0">Thousands of intraday option rules tested at once on 2 years of real 1-minute option prices, from a search, your ebooks and Claude. A rule must win on three separate periods before it trades live (on paper). Every evening it runs again by itself.</p></div>
+    main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Strategy Lab</h1><p class="lede" style="margin-bottom:0">Thousands of intraday option rules tested at once on the recorded days' real 1-minute option prices${f.window ? ` (from ${esc(shortDate(f.window.from))}; a run needs ${f.window.min_days} recorded days, until then the earlier results stay as they are)` : ""}, from a search, your ebooks and Claude. A rule must win on three separate periods before it trades live (on paper). Every evening it runs again by itself.</p></div>
         <div class="btn-row" style="margin:0"><button class="btn primary" id="lab-run" ${f.has_history ? "" : "disabled"}>Run research now</button><button class="btn" id="lab-lib">Test the strategy library</button><button class="btn" id="lab-ideas" ${f.ai ? "" : "disabled title='Connect Claude in Live setup first'"}>Ask Claude for new ideas</button></div></div>
       ${f.has_history ? "" : `<div class="banner">Download the 1-minute option history first: Strategy desk → Download history (Upstox Plus).</div>`}
       <div class="panel tight lab-guide" style="margin-top:14px"><h3 style="margin-top:0">Start here</h3>

@@ -92,6 +92,10 @@ def train(cfg: dict, demo: bool = False, use_news: bool = True, log=print, shoul
     X, y = features.build_dataset(mkt, news_daily, cfg)
     X, y = X.iloc[200:], y.iloc[200:]
     log(f"  {len(X)} trading days x {X.shape[1]} factors")
+    if not demo and len(X) < 250:                         # 3.58: research reads the recorded days only (lab/histwin.py)
+        from lab import histwin as _hw
+        raise RuntimeError(f"the Daily Radar learns from years of daily bars; research now reads only the recorded days "
+                           f"(from {_hw.since():%d %b %Y}), so it waits. A model trained before stays.")
 
     if should_stop():
         raise news.Stopped()

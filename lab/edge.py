@@ -29,7 +29,8 @@ def _daily(data_dir, sym) -> pd.DataFrame:
     f = hist_dir(data_dir) / sym / "daily.parquet"
     if not f.exists():
         return pd.DataFrame()
-    d = pd.read_parquet(f).sort_values("date").reset_index(drop=True)
+    from . import histwin as _hw                          # 3.58: the recorded days only
+    d = _hw.frame(pd.read_parquet(f), "date").sort_values("date").reset_index(drop=True)
     d["date"] = pd.to_datetime(d["date"]).dt.date
     r = np.log(d["close"] / d["close"].shift(1))
     # Parkinson range volatility: a better daily estimate than close-to-close
@@ -189,7 +190,8 @@ def study(data_dir, syms=("NIFTY", "BANKNIFTY"), log=print, should_stop=lambda: 
         step, lot = UNDERLYINGS[sym]["step"], UNDERLYINGS[sym]["lot"]
         iv_hist = []                      # 09:20 ATM IV by day, for IV rank
         n_days = 0
-        for day in iter_days(data_dir, sym):
+        from . import histwin as _hw
+        for day in iter_days(data_dir, sym, start=_hw.since()):
             if should_stop():
                 break
             if day.date not in dmap:
