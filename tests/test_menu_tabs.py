@@ -21,6 +21,6 @@ def test_menu_is_short_and_every_page_is_reachable():
     every = {p for seg in segs for p in re.findall(r"(\w+): page\w+", seg)} | \
         {"tomorrow", "history", "biggest", "drivers", "check", "data", "grand"}
     assert {"lens", "board", "system", "strict", "sym"} <= every
-    assert every <= direct | tabbed                                  # no page lost from the menu
+    assert every - {"pro"} <= direct | tabbed                        # no page lost from the menu (3.54: Pro taken out on purpose)
     assert not (direct & tabbed)
     assert 'id="tabstrip"' in HTML and "function renderTabs(page)" in APP and 'id="rail-ridx"' in HTML
