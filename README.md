@@ -126,6 +126,18 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.53: the Paper page's accounts as coloured chips (11 Dec 2026)
+
+Mandeep, 08:06: "dropdown nahi main chips banado ... un chips ko green red status ke hisab se ... current open trades /
+booked dikhao same day ki or neeche net same chip mein".
+
+- The pinned buttons and the list box are replaced by one chip per account (Main and the five): name; today's open
+  trades and their money now; today's booked trades and their money; under a line, **Net today** (booked today + open
+  now). Green when the net is up, red when down, plain before the first trade. A click opens that account, as before.
+- `/api/live/paper/total` adds `today_booked` and `closed_today` per account. Refreshes with the page (every few seconds).
+- Headless: chips at 1280 and 390 px in light and dark themes, colours and numbers from a test answer, click selects;
+  no console errors, no sideways scroll.
+
 ## 3.52: five paper accounts in place of the many (11 Dec 2026)
 
 Mandeep, 07:19: "jo bhot zada accounts hain ab unki jagah best 5 unique paper accounts banao jo humein aage jaake unme

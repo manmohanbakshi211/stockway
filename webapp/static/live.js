@@ -1327,19 +1327,32 @@ async function pagePaper() {
   tick(true);
 }
 
-/* 2.49: the paper accounts (main + Best only + 3% a day) as tabs, and how they compare on the same days */
+/* 2.49: the paper accounts (main + Best only + 3% a day) as tabs, and how they compare on the same days.
+   3.53 (Mandeep, 11 Dec 2026: "dropdown nahi main chips banado ... green red status ke hisab se ... current open trades /
+   booked dikhao same day ki or neeche net same chip mein"): one chip per account, coloured by today's net (booked
+   today + open now), with today's open trades and booked trades and the net under them. */
+const sgnR = (v) => (v == null || isNaN(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`);
 function bookTabs() {
   const bs = (L.books || {}).books || [];
   if (!bs.length) return "";
   const all = [{ id: "main", name: "Main account" }, ...bs.filter((b) => !b.error || b.name)];
-  // 3.33: a few pinned accounts as buttons (Main, the Best buy family, the one open now); every account in one list,
-  // best today first, instead of 45 buttons
-  const pnl = {};
-  ((L.ppTotal || {}).accounts || []).forEach((a) => { if (!a.error) pnl[a.name] = (a.booked || 0) + (a.open_pnl || 0); });
-  const pinned = all.filter((b) => b.id === "main" || String(b.id).startsWith("best_buy") || b.id === L.paperBook);
-  const sorted = [...all].sort((a, b) => (pnl[b.name] ?? -1e12) - (pnl[a.name] ?? -1e12));
-  return `<div class="pp-pick"><div class="seg pp-tabs" role="group" aria-label="Pinned paper accounts">${pinned.map((b) => `<button data-book="${esc(b.id)}" aria-pressed="${L.paperBook === b.id}">${esc(b.name)}</button>`).join("")}</div>
-    <select id="pp-book-sel" aria-label="Every paper account"><option value="">All ${all.length} accounts, best today first…</option>${sorted.map((b) => `<option value="${esc(b.id)}" ${L.paperBook === b.id ? "selected" : ""}>${esc(b.name)}${pnl[b.name] != null ? ` · ${pnl[b.name] >= 0 ? "+" : "−"}₹${fk(Math.round(Math.abs(pnl[b.name])))}` : ""}</option>`).join("")}</select></div>`;
+  const tot = {};
+  ((L.ppTotal || {}).accounts || []).forEach((a) => { tot[a.id] = a; });
+  const chip = (b) => {
+    const a = tot[b.id];
+    const ok = a && !a.error;
+    const open = ok ? a.open || 0 : null, openPnl = ok ? a.open_pnl || 0 : null;
+    const booked = ok ? a.today_booked || 0 : null, nBooked = ok ? a.closed_today || 0 : null;
+    const net = ok ? booked + openPnl : null;
+    const moved = ok && (open || nBooked || Math.round(net));
+    const tone = !moved ? "flat" : net > 0 ? "up" : net < 0 ? "down" : "flat";
+    const line = (label, n, v) => `<span class="pp-chip-line"><span>${label} ${ok ? n : "–"}</span><b>${ok ? sgnR(v) : "–"}</b></span>`;
+    return `<button class="pp-chip ${tone}" data-book="${esc(b.id)}" aria-pressed="${L.paperBook === b.id}" title="${esc(b.name)}: today's open trades and booked trades, net = booked today + open now">
+      <span class="pp-chip-name">${esc(b.name)}</span>
+      ${a && a.error ? `<span class="pp-chip-line down">${esc(a.error)}</span>` : line("Open", open, openPnl) + line("Booked", nBooked, booked)}
+      <span class="pp-chip-net">Net today <b>${ok ? sgnR(net) : "–"}</b></span></button>`;
+  };
+  return `<div class="pp-chips" role="group" aria-label="Paper accounts">${all.map(chip).join("")}</div>`;
 }
 
 /* 3.05 (Mandeep: "okay sab karo"): every account against the main account on the same days; after 20 market days the

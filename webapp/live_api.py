@@ -1494,13 +1494,18 @@ def live_paper_total(source: str | None = None):
     except Exception:
         pass
     rows = []
+    _clk = getattr(e, "clock", None)
+    day = (_clk.now() if _clk else dt.datetime.now(IST)).date().isoformat()
     for bid, name, bk in accts:
         try:
             sm = bk.summary(e.state if live_ else None)
             a = sm.get("account") or {}
             rows.append({"id": bid, "name": name, "booked": a.get("realised") or 0, "open_pnl": a.get("unrealised") or 0,
                          "today": a.get("today") or 0, "open": len(sm.get("open") or []), "trades": sm.get("n") or 0,
-                         "won": round((sm.get("win_rate") or 0) * (sm.get("n") or 0) / 100)})
+                         "won": round((sm.get("win_rate") or 0) * (sm.get("n") or 0) / 100),
+                         # 3.53: today's booked money and trades for the account chips on the Paper page
+                         "today_booked": a.get("today_booked") or 0,
+                         "closed_today": sum(1 for t in (sm.get("closed") or []) if t.get("day") == day)})
         except Exception as ex:
             rows.append({"id": bid, "name": name, "error": str(ex)[:120]})
     ok = [r for r in rows if "error" not in r]

@@ -980,6 +980,23 @@ details.fold { border: 1px solid var(--rule-soft); border-radius: var(--radius);
 details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
 .pp-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .pp-pick select { max-width: 100%; }
+/* 3.53: one chip per paper account, coloured by today's net */
+.pp-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 14px 0 4px; }
+.pp-chip { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; text-align: left; font: inherit;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); cursor: pointer; }
+.pp-chip.up { background: var(--up-soft); border-color: var(--up); }
+.pp-chip.down { background: var(--down-soft); border-color: var(--down); }
+.pp-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--signal); }
+.pp-chip:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.pp-chip-name { font-weight: 600; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.pp-chip-line { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.pp-chip-line b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pp-chip-net { margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--rule-soft); font-size: 13px; color: var(--muted);
+  display: flex; justify-content: space-between; gap: 8px; }
+.pp-chip-net b { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pp-chip.up .pp-chip-net b { color: var(--up); }
+.pp-chip.down .pp-chip-net b { color: var(--down); }
+@media (max-width: 520px) { .pp-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* 3.34 Activity: one row per process (live / shadow / background / nightly Lab), state dot, progress, numbers */
 .acts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--paper); }

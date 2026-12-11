@@ -120,3 +120,14 @@ def test_a_trusted_model_is_kept_until_a_retrain_is_trusted(tmp_path):
     assert r2.info["trained"] and r2.info.get("retry")
     fresh = learn.Ranker(tmp_path, "new", log=lambda m: None)   # no trusted model before: unchanged behaviour
     assert not fresh.train(_rows(1, 150))["trained"]
+
+
+def test_paper_page_shows_accounts_as_chips():
+    js = (ROOT / "webapp" / "static" / "live.js").read_text()
+    css = (ROOT / "webapp" / "static" / "app.css").read_text()
+    assert '<div class="pp-chips" role="group" aria-label="Paper accounts">' in js and 'id="pp-book-sel"' not in js.split("function bookTabs()")[1].split("function bookReview()")[0]
+    assert 'const tone = !moved ? "flat" : net > 0 ? "up" : net < 0 ? "down" : "flat";' in js
+    assert '"Open", open, openPnl' in js and '"Booked", nBooked, booked' in js and "Net today" in js
+    assert ".pp-chip.up { background: var(--up-soft)" in css and ".pp-chip.down { background: var(--down-soft)" in css
+    api = (ROOT / "webapp" / "live_api.py").read_text()
+    assert '"today_booked": a.get("today_booked") or 0' in api and '"closed_today": sum(1 for t in (sm.get("closed") or []) if t.get("day") == day)' in api
