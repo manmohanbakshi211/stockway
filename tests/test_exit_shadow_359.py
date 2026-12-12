@@ -136,7 +136,7 @@ def test_rules_name_the_five_accounts():
     j = json.loads((ROOT / "rules" / "exit_shadow.json").read_text())
     books = json.loads((ROOT / "rules" / "paper_books.json").read_text())["books"]
     assert j["accounts"] == ["five_conviction", "five_zones", "five_index", "five_inplay", "five_breakout"]
-    assert all(books[a].get("on") for a in j["accounts"]) and set(j["challengers"]) == {"half_trail", "all_trail"}
+    assert all(books[a].get("on") for a in j["accounts"]) and set(j["challengers"]) >= {"half_trail", "all_trail"}   # 3.60 adds more
     assert j["style"] == json.loads((ROOT / "rules" / "paper_exit.json").read_text())["style"]
 
 

@@ -174,6 +174,20 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
          for s, g in tb.sort_values("t").groupby("sym")}
     hh, mm = (int(x) for x in str(c.get("exit_hhmm") or "15:15").split(":"))
     end_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hh, mm), IST).timestamp()
+    reads, chk_ts = {}, end_ts
+    kinds = {str((v or {}).get("kind") or "split") for v in (c.get("challengers") or {}).values()}
+    if kinds & {"doors", "gap_wait"}:                     # 3.60: the opening doors of the day (live/doors.py)
+        from . import doors as _dr
+        reads = _dr.reads_for(data_dir, source, day)
+        for sym_, g_ in _dr.gaps_from_metrics(data_dir, source, day).items():   # gap known without a door read
+            if sym_ not in reads:
+                reads[sym_] = {"gap_pct": g_, "gap_from": "metrics"}
+        ch, cm = (int(x) for x in str(_dr.cfg().get("check") or "09:45").split(":"))
+        chk_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(ch, cm), IST).timestamp()
+
+    def wait_ts(chs):
+        wh, wm = (int(x) for x in str(chs.get("until") or "09:45").split(":"))
+        return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(wh, wm), IST).timestamp()
     style = str(c.get("style") or "chand")
     out = []
     for r in rows:
@@ -203,13 +217,29 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
             out.append({**base, "skipped": "no option price after entry"})
             continue
         lot, lots, e, x = int(r["lot"] or 1), int(r["lots"] or 1), float(r["entry"]), float(leg["exit"])
-        res = {}
+        real = float(r["net"] or 0)
+        q_all = lots * lot
+        all_trail = (x - e) * q_all - costs(e, x, q_all)
+        rd = (reads or {}).get(r["sym"]) or {}
+        res, notes = {}, {}
         for name, chs in (c.get("challengers") or {}).items():
+            kind = str(chs.get("kind") or "split")
+            if kind == "doors":                    # 3.60: trail the whole trade when the opening door reads a trend
+                on = rd.get("read") == "trend" and int(rd.get("dir") or 0) == d and float(r["entry_ts"]) >= chk_ts
+                res[name] = round(all_trail if on else real, 2)
+                notes[name] = "trail (door: trend)" if on else ("own exit" if rd.get("door") else "own exit (no door read)")
+                continue
+            if kind == "gap_wait":                 # 3.60: no buy before `until` when the symbol opened with a big gap
+                gap = rd.get("gap_pct")
+                skip = gap is not None and abs(float(gap)) >= float(chs.get("gap_pct", 0.6)) and float(r["entry_ts"]) < wait_ts(chs)
+                res[name] = 0.0 if skip else round(real, 2)
+                notes[name] = f"skipped (gap {float(gap):+.2f}%)" if skip else ("taken" if gap is not None else "taken (no gap known)")
+                continue
             bk, tr = split(lots, chs)
             q = tr * lot
             trail = (x - e) * q - costs(e, x, q) if q else 0.0
-            res[name] = round(float(r["net"] or 0) * bk / lots + trail, 2)
-        out.append({**base, **res, "trail_exit": dt.datetime.fromtimestamp(leg["exit_ts"], IST).strftime("%H:%M"),
+            res[name] = round(real * bk / lots + trail, 2)
+        out.append({**base, **res, "notes": notes, "trail_exit": dt.datetime.fromtimestamp(leg["exit_ts"], IST).strftime("%H:%M"),
                     "trail_reason": leg["reason"], "trail_px": round(x, 2), "atr": round(atr, 4),
                     **({"atr_from": dt.datetime.fromtimestamp(arm, IST).strftime("%H:%M")} if arm else {})})
     return out
@@ -295,6 +325,18 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
         log(f"Exit shadow: {made} day(s), {t['trades']} trades of the five accounts: own exit Rs{t['actual']:,.0f}, "
             + ", ".join(f"{n} Rs{t[n]:,.0f}" for n in out["challengers"]))
     return out
+
+
+def build_all(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:
+    """3.60: the after-close shadow tests in order: opening doors (live/doors.py), effort vs result (live/effort.py),
+    then the exit shadow (which uses the doors). Each runs on its own: one failing does not stop the others."""
+    from . import doors as _dr, effort as _ef
+    for name, fn in (("Doors", _dr.build), ("Effort vs result", _ef.build)):
+        try:
+            fn(data_dir, source, log, today)
+        except Exception as e:
+            log(f"{name} not built: {e}")
+    return build(data_dir, source, log, today)
 
 
 def summary(data_dir) -> dict:

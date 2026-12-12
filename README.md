@@ -126,6 +126,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.60: shadow tests: opening doors, gap-day wait, effort vs result (13 Dec 2026)
+
+Mandeep, 13 Dec 04:51: "Banao" (the three picks of claude/reels_1213.md, 20 Instagram reels sorted against the system).
+All three are shadow: they compute and record after the close; nothing alerts, trades or changes an account.
+
+- **Opening doors (live/doors.py, rules/doors.json; reel 14):**
+  - Yesterday's value area comes from the recorded 1-minute bars: volume for stocks, time at price for an index.
+  - The open is classed: inside value = balance; outside value but inside the range = lean (accepted / rejected at 09:45); outside the range = gap (runs / fills at 09:45).
+  - The 09:45 read is "trend" with a direction, or "range". It is graded on the day.
+  - Recorded days so far: 9 day pairs where the previous session was recorded too, 2,014 symbol-days. Trend days 49.3% of all; balance opens 49.4%, no different. Trend reads right 35.5%. Kept going after 09:45: 48.2% (a coin flip), average +0.07%. Gaps that filled became trend days 62% of the time (116, on 9 days).
+- **Gap-day wait (rules/exit_shadow.json gap_wait; reel 13):** a five-account trade begun before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken.
+  - The gap comes from the doors read, or from the recorded metrics when the previous day was not recorded.
+  - 11 Dec: 16 trades skipped; own −₹42,421 becomes −₹32,884.
+  - Recorded days: 1%+ gaps (265, 9 days) did not fill in the first 30 minutes (49% kept going), and from 09:45 to the close drifted −0.13% against the gap (46% kept going).
+- **Doors exit (rules/exit_shadow.json doors_exit):** the whole trade trails like the main account when its symbol's door read a trend in its direction at 09:45 (trades from 09:45 on); otherwise its own exit. No read on 11 Dec, since 10 Dec was not recorded on this Mac; it works from 14 Dec.
+- **Effort vs result at a level (live/effort.py, rules/effort.json; reels 19, 20):** on the saved footprint (5-minute candles with delta), at a level, a delta z-score of 2.5+ against the level, no new extreme, then the other side takes over within 3 candles. Graded +1.5R before −1R within 60 minutes.
+  - The yardstick: the same setup without the footprint (a plain level touch and takeover).
+  - 11 Dec (the only footprint day on this Mac): 19 effort signals, average −0.24R (+1.5R first 10.5%, stop first 42%), against 1,165 plain touches at −0.05R. One day says nothing; it grades every day from now.
+- After the close (15:50, weekends to catch up) `exitshadow.build_all` runs doors, effort, then the exit shadow; one failing does not stop the others.
+- Paper page: the card under the chips is now "Shadow tests" (exit challengers per account, opening doors by door, effort vs the plain touch).
+- Self-check exit_shadow covers all three. Tests: tests/test_shadow_360.py. Full tests 1098 passed; Lab regression 3862 of
+  3862 identical; Paper page checked headless at 1280 and 390 (no errors, no sideways scroll).
+
 ## 3.59: exit shadow for the five accounts: half book · half trail, and all trail (12 Dec 2026)
 
 Mandeep, 12 Dec 03:35: "Pending wala complete karo but ye nahi banana" (the pending item of 11 Dec 19:11: half the

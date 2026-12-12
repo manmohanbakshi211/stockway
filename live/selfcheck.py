@@ -580,11 +580,17 @@ def static_checks(cfg: dict | None = None) -> list:
         acc59 = list(c59.get("accounts") or [])
         ok59 = bool(c59.get("on")) and bool(acc59) and all((bk59.get(a) or {}).get("on") for a in acc59) \
             and set(c59.get("challengers") or {}) >= {"half_trail"} and c59.get("style") == ex59 \
-            and '("exit_shadow", today)' in _in59.getsource(_en59)
-        out.append(_c("exit_shadow", "Exit shadow: the five accounts' trades with half booked by their own exit and half "
-                                     "trailed like the main account, replayed after the close (3.59)", ok59,
+            and '("exit_shadow", today)' in _in59.getsource(_en59) and "_xs.build_all" in _in59.getsource(_en59)
+        from . import doors as _dr60, effort as _ef60      # 3.60: opening doors and effort vs result (shadow)
+        d60, e60 = _dr60.cfg(), _ef60.cfg()
+        ok60 = bool(d60.get("on")) and str(d60.get("check", "")).count(":") == 1 and 0 < float(d60.get("value_area", 0)) < 1 \
+            and bool(e60.get("on")) and float(e60.get("z_min", 0)) > 0 and int(e60.get("tf", 0)) in (1, 3, 5, 15)
+        out.append(_c("exit_shadow", "Shadow tests after the close: the five accounts' trades with other exits (half book · "
+                                     "half trail, all trail, doors) and the gap-day wait; opening doors; effort vs result "
+                                     "(3.59, 3.60)", ok59 and ok60,
                       f"{len(acc59)} accounts, challengers {', '.join(c59.get('challengers') or {})}, trail style "
-                      f"{c59.get('style')} (main account's exit: {ex59}); recorded only, nothing traded"))
+                      f"{c59.get('style')} (main account's exit: {ex59}); doors read at {d60.get('check')}; effort z "
+                      f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
     try:                                                  # 3.31: big move ahead (shadow reading on every alert)

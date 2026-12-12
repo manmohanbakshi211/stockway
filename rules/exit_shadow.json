@@ -1,5 +1,5 @@
 {
- "about": "3.59 exit shadow (live/exitshadow.py, gun; Mandeep, 12 Dec 2026, 03:35: 'Pending wala complete karo'). The five accounts' closed trades with a second exit, recorded only: half_trail = half the lots (rounded down) keep the trade's own exit, the rest trail like the main account (rules/paper_exit.json style); all_trail = every lot trails like the main account. One-lot trades are trailed whole in half_trail. Replayed after the close on the day's recording (1-minute bars of the stock / index, the option's recorded bid). Nothing is traded, no account changes; the five keep their own exit until Mandeep switches. Why: claude/hold_vs_quick.md (15 recorded days, underlying only: the hold / trail exit won all 7 trend days, the quick exit 5 of 8 range days; half and half had the smallest worst day).",
+ "about": "3.59 exit shadow (live/exitshadow.py, gun; Mandeep, 12 Dec 2026, 03:35: 'Pending wala complete karo'). The five accounts' closed trades with a second exit, recorded only: half_trail = half the lots (rounded down) keep the trade's own exit, the rest trail like the main account (rules/paper_exit.json style); all_trail = every lot trails like the main account. One-lot trades are trailed whole in half_trail. Replayed after the close on the day's recording (1-minute bars of the stock / index, the option's recorded bid). Nothing is traded, no account changes; the five keep their own exit until Mandeep switches. Why: claude/hold_vs_quick.md (15 recorded days, underlying only: the hold / trail exit won all 7 trend days, the quick exit 5 of 8 range days; half and half had the smallest worst day). 3.60 (Mandeep, 13 Dec: 'Banao', claude/reels_1213.md): doors_exit = the whole trade trails like the main account when the opening door of its symbol (live/doors.py, read at 09:45) says trend in the trade's direction and the trade began at or after the read, else its own exit; gap_wait = a trade begun before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken (0), else its own result.",
  "valid_from": "2026-12-11",
  "on": true,
  "after": "15:50",
@@ -21,6 +21,16 @@
   "all_trail": {
    "name": "All trail (main account's exit)",
    "book_frac": 0.0
+  },
+  "doors_exit": {
+   "name": "Doors: trail on a trend read",
+   "kind": "doors"
+  },
+  "gap_wait": {
+   "name": "Gap day: no buy before 09:45",
+   "kind": "gap_wait",
+   "gap_pct": 0.6,
+   "until": "09:45"
   }
  }
 }

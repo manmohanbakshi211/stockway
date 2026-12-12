@@ -1,0 +1,10 @@
+{
+ "about": "3.60 opening doors (live/doors.py, gun; Mandeep, 13 Dec 2026: 'Banao', reel 14 of claude/reels_1213.md). Where a symbol opens against yesterday's value area (70% of the weight around the POC, from the recorded 1-minute bars: volume for stocks, time at price for an index) and yesterday's range: inside value = balance; outside value inside the range = lean (accepted / rejected at the check time); outside the range = gap (runs / fills at the check time). The read at the check time: trend (with a direction) or range; graded after the close (trend day = |close - open| at least eff_trend of the day's range). Shadow: recorded only; the exit shadow's doors challenger uses it.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "value_area": 0.7,
+ "rows": 50,
+ "check": "09:45",
+ "eff_trend": 0.5,
+ "min_bars": 300
+}

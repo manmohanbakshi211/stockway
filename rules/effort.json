@@ -1,0 +1,16 @@
+{
+ "about": "3.60 effort vs result at a level (live/effort.py, gun; Mandeep, 13 Dec 2026: 'Banao', reels 19 and 20 of claude/reels_1213.md). On the day's saved footprint (5-minute candles with delta): at a level (yesterday's high / low / close, opening range, VWAP, the day's high / low), a candle whose delta z-score against the previous candles is at least z_min against the level (selling at support, buying at resistance), no new extreme after it, and within takeover_bars candles the other side takes over (opposite delta, close beyond the effort candle) -> a signal; stop beyond the extreme since the effort candle. Graded on the instrument's 1-minute bars: +target_r R before -1 R within horizon_min minutes. The same rules without the effort condition (a plain level touch + takeover) are graded as the yardstick. Shadow: recorded only, nothing alerts or trades.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "tf": 5,
+ "z_lookback": 20,
+ "z_min_hist": 6,
+ "z_min": 2.5,
+ "touch_atr": 0.25,
+ "slack_atr": 0.1,
+ "takeover_bars": 3,
+ "target_r": 1.5,
+ "horizon_min": 60,
+ "last_signal": "15:00",
+ "min_r_atr": 0.2
+}
