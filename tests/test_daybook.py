@@ -275,7 +275,8 @@ def test_api_and_page_are_wired(tmp_path, monkeypatch):
     live = (ROOT / "webapp" / "static" / "live.js").read_text()
     app_js = (ROOT / "webapp" / "static" / "app.js").read_text()
     assert "calendar: pageCalendar" in live and '["calendar", "Day calendar"]' in app_js
-    assert 'href="#/calendar"' in (ROOT / "webapp" / "static" / "index.html").read_text()
+    html = (ROOT / "webapp" / "static" / "index.html").read_text()      # 3.67: the calendar is a tab of Evidence
+    assert 'data-group="results"' in html and 'label: "Evidence"' in app_js
 
 
 def test_day_review_is_a_bullet_and_market_data_only():

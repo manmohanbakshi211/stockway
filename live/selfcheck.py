@@ -598,6 +598,17 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.67: Day read page and the menu regroup
+        st67 = Path(__file__).resolve().parents[1] / "webapp" / "static"
+        js67, app67 = (st67 / "live.js").read_text(), (st67 / "app.js").read_text()
+        from . import openfacts as _of67, activity as _ac67
+        ok67 = "async function pageDayRead" in js67 and 'dayread: { label: "Day read"' in app67 \
+            and 'research: { label: "Research"' in app67 and hasattr(_of67, "size_today") and _ac67.ROUTE_PAGE.get("dayread") == "market"
+        out.append(_c("dayread", "Day read: every day forecaster on one page with its record (expected move, VIX/16, opening "
+                                 "size, doors, regime, effort, the frozen radar); the menu in Day read / Evidence / Research "
+                                 "groups (3.67)", ok67, "information only; the Paper page keeps the exit challengers"))
+    except Exception as e:
+        out.append(_c("dayread", "Day read and the menu", False, f"could not load: {e}"))
     try:                                                  # 3.66: gun pieces in one home each
         import inspect as _in66
         from . import ta as _ta66, session as _ss66, closes as _cl66, candles as _cd66, effort as _ef66, linesmith as _ls66, \

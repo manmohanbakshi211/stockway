@@ -286,6 +286,61 @@ def vix_today(engine) -> dict:
     return out
 
 
+_USUAL: dict = {}
+
+
+def usual_first15(data_dir, source: str, before: str, lookback: int, min_days: int) -> dict:
+    """{sym: median first-15 range %} over up to `lookback` recorded days before `before` (cached per day)."""
+    key = (str(data_dir), source, before)
+    if key in _USUAL:
+        return _USUAL[key]
+    d = Path(data_dir) / DIR
+    days = sorted(f.stem[len(source) + 1:] for f in d.glob(f"{source}_????-??-??.json")) if d.exists() else []
+    hist = {}
+    for day in [x for x in days if x < before][-int(lookback):]:
+        try:
+            for s, f in (json.loads((d / f"{source}_{day}.json").read_text()).get("syms") or {}).items():
+                hist.setdefault(s, []).append(float(f["r15"]))
+        except Exception:
+            continue
+    out = {s: float(np.median(v)) for s, v in hist.items() if len(v) >= int(min_days)}
+    _USUAL.clear()
+    _USUAL[key] = out
+    return out
+
+
+def size_today(engine, syms: list | None = None) -> dict:
+    """3.67 Day read: today's opening size live, once the first 15 minutes are over: each index's first-15 range
+    against its usual (the recorded days before today). {"from": "HH:MM", "rows": [...]} or {"wait": "..."}."""
+    from .session import bounds
+    c = cfg()
+    now = engine.clock.now() if getattr(engine, "clock", None) else dt.datetime.now(IST)
+    day = now.date().isoformat()
+    t0 = bounds(day)[0]
+    t_first = t0 + 60 * int(c["first_min"])
+    at = dt.datetime.fromtimestamp(t_first, IST).strftime("%H:%M")
+    if now.timestamp() < t_first or not getattr(engine, "charts", None):
+        return {"wait": f"after {at}", "from": at}
+    if syms is None:
+        uni = getattr(engine, "uni", None)
+        syms = [u.symbol for u in uni.indices] if uni else ["NIFTY", "BANKNIFTY"]
+    usual = usual_first15(engine.data_dir, getattr(engine, "source", None) or "upstox", day, int(c["lookback"]), int(c["min_days"]))
+    rows = []
+    for s in syms:
+        try:
+            b = [r for r in engine.charts.today_bars(s) if t0 <= r[0] < t_first]
+        except Exception:
+            b = []
+        if not b or not usual.get(s):
+            continue
+        o = float(b[0][1]) or float(b[0][4])
+        r15 = (max(float(r[2]) for r in b) - min(float(r[3]) for r in b)) / o * 100
+        ratio = r15 / usual[s]
+        size = "big" if ratio >= float(c["big_ratio"]) else "small" if ratio <= float(c["small_ratio"]) else "normal"
+        rows.append({"sym": s, "r15": round(r15, 3), "usual": round(usual[s], 3), "ratio": round(ratio, 2), "size": size})
+    return {"from": at, "rows": rows}
+
+
 def sizes_for(data_dir, source: str, day: str) -> dict:
     """The opening size read of every symbol on `day` (after build)."""
     try:

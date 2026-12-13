@@ -21,13 +21,17 @@ from .clock import IST
 
 NIGHTLY = "nightly"               # a process kind (not an alert kind: kept out of the alert registry's scan)
 PAGES = {"live": ("Live", "#/live"), "alerts": ("Alerts", "#/alerts"), "paper": ("Paper trades", "#/paper"),
-         "market": ("Market & news", "#/moves"), "lab": ("Strategy Lab", "#/lab"), "results": ("Results", "#/scoreboard"),
+         "market": ("Day read and market", "#/dayread"), "lab": ("Research", "#/lab"), "results": ("Evidence", "#/scorecard"),
          "system": ("System", "#/system")}
+# 3.67: the menu's new groups (Day read, Evidence, Research) map onto the same categories
 ROUTE_PAGE = {"live": "live", "pro": "live", "chart": "live", "sym": "live", "lens": "live", "scanner": "live",
-              "watchlist": "live", "alerts": "alerts", "paper": "paper", "ghanshyam": "paper",
+              "watchlist": "live", "alerts": "alerts", "paper": "paper",
+              "dayread": "market", "grand": "market", "tomorrow": "market", "history": "market", "biggest": "market",
+              "drivers": "market", "check": "market",
               "context": "market", "moves": "market", "world": "market", "insiders": "market", "briefs": "market",
-              "lab": "lab", "timemachine": "lab", "fusion": "results", "scoreboard": "results", "calendar": "results", "board": "results",
-              "strict": "results", "quality": "results", "scorecard": "results", "desk": "results",
+              "lab": "lab", "timemachine": "lab", "fusion": "lab", "desk": "lab", "ghanshyam": "lab",
+              "scoreboard": "results", "calendar": "results", "board": "results",
+              "strict": "results", "quality": "results", "scorecard": "results",
               "system": "system", "connect": "system", "data": "system", "activity": "system"}
 
 # Lab jobs: page, name, what, output file in the data folder (its "as_of" / "ok" are read when present)
@@ -38,7 +42,7 @@ JOBS = {
     "peers": ("market", "Stocks that move together", "the correlation map", "peers.json"),
     "expmove": ("market", "Expected move today (model)", "size of the index's day from pre-open facts", "expmove.json"),
     "newsreact": ("market", "News reaction book", "NSE announcements x price and options", "newsreact.json"),
-    "fusion": ("results", "Fusion Lab", "every combination on every recorded day; the AI's ideas", "fusion.json"),
+    "fusion": ("lab", "Fusion Lab", "every combination on every recorded day; the AI's ideas", "fusion.json"),
     "daytype": ("lab", "Day-type forecaster", "trend / range / quiet day at 09:45", "daytype.json"),
     "disha": ("lab", "Disha direction read", "will the index close above here", "disha.json"),
     "disha_data": ("lab", "Disha data sources", "participant OI, global markets, bhavcopy", None),

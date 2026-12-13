@@ -126,6 +126,28 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.67: Day read, and the menu in Day read / Evidence / Research (13 Dec 2026)
+
+Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 4–5). Information only; no logic changes.
+
+- **Day read > Today (new page, GET /api/dayread):** every reading of how today's day may go, on one page:
+  - the expected move (model), VIX/16, and today's opening size once the first 15 minutes are over (each index
+    against its usual on the recorded days before)
+  - "Which forecaster has been right": each reading's own record on the recorded days (expected move band hits,
+    VIX/16 inside %, opening-size link, doors' trend reads, regime follow-through, and the frozen Daily radar's own
+    record)
+  - opening size, gap fill by size, opening doors, regime and effort vs result tables, moved off the Paper page
+- **Menu (15 → 13 entries):**
+  - Day read: Today, Moves & news, and the Daily radar's tabs (the radar is frozen until enough recorded days)
+  - Market & news: context, world, insider trades, briefs
+  - Evidence (was Results): Scorecard first, Alert quality, Strict track, Trials scoreboard, Strategy board, Day calendar
+  - Research: Strategy Lab, Fusion Lab, Strategy desk, Time Machine, Ghanshyam
+
+  Every page keeps its address.
+- **Paper page:** the Shadow tests card keeps the five accounts' exit challengers and gates, with a link to Day read.
+- **Activity page:** its groups follow the new menu (Day read and market, Evidence, Research).
+- System & logins: "Day read … (3.67)".
+
 ## 3.66: gun pieces in one home each (13 Dec 2026)
 
 Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 8–11).

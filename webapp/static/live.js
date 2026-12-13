@@ -1479,8 +1479,19 @@ function exitShadow(x) {
     : `${days} day${days === 1 ? "" : "s"}, ${t.trades} trades: own exit ${rs(t.actual)} · ${ch.map((c) => `${esc(nm[c] || c)} ${rs(t[c])}`).join(" · ")}`;
   const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td>
       ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days}</small></td>`).join("")}</tr>`).join("");
-  /* 3.60: the opening doors and effort vs result, recorded only */
+  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
+    ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
+    <p class="small">The day reads (opening doors, regime, opening size, effort vs result) are on <a href="#/dayread">Day read &gt; Today</a>.</p></details>`;
+}
+
+
+
+/* 3.67 Day read (claude/fit_audit_1213.md items 4-5): the day reads lifted off the Paper card, shared by the Day read page */
+function dayReadSections(x) {
+  x = x || {};
   const pc = (v) => v == null ? "–" : `${v}%`;
+  /* 3.60: the opening doors and effort vs result, recorded only */
   const D = x.doors || {}, DN = { balance: "Inside value (balance)", lean_up: "Above value, inside range", lean_dn: "Below value, inside range", gap_up: "Gap up (above the range)", gap_dn: "Gap down (below the range)" };
   const drows = Object.entries(D.by_door || {}).map(([k, v]) => `<tr><td>${esc(DN[k] || k)}</td><td class="r">${v.n}</td><td class="r">${pc(v.trend_day_pct)}</td>
       <td class="r">${v.trend_reads ? `${v.trend_reads} · ${pc(v.trend_right_pct)}` : "–"}</td><td class="r">${v.trend_reads ? `${pc(v.follow_pct)} <small class="muted">${v.after_avg_pct >= 0 ? "+" : ""}${v.after_avg_pct}%</small>` : "–"}</td></tr>`).join("");
@@ -1505,12 +1516,40 @@ function exitShadow(x) {
     <p class="small">${OP.size_n} symbol-days on ${OP.days} recorded days, each compared only with the days before it. Big = ${esc(String(OP.big_ratio))}× usual or more, small = ${esc(String(OP.small_ratio))}× or less. Worth something only if a big opening is followed by a big rest of the day more often (rank link ${OP.size_link != null ? OP.size_link : "–"}; 1 = always, 0 = no link).</p>
     <div class="table-wrap"><table><thead><tr><th>Opening</th><th class="r">Symbol-days</th><th class="r">Rest of day vs usual (median)</th><th class="r">Rest ${esc(String(OP.big_rest))}× usual or more</th></tr></thead><tbody>
     ${sz.map((r) => `<tr><td>${esc(SN[r.size] || r.size)}</td><td class="r">${r.n}</td><td class="r">${r.rest_median}×</td><td class="r">${pc(r.big_rest_pct)}</td></tr>`).join("")}</tbody></table></div>` : "";
-  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
-    ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
-    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
-    ${sizeSect}${doorsSect}${regSect}${effSect}</details>`;
+  return { doorsSect, regSect, effSect, sizeSect };
 }
-
+/* 3.67 Day read > Today: every reading of how today's day will go, with each forecaster's record (information only) */
+async function pageDayRead() {
+  stopPageTimer();
+  const v = await api("/api/dayread");
+  const pc = (x) => x == null ? "–" : `${x}%`;
+  const S = dayReadSections(v);
+  const em = v.expmove || {}, eml = v.expmove_live || {}, OP = v.open || {}, V = OP.vix || {}, D = (v.doors || {}).all || {};
+  const RGc = ((v.regime || {}).checks) || {};
+  const nm = (s) => s === "NIFTY" ? "Nifty" : s === "BANKNIFTY" ? "Bank Nifty" : s;
+  const emRow = Object.entries(em).filter(([, r]) => r && r.pct != null).map(([s, r]) => `<div class="kpi"><b>${esc(r.word || "")}</b><span>${esc(nm(s))}: ±${r.pct}% (${r.lo_pct}–${r.hi_pct}%), about ${Number(r.pts || 0).toLocaleString("en-IN")} points high to low</span></div>`).join("");
+  const st = v.size_today || {};
+  const sizeNow = st.wait ? `<p class="small muted">Opening size: readable ${esc(st.wait)} (the first 15 minutes against each index's usual).</p>`
+    : (st.rows || []).length ? `<p class="small">Opening size (first 15 minutes against the usual): ${st.rows.map((r) => `${esc(nm(r.sym))} <b class="${r.size === "big" ? "up" : r.size === "small" ? "muted" : ""}">${esc(r.size)}</b> <small class="muted">${r.ratio}×</small>`).join(" · ")}. A big opening was followed by a big rest of the day ${pc(((OP.size || []).find((x) => x.size === "big") || {}).big_rest_pct)} of the time, a small one ${pc(((OP.size || []).find((x) => x.size === "small") || {}).big_rest_pct)}.</p>` : "";
+  const trend = (chk) => (((RGc[chk] || {}).by || {}).trending || {});
+  const board = [
+    ["Expected move (model)", "the index day's size, before 09:15", eml.graded ? `${eml.inside} of ${eml.graded} days inside its band` : "no graded day yet"],
+    ["VIX/16", "Nifty's one-day move (one standard deviation)", V.days ? `close inside it ${pc(V.inside_pct)} of ${V.days} days (about 68% if right); range ${V.ratio_median}× it` : "no recorded day yet"],
+    ["Opening size", "the rest of the day's size, from the first 15 minutes", OP.size_n ? `rank link ${OP.size_link ?? "–"}; big opening → big rest ${pc(((OP.size || []).find((x) => x.size === "big") || {}).big_rest_pct)}, small ${pc(((OP.size || []).find((x) => x.size === "small") || {}).big_rest_pct)}` : "no read yet"],
+    ["Opening doors", "a trend day, from where it opened (read 09:45)", D.trend_reads ? `trend reads right ${pc(D.trend_right_pct)}; kept going after the read ${pc(D.follow_pct)} (${D.trend_reads} reads)` : "no read yet"],
+    ["Regime (last half hour)", "does a trending half hour go on", Object.keys(RGc).length ? Object.keys(RGc).map((k) => `${esc(k)}: ${pc(trend(k).follow_pct)} of ${trend(k).n || 0}`).join(" · ") : "no read yet"],
+    ["Daily radar", "big-move chance and direction lean (old history model, frozen)", `<a href="#/check">its record on Radar check</a>`],
+  ].map(([a, b, c]) => `<tr><td><b>${a}</b></td><td class="small">${b}</td><td class="small">${c}</td></tr>`).join("");
+  main.innerHTML = `<h1 class="page-title">Day read</h1>
+    <p class="lede">How today's day may go: its size, how it opened, and the regime. Each reading shows its own record on the recorded days, so you can see which ones are worth a look. Size can be read; direction mostly can't. Information only: nothing here alerts or trades.</p>
+    <h2>Today</h2>
+    ${emRow ? `<div class="kpis">${emRow}</div>` : `<p class="muted small">The expected move appears before the open.</p>`}
+    ${vix16Line(v.vix16)}${sizeNow}
+    <h2>Which forecaster has been right</h2>
+    <div class="table-wrap"><table><thead><tr><th>Reading</th><th>What it says</th><th>Its record on the recorded days</th></tr></thead><tbody>${board}</tbody></table></div>
+    ${S.sizeSect}${(OP.gaps || []).length ? `<h3>Gap fill by gap size (every F&amp;O stock and index)</h3>${gapFillTable(OP.gaps, OP.fill_within)}` : ""}${S.doorsSect}${S.regSect}${S.effSect}
+    <p class="note">Rules: rules/open_facts.json, rules/doors.json, rules/regime.json, rules/effort.json. Built after each close from the day's recording.</p>`;
+}
 
 /* 3.65: shared sections moved off the Paper card (claude/fit_audit_1213.md item 3): every stock's gap fill (Live opening
    estimate, Moves & news), VIX/16 (Today's expected move) and the Greek check with the alert grade (Alert quality) */
@@ -5158,6 +5197,7 @@ function vaultPanel(v) {
     </div></div>`;
 }
 Object.assign(PAGES, { system: pageSystem });
+Object.assign(PAGES, { dayread: pageDayRead });                 // 3.67
 
 /* ---------------- Options lens (live/lens.py): straddle, premium decay, IV, PCR, OI flow, OI by strike, market breadth,
    buildup heatmap, IV grid, sectors, contributors, FII / DII. All from the app's own minute recording. */

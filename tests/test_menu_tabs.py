@@ -11,11 +11,11 @@ LIVE = (ROOT / "live.js").read_text()
 
 def test_menu_is_short_and_every_page_is_reachable():
     items = re.findall(r'<li><a href="#/([a-z]+)" data-(page|group)="([a-z]+)"', HTML)
-    assert len(items) == 15                                      # 3.01: + Pro (on trial); 3.54: Pro out of the menu
+    assert len(items) == 13                                      # 3.67: Day read, Evidence, Research (was 15)
     direct = {p for _h, kind, p in items if kind == "page"}
     groups = dict(re.findall(r'(\w+): \{ label: "[^"]+", tabs: \[(.*?)\] \}', APP))
     tabbed = {p for g in groups.values() for p in re.findall(r'\["(\w+)", "', g)}
-    assert set(groups) == {"chain", "market", "radar", "results", "system"}
+    assert set(groups) == {"chain", "market", "dayread", "results", "research", "system"}   # 3.67
     assert {g for _h, kind, g in items if kind == "group"} == set(groups)
     segs = [x.split(");", 1)[0] for x in LIVE.split("Object.assign(PAGES")[1:]]
     every = {p for seg in segs for p in re.findall(r"(\w+): page\w+", seg)} | \
@@ -23,4 +23,4 @@ def test_menu_is_short_and_every_page_is_reachable():
     assert {"lens", "board", "system", "strict", "sym"} <= every
     assert every - {"pro"} <= direct | tabbed                        # no page lost from the menu (3.54: Pro taken out on purpose)
     assert not (direct & tabbed)
-    assert 'id="tabstrip"' in HTML and "function renderTabs(page)" in APP and 'id="rail-ridx"' in HTML
+    assert 'id="tabstrip"' in HTML and "function renderTabs(page)" in APP

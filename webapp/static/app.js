@@ -752,9 +752,12 @@ const PAGES = { tomorrow: pageTomorrow, history: pageHistory, biggest: pageBigge
    menu entry and a row of tabs on top; every page, link and bookmark stays as it was. */
 const TABS = {
   chain: { label: "Option chain", tabs: [["sym", "Option chain"], ["lens", "Options lens"]] },
-  market: { label: "Market & news", tabs: [["context", "Market context"], ["moves", "Moves & news"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
-  radar: { label: "Daily radar", tabs: [["grand", "All indices"], ["tomorrow", "Tomorrow"], ["history", "History"], ["biggest", "Biggest days"], ["drivers", "What drives moves"], ["check", "Model check"]] },
-  results: { label: "Results", tabs: [["fusion", "Fusion Lab"], ["scoreboard", "Trials scoreboard"], ["calendar", "Day calendar"], ["board", "Strategy board"], ["strict", "Strict track"], ["quality", "Alert quality"], ["scorecard", "Scorecard"], ["desk", "Strategy desk"]] },
+  // 3.67 (claude/fit_audit_1213.md items 4-5): Day read gathers every day forecaster (and the frozen radar); Evidence
+  // judges alerts and setups; Research holds the Lab and the tools that test ideas
+  market: { label: "Market & news", tabs: [["context", "Market context"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
+  dayread: { label: "Day read", tabs: [["dayread", "Today"], ["moves", "Moves & news"], ["grand", "Radar: all indices"], ["tomorrow", "Radar: tomorrow"], ["history", "Radar history"], ["biggest", "Biggest days"], ["drivers", "What drives moves"], ["check", "Radar check"]] },
+  results: { label: "Evidence", tabs: [["scorecard", "Scorecard"], ["quality", "Alert quality"], ["strict", "Strict track"], ["scoreboard", "Trials scoreboard"], ["board", "Strategy board"], ["calendar", "Day calendar"]] },
+  research: { label: "Research", tabs: [["lab", "Strategy Lab"], ["fusion", "Fusion Lab"], ["desk", "Strategy desk"], ["timemachine", "Time Machine"], ["ghanshyam", "Ghanshyam"]] },
   system: { label: "System & settings", tabs: [["system", "System & logins"], ["activity", "Activity"], ["connect", "Live setup"], ["data", "Data & settings"]] },
 };
 function groupOf(page) { return Object.keys(TABS).find((g) => TABS[g].tabs.some((t) => t[0] === page)) || null; }

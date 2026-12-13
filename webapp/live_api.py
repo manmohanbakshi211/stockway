@@ -280,6 +280,32 @@ def opengap_view():
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
 
 
+@router.get("/api/dayread")
+def dayread_view():
+    """3.67 Day read (claude/fit_audit_1213.md items 4-5): every reading of how today's day will go, in one place, with
+    each forecaster's record on the recorded days. Information only: nothing here alerts or trades."""
+    from lab import expmove as EM
+    from live import doors as DR, effort as EF, openfacts as OF, regime as RG
+    e = engine()
+    dd = e.data_dir
+    em = {}
+    try:
+        em = e.expmove_now() or {}
+    except Exception:
+        em = {}
+    try:
+        st = OF.size_today(e)
+    except Exception as ex:
+        st = {"error": str(ex)[:120]}
+    try:
+        vx = OF.vix_today(e)
+    except Exception:
+        vx = None
+    return clean({"expmove": em, "expmove_live": EM.live_view(dd), "vix16": vx, "size_today": st,
+                  "open": OF.summary(dd) or None, "doors": DR.summary(dd) or None, "regime": RG.summary(dd) or None,
+                  "effort": EF.summary(dd) or None})
+
+
 @router.get("/api/moves")
 def moves_view():
     """3.31 Moves & news (Phase 2 / 3 of the 5 Dec plan): the expected size of today's index day and its record, the
