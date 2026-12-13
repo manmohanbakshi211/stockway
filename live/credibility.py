@@ -71,8 +71,12 @@ def _grp(df: pd.DataFrame, by, name: str, order=None) -> list:
         k = k[0] if isinstance(k, tuple) else k
         dec = g["worked"].notna().sum()
         hr = float(g["worked"].mean() * 100) if dec else None
+        mo = g["money"].dropna() if "money" in g else []
         out.append({"group": name, "value": str(k), "alerts": int(len(g)), "decided": int(dec),
                     "worked_pct": round(hr, 1) if hr is not None else None,
+                    # 3.64: failed out of all graded, and the money grade (+20 / -20 / the 60-minute change)
+                    "failed_pct": round(float((g["worked"] == 0).mean() * 100), 1) if len(g) else None,
+                    "money": round(float(mo.mean()), 2) if len(mo) else None,
                     "o60": round(float(g["o60"].mean()), 2) if g["o60"].notna().any() else None,
                     "enough": bool(dec >= MIN_N)})
     if order:
@@ -108,6 +112,8 @@ def alerts_check(store, source: str, days: int = 60) -> dict:
         res = r[7]
         recs.append({"day": r[1], "ts": r[2], "kind": r[3], "direction": r[4], "severity": r[5], "is_index": r[6],
                      "worked": 1.0 if res == "hit" else 0.0 if res == "miss" else np.nan, "o60": r[8],
+                     "money": (20.0 if res == "hit" else -20.0 if res == "miss" else (r[8] if r[8] is not None else np.nan))
+                     if r[8] is not None else np.nan,
                      "score": d.get("score"), "model_p": d.get("model_p"), "conviction": d.get("conviction"),
                      "focus": bool(d.get("focus")), "muted": bool(d.get("muted")), "regime": d.get("regime"),
                      "risk": ((d.get("risk") or {}).get("verdict")) or "–"})

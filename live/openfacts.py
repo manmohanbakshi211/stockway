@@ -258,6 +258,27 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
     return out
 
 
+def vix_today(engine) -> dict:
+    """3.65: today's VIX/16 for Nifty from the live feed (India VIX now x the previous close / 1600), with its record
+    on the recorded days (data/open_facts.json)."""
+    c = cfg()
+    out = {}
+    try:
+        st, m = getattr(engine, "state", None), (getattr(engine, "metrics", None) or {}).get(c["vix_sym"]) or {}
+        i = st.get(str(c["vix_key"])) if st else None
+        vix, pc = (float(i.ltp) if i is not None and i.ltp else None), (float(m["cp"]) if m.get("cp") else None)
+        if vix and pc:
+            imp = pc * vix / float(c["vix_div"])
+            out = {"vix": round(vix, 2), "prev_close": round(pc, 2), "implied_pts": round(imp), "implied_pct": round(imp / pc * 100, 2),
+                   "lo": round(pc - imp), "hi": round(pc + imp)}
+    except Exception:
+        out = {}
+    v = (summary(engine.data_dir) or {}).get("vix") or {}
+    out.update(record={k: v.get(k) for k in ("days", "inside_pct", "ratio_median", "vix_err", "both_days", "both_vix_err", "both_em_err")},
+               rows=(v.get("rows") or [])[:8])
+    return out
+
+
 def sizes_for(data_dir, source: str, day: str) -> dict:
     """The opening size read of every symbol on `day` (after build)."""
     try:

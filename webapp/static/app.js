@@ -141,7 +141,7 @@ function bindRidx(root = main) {
 }
 function noIndexModel(title, st) {
   return `<div class="empty"><h2>${title}: ${esc(rname())} not trained yet</h2>
-    <p>The radar learns ${esc(rname())} from 10 years of daily prices, India VIX and world markets, tested year by year on days it never saw. About a minute per index, in the background.</p>
+    <p>The radar learned ${esc(rname())} from the old daily history, India VIX and world markets, tested year by year on days it never saw (kept as a learning: since 11 Dec 2026 research reads only the live recorded days, so the radar cannot retrain until it has about 250 of them).</p>
     <div class="btn-row"><button class="btn primary" data-train-idx>Train ${esc(rname())}</button><button class="btn" data-train-all>Train all indices</button></div></div>`;
 }
 
@@ -184,7 +184,7 @@ function demoBanner() {
 function noModel(title = "No model yet") {
   return `<div class="empty">
     <h2>${title}</h2>
-    <p>Train the radar on 10 years of Bank Nifty, India VIX and global markets. It takes a few minutes. You can add news later from Data &amp; settings.</p>
+    <p>The radar trains on Bank Nifty's daily history, India VIX and global markets (kept as a learning: since 11 Dec 2026 research reads only the live recorded days, so the radar cannot retrain until it has about 250 of them). You can add news later from Data &amp; settings.</p>
     <div class="btn-row">
       <button class="btn primary" data-train="real">Train model</button>
       <button class="btn" data-train="demo">Try with demo data</button>
@@ -365,7 +365,7 @@ async function pageTomorrow() {
       </div>
     </div>
 
-    ${isMainIdx() ? "" : `<p class="note">${esc(rname())} uses the same radar and the same honest test as Bank Nifty (each year forecast by a model trained only on earlier years); its own record is on Model check. Information only: it does not feed alerts, Focus or paper trades.</p>`}
+    ${isMainIdx() ? "" : `<p class="note">${esc(rname())} uses the same radar and the same honest test as Bank Nifty (each year forecast by a model trained only on earlier years, on the old history, kept as a learning); its own record is on Model check. Information only: it does not feed alerts, Focus or paper trades.</p>`}
     <p class="note"${isMainIdx() ? "" : " hidden"}>How to use it (2.56): on past days the flag was right about 1.8× as often as chance, but buying a straddle on flagged days still lost money after costs, and the direction lean is close to a coin flip. Use the flag to choose how to trade tomorrow (breakout buying on flagged days, smaller or no trades on normal days), not as a trade by itself. It does not feed alerts, Focus or paper trades; the test bench records it with every signal so its value can be measured.</p>
 
     <h2>Why the model thinks so</h2>
@@ -522,7 +522,7 @@ async function pageDrivers() {
     <div class="table-wrap"><table>
       <thead><tr><th>Known before the open</th><th class="r">Big day next, when high</th><th class="r">When low</th><th style="min-width:200px"><span style="color:${C.signal}">High</span> vs <span>low</span></th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-    <p class="note">"High" means the factor was in its top fifth of the last 10 years; "low", its bottom fifth. For yes/no factors (like an expiry day), high means yes.</p>
+    <p class="note">"High" means the factor was in its top fifth of the radar's training history (the old 10 years, kept as a learning); "low", its bottom fifth. For yes/no factors (like an expiry day), high means yes.</p>
     <h2>What the model leans on most</h2>
     <div class="drivers">${imp.map((i) => `<div class="drv" style="grid-template-columns:minmax(180px,1.2fr) 2fr 70px">
       <span class="name">${esc(i.label)}</span>
@@ -542,7 +542,7 @@ async function pageCheck() {
   const btHead = p.backtest && p.backtest[0] ? Object.keys(p.backtest[0]).map((k, i) => `<th class="${i ? "r" : ""}">${esc(k)}</th>`).join("") : "";
   const good = m.auc >= 0.6 && m.lift_vs_random >= 1.5;
   main.innerHTML = `<h1 class="page-title">Model check${isMainIdx() ? "" : `: ${esc(rname())}`}</h1>${ridxBar()}
-    <p class="lede">Every number here comes from days the model had never seen: it was trained only on earlier years each time. ${good ? "The big-move signal is clearly better than chance." : "The big-move signal is weak; treat flags with caution."}</p>
+    <p class="lede">Every number here comes from days the model had never seen: it was trained only on earlier years each time (the old history, kept as a learning; no retraining until about 250 recorded days). ${good ? "The big-move signal is clearly better than chance." : "The big-move signal is weak; treat flags with caution."}</p>
     ${demoBanner()}
     <div class="kpis">
       <div class="kpi"><b>${m.auc.toFixed(2)}</b><span>Big-move score (AUC). 0.50 is a coin flip.</span></div>

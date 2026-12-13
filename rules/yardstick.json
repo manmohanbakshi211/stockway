@@ -1,0 +1,12 @@
+{
+ "about": "3.64 one yardstick for 'what works' (live/yardstick.py; Mandeep, 13 Dec 2026: 'Sab karo', claude/fit_audit_1213.md item 2). Money = the test bench's plain buy (style), the ATM option, 1 lot, ask in, bid out, every charge, one copy of each option a day (the first), net rupees per trade; verdict = the Strict track (holdout + luck) for that alert type in the same style. Shown on the Scorecard, Alert quality and Trials scoreboard next to each page's own measure. money_demote: the Scorecard's shadow money rule - an alert type with min_n+ graded alerts whose money grade (+20 / -20 / the 60-minute change) averages below `below` 'would demote'; recorded next to the hit rule, which still decides (Mandeep's say-so needed to switch). ttl: seconds the numbers are cached.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "style": "buy",
+ "ttl": 300,
+ "min_n": 5,
+ "money_demote": {
+  "min_n": 20,
+  "below": 0
+ }
+}

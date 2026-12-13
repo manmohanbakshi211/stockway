@@ -188,4 +188,4 @@ def test_rules_and_wiring():
     chk = [x for x in selfcheck.static_checks() if x["id"] == "greek_open"]
     assert chk and chk[0]["ok"] is True, chk
     js = (ROOT / "webapp" / "static" / "live.js").read_text()
-    assert "greekSect" in js and "sizeSect" in js and "gapSect" in js and "vixSect" in js
+    assert "function greekSection" in js and "sizeSect" in js and "function gapFillTable" in js and "function vix16Line" in js   # 3.65: moved

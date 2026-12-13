@@ -598,6 +598,33 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.65: pieces on their pages, Activity, wording
+        from . import activity as _ac65
+        js65 = (Path(__file__).resolve().parents[1] / "webapp" / "static" / "live.js").read_text()
+        need65 = ("excursion", "strict", "exit_shadow", "doors", "regime", "effort", "open_facts", "greek_check", "closes")
+        ok65 = all(k in _ac65.AFTER for k in need65) and "${gChip}" in js65 and "${greekSection(d.greek)}" in js65 \
+            and "${vix16Line(d.vix16)}" in js65 and "gapFillTable(v.gapfill" in js65
+        out.append(_c("placement", "Each piece on its page: the Greek check on alert cards and Alert quality, VIX/16 by the "
+                                   "expected move, every stock's gap fill by the opening estimate; the after-close builds "
+                                   "on the Activity page (3.65)", ok65, f"{len(_ac65.JOBS)} Lab jobs and {len(_ac65.AFTER)} after-close builds on the Activity page"))
+    except Exception as e:
+        out.append(_c("placement", "Pieces on their pages", False, f"could not load: {e}"))
+    try:                                                  # 3.64: one yardstick, money grade, money challenger (shadow)
+        import inspect as _in64
+        from . import yardstick as _ys64, learn as _lr64, record as _rc64, engine as _en64
+        y64 = _ys64.cfg()
+        src64 = _in64.getsource(_en64)
+        ok64 = bool(y64.get("on")) and y64.get("style") == "buy" and int((y64.get("money_demote") or {}).get("min_n", 0)) >= 1 \
+            and hasattr(_lr64.Ranker, "_money_board") and hasattr(_lr64.Ranker, "predict_money") \
+            and _rc64.money_of({"result": "miss", "o60": 5.0}) == -_rc64.OPT_STOP \
+            and "self.ranker.predict_money(feats)" in src64 and "_ys.by_kind(self.data_dir, src)" in src64
+        out.append(_c("judging", "One yardstick on the judging pages (bench money, 1 lot, one copy of each option a day, "
+                                 "with the Strict verdict); the money grade and failed % next to \"+20% first\"; the "
+                                 "conviction model's money challenger, recorded only (3.64)", ok64,
+                      f"style {y64.get('style')}; money rule shown at {(y64.get('money_demote') or {}).get('min_n')}+ alerts, "
+                      "the hit rule still decides demotion; the champion model still sets the live chance"))
+    except Exception as e:
+        out.append(_c("judging", "One yardstick and the money grade", False, f"could not load: {e}"))
     try:                                                  # 3.63: Greek check, opening size, gap fill, VIX/16 (shadow)
         import inspect as _in63
         from . import greekcheck as _gk63, openfacts as _of63, exitshadow as _xs63, engine as _en63

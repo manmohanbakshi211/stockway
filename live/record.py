@@ -439,10 +439,13 @@ def scorecard(store, source) -> dict:
     groups = {}
     for r in rows:
         for k in ((r["kind"], r["is_index"]), (r["kind"], r["is_index"], r["severity"]), (r["kind"],)):
-            g = groups.setdefault(k, {"n": 0, "hits": 0, "misses": 0, "o15": [], "o60": [], "r15": [], "recent": []})
+            g = groups.setdefault(k, {"n": 0, "hits": 0, "misses": 0, "o15": [], "o60": [], "r15": [], "recent": [], "money": []})
             g["n"] += 1
             g["hits"] += r["result"] == "hit"
             g["misses"] += r["result"] == "miss"
+            mv = money_of(r)                         # 3.64: the money grade (+20 / -20 / the 60-minute change)
+            if mv is not None:
+                g["money"].append(mv)
             for f in ("o15", "o60", "r15"):
                 if r.get(f) is not None:
                     g[f].append(r[f])
@@ -458,8 +461,26 @@ def scorecard(store, source) -> dict:
                   "hit_rate": round(g["hits"] / dec * 100) if dec else None,
                   "avg_o15": avg(g["o15"]), "avg_o60": avg(g["o60"]), "avg_r15": avg(g["r15"]),
                   "recent_rate": round(sum(g["recent"]) / len(g["recent"]) * 100) if g["recent"] else None,
-                  "recent_n": len(g["recent"])}
+                  "recent_n": len(g["recent"]),
+                  # 3.64 (claude/fit_audit_1213.md): worked / failed / neither out of ALL graded, and the money grade
+                  "worked_pct": round(g["hits"] / g["n"] * 100) if g["n"] else None,
+                  "failed_pct": round(g["misses"] / g["n"] * 100) if g["n"] else None,
+                  "money": avg(g["money"]), "money_n": len(g["money"])}
     return out
+
+
+def money_of(r: dict) -> float | None:
+    """3.64 money grade of one graded alert with an option: +20 when +20% came first, -20 when -20% came first,
+    else the option's change at 60 minutes (% of the premium). None without an option result."""
+    res = r.get("result")
+    has_opt = r.get("o60") is not None or r.get("o15") is not None
+    if not has_opt:
+        return None
+    if res == "hit":
+        return OPT_TARGET
+    if res == "miss":
+        return -OPT_STOP
+    return float(r["o60"]) if res == "flat" and r.get("o60") is not None else None
 
 
 # ---------------------------------------------------------------- confluence, levels, score

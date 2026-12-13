@@ -279,6 +279,8 @@ class Ranker:
                 if kind != "hgb" and a_ >= board.get("hgb", (0,))[0] + CHALLENGE_MARGIN and a_ > board.get(best, (0,))[0]:
                     best = kind
             auc, m, p = board[best]
+            money_board = self._money_board(X if best != "hgb_plus" else Xp, cols if best != "hgb_plus" else cols_plus,
+                                            rows, te, p)            # 3.64: shadow, judged by money
             if best == "hgb_plus":                                 # the challenger with the new facts won
                 X, cols = Xp, cols_plus
             q = np.quantile(p, 0.9)
@@ -290,9 +292,12 @@ class Ranker:
                     "model": best, "model_name": MODEL_NAMES[best],
                     "models": [{"kind": k, "name": MODEL_NAMES[k], "auc": round(v[0], 3), "champion": k == "hgb", "chosen": k == best}
                                for k, v in board.items()]}
+            info["money_board"] = money_board
             info["trained"] = bool(auc >= TRUST_AUC and len(days) >= MIN_DAYS)
             info["why"] = ("trusted" if info["trained"] else
                            f"needs {MIN_DAYS}+ days (has {len(days)})" if len(days) < MIN_DAYS else f"holdout AUC {auc:.2f} < {TRUST_AUC}")
+            if self.model is not None and self.info.get("trained"):
+                self.info["money_board"] = money_board             # 3.64: kept with the trusted model too
             if not info["trained"] and self._keep_trusted({k: info[k] for k in ("n", "days", "auc", "why")}):
                 return self.info
             final = make_model("hgb" if best == "hgb_plus" else best, cols).fit(X, y)  # every day, for live predictions
@@ -313,6 +318,59 @@ class Ranker:
             if not self._keep_trusted({"n": len(rows), "days": len(days), "error": str(e)[:160]}):
                 self.info = {"trained": False, "n": len(rows), "days": len(days), "error": str(e)[:160]}
         return self.info
+
+    def _money_board(self, X, cols, rows, te, p_champ) -> dict | None:
+        """3.64 (claude/fit_audit_1213.md item 1): the champion learns "+20% before -20%", which counts who came first,
+        not money (near-expiry options hit both sides fast). A challenger learns the money label instead (money grade
+        above 0: +20 / -20 / the 60-minute change) and both are judged on the same unseen days by MONEY: the average
+        money grade of the alerts each ranks in its top 20%. Shadow: the live chance stays the champion's; the
+        challenger's chance is recorded on each alert as model_money_p (data/ranker2_money_<source>.joblib)."""
+        import numpy as np
+        try:
+            from .record import money_of
+            ret = np.array([money_of(r) if money_of(r) is not None else 0.0 for r in rows], float)
+            if te.sum() < 20 or (~te).sum() < 50:
+                return None
+            ym = (ret > 0).astype(int)
+            hit = np.array([r["result"] == "hit" for r in rows], bool)
+            mm = make_model("hgb", cols).fit(X[~te], ym[~te])
+            pm = mm.predict_proba(X[te])[:, 1]
+
+            def top(pv):
+                q = np.quantile(pv, 0.8)
+                sel = pv >= q
+                return {"n": int(sel.sum()), "money": round(float(ret[te][sel].mean()), 2),
+                        "worked": round(float(hit[te][sel].mean()) * 100, 1)}
+            out = {"hold_n": int(te.sum()), "all_money": round(float(ret[te].mean()), 2), "champion": top(p_champ),
+                   "money_model": top(pm), "when": time.time()}
+            out["winner"] = "money model" if out["money_model"]["money"] > out["champion"]["money"] else "champion"
+            final = make_model("hgb", cols).fit(X, ym)
+            import joblib
+            joblib.dump((single_thread(final), {"cols": cols, "cats": self.info.get("cats"), **out}),
+                        self.path.with_name(self.path.name.replace("ranker2_", "ranker2_money_")))
+            self._money = None                                   # reloaded on the next prediction
+            return out
+        except Exception as e:
+            self.log(f"Conviction model: money challenger skipped: {e}")
+            return None
+
+    def predict_money(self, feats: dict) -> float | None:
+        """3.64 shadow: the money challenger's chance for an alert (recorded only)."""
+        if getattr(self, "_money", None) is None:
+            f = self.path.with_name(self.path.name.replace("ranker2_", "ranker2_money_"))
+            if not f.exists():
+                return None
+            try:
+                import joblib
+                self._money = joblib.load(f)
+            except Exception:
+                return None
+        try:
+            model, meta = self._money
+            X = _prep(_frame([feats]), meta.get("cols") or NUM + CAT, meta.get("cats") or {})
+            return float(model.predict_proba(X)[0][1])
+        except Exception:
+            return None
 
     def _keep_trusted(self, attempt: dict) -> bool:
         """3.52: a trusted model stays until a retrained one is trusted too (champion until a challenger earns it).

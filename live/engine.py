@@ -2833,6 +2833,10 @@ class LiveEngine:
                     self.log(f"Event risk skipped: {e}")
         _t = self._ep("Event risk", _t)
         p = self.ranker.predict(feats) if self.ranker else None
+        try:                                         # 3.64 shadow: the money challenger's chance, recorded only
+            pmo = self.ranker.predict_money(feats) if self.ranker else None
+        except Exception:
+            pmo = None
         sc = signal_score(a["severity"], ev, st, regime_adjust((reg or {}).get("code"), a["kind"], a["direction"]), p)
         sev0 = a["severity"]                         # before any scorecard demotion (the shadow Focus judges it too)
         muted = None
@@ -2875,6 +2879,7 @@ class LiveEngine:
                      "levels": lv_setup or (levels(m, a["direction"], self.state) if m else {}),
                      "structure": structure(a["direction"], m, ctx) if m else None,
                      "track": st, "score": sc, "model_p": round(p * 100) if p is not None else None, "muted": muted, "focus": focus,
+                     **({"model_money_p": round(pmo * 100)} if pmo is not None else {}),
                      **({"focus_ch": fch} if fch else {}),
                      "conviction": conv, "regime": (reg or {}).get("label"),
                      "plan": tp_plan,
@@ -4605,6 +4610,12 @@ class LiveEngine:
             return {"styles": [], "error": str(e)}
 
     def scorecard_view(self, source=None) -> dict:
+        def _ys_note():
+            try:
+                from . import yardstick as _y
+                return _y.note()
+            except Exception:
+                return ""
         src = source or self.source or self.cfg()["live"]["source"]
         sc = scorecard(self.store, src)
         rows = []
@@ -4624,24 +4635,27 @@ class LiveEngine:
             r.pop("features", None)
         graded = [r for r in recent if r["result"]]
         ranker = self.ranker or Ranker(self.data_dir, src, self.log)
-        honest = {}
-        try:                                         # 2.30: the same alert types paper-traded honestly (live/bench.py)
-            from .bench import day_groups, db_for     # 2.31: from data/bench.db, finished days cached (never blocks)
-            for g in day_groups(db_for(self.store), src, 365, self.clock.now().date().isoformat() if self.clock else None):
-                if g["style"] != "buy":
-                    continue
-                h = honest.setdefault(f"{g['kind']}|{int(g['is_index'] or 0)}", {"n": 0, "net": 0.0, "w": 0})
-                h["n"] += g["n"]
-                h["net"] += g["s"] or 0
-                h["w"] += g["wins"] or 0
-            honest = {k: {"n": h["n"], "net": round(h["net"]), "avg": round(h["net"] / h["n"]) if h["n"] else None,
-                          "win_pct": round(h["w"] / h["n"] * 100) if h["n"] else None} for k, h in honest.items()}
+        honest, md = {}, {"min_n": 20, "below": 0}
+        try:                                         # 3.64: the one yardstick (live/yardstick.py): the bench's plain buy,
+            from . import yardstick as _ys            # 1 lot, one copy of each option a day, with the Strict verdict
+            md = _ys.cfg().get("money_demote") or md
+            ys = _ys.by_kind(self.data_dir, src)
+            honest = {k: {"n": v["n"], "net": v["net_sum"], "avg": v["net_avg"], "win_pct": round(v["win_pct"]),
+                          "verdict": v["verdict"]} for k, v in ys.items() if "|" in k}
         except Exception:
             honest = {}
         for r_ in rows:
             r_["honest"] = honest.get(f"{r_['kind']}|{int(r_['is_index'])}")
+            # 3.64 shadow: the money rule's word next to the hit rule (the hit rule still decides demotion)
+            mn = int(md.get("min_n", 20))
+            r_["money_rule"] = None if (r_.get("money_n") or 0) < mn else \
+                ("would demote" if (r_.get("money") or 0) < float(md.get("below", 0)) else "keep")
         return {"source": src, "rows": rows, "recent": recent[:120], "graded": len(graded), "honest": bool(honest),
                 "overall": round(sum(r["result"] == "hit" for r in graded) / len(graded) * 100) if graded else None,
                 "model": ranker.info, "recordings_mb": size_mb(self.data_dir), "exits": self._shadow_board(src),
                 "rule": "With an option idea: hit = option +20% before −20% within 60 minutes. Without: price moves "
-                        "about one 30-minute sigma in the alert's direction before the same against it. Neither = flat."}
+                        "about one 30-minute sigma in the alert's direction before the same against it. Neither = flat.",
+                "money_rule": "3.64: worked / failed / neither are out of all graded alerts; money = +20 when +20% came "
+                              "first, −20 when −20% came first, else the option's change at 60 minutes (average, % of the "
+                              "premium). Worked % alone flatters fast-moving (near-expiry) options: they hit both sides.",
+                "yardstick": _ys_note()}

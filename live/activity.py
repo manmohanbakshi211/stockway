@@ -57,12 +57,31 @@ JOBS = {
     "radar_indices": ("lab", "Daily Radar (all indices)", "the radar models", None),
 }
 
+# 3.65 (claude/fit_audit_1213.md item 6): everything added since 3.26 that runs after the close (not a Lab job), on its page
+AFTER = {
+    "excursion": ("paper", "Excursion book", "what each closed paper trade could have made, and how much was kept", "excursion.json"),
+    "strict": ("results", "Strict track", "which alert types beat luck after every cost (holdout + luck test)", "strict.json"),
+    "exit_shadow": ("paper", "Shadow tests: exits and gates", "the five accounts' trades with other exits (half / all trail, "
+                    "doors, regime, size switch) and gates (gap day, delta, Greek check)", "exit_shadow.json"),
+    "doors": ("market", "Opening doors", "where each symbol opened against yesterday's value area; graded on the day", "doors.json"),
+    "regime": ("market", "Market regime clusters", "the last half hour's regime (k-means, walk-forward); graded on the day", "regime.json"),
+    "effort": ("market", "Effort vs result (footprint)", "absorption at a level, then the other side takes over", "effort.json"),
+    "open_facts": ("market", "Opening facts", "opening size (first 15 minutes), gap fill by size, VIX/16", "open_facts.json"),
+    "greek_check": ("results", "Greek check and the alert grade by expiry", "expiry day, IV / HV, IV falling, theta share; "
+                    "worked / failed / neither and the money by days to expiry", "greek_check.json"),
+    "closes": ("system", "Closing prices", "the close after the closing auction, then the official close", "closes.json"),
+}
+
 
 def _ago(ts) -> str | None:
     try:
         s = time.time() - float(ts)
     except (TypeError, ValueError):
-        return None
+        try:                                                # 3.65: ISO times too (strict.json "made")
+            import datetime as _dt
+            s = time.time() - _dt.datetime.fromisoformat(str(ts)).timestamp()
+        except Exception:
+            return None
     if s < 90:
         return "just now"
     if s < 3600:
@@ -91,7 +110,7 @@ def _shadow_count(e, key: str) -> tuple[int, int]:
 
 def _job(e, job: str) -> dict:
     from lab import proc
-    page, name, what, out = JOBS[job]
+    page, name, what, out = JOBS[job] if job in JOBS else AFTER[job]
     r = proc.RUNNING.get(job)
     h = proc.HISTORY.get(job) or {}
     row = {"id": f"job:{job}", "name": name, "page": page, "kind": NIGHTLY, "what": what}
@@ -103,7 +122,7 @@ def _job(e, job: str) -> dict:
             row["text"] = "paused for market hours: continues after the close"
         return row
     info = _json(Path(e.data_dir) / out) if out else None
-    when = h.get("at") or (info or {}).get("as_of")
+    when = h.get("at") or (info or {}).get("as_of") or (info or {}).get("made")      # 3.65: the after-close builds
     if h and not h.get("ok"):
         row.update(state="failed", text=(h.get("msg") or "the last run failed")[:120], at=_ago(h.get("at")))
     elif info is not None and info.get("ok") is False:
@@ -131,6 +150,20 @@ def _job_num(job: str, v: dict | None) -> str | None:
             return f"{v.get('stocks')} stocks"
         if job == "expmove":
             return f"{v.get('days')} index-days"
+        if job == "exit_shadow":
+            t = v.get("total") or {}
+            return f"{t.get('trades', 0)} trades, own exit Rs{t.get('actual', 0):,.0f}" if t else None
+        if job in ("doors", "greek_check"):
+            return f"{v.get('n', 0):,} graded on {v.get('days', 0)} days" if v.get("n") else None
+        if job == "regime":
+            return f"{v.get('n', 0):,} symbol-days on {v.get('days', 0)} days" if v.get("n") else None
+        if job == "open_facts":
+            return f"{v.get('days', 0)} days, {v.get('size_n', 0):,} size reads"
+        if job == "closes":
+            lr = v.get("last") or {}
+            return f"{lr.get('day')}: {lr.get('n')} symbols, median gap {lr.get('median_pct')}%" if lr else None
+        if job == "strict":
+            return f"{len(v.get('passing') or [])} of {v.get('k', 0)} setups pass"
         if job == "fusion":
             return f"{v.get('setups'):,} setups, {v.get('passes')} passed"
         if job == "newsreact":
@@ -331,11 +364,12 @@ def items(e) -> list:
     out = []
     for iid, name, page, kind, what, fn in LIVE:
         out.append({"id": iid, "name": name, "page": page, "kind": kind, "what": what, **_safe(fn, e)})
-    for job in JOBS:
+    for job in (*JOBS, *AFTER):                      # 3.65: the after-close builds too
         try:
             out.append(_job(e, job))
         except Exception as ex:
-            out.append({"id": f"job:{job}", "name": JOBS[job][1], "page": JOBS[job][0], "kind": NIGHTLY,
+            spec = JOBS.get(job) or AFTER[job]
+            out.append({"id": f"job:{job}", "name": spec[1], "page": spec[0], "kind": NIGHTLY,
                         "state": "unknown", "text": f"could not read ({type(ex).__name__})"})
     return out
 

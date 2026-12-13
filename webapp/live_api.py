@@ -269,7 +269,13 @@ def opengap_view():
         em = e.expmove_now() or {}
     except Exception:
         em = {}
-    return clean({"est": est, "after_open": row, "today": graded, "expmove": em, "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
+    from live import openfacts as _OF                    # 3.65: VIX/16 and every stock's gap fill, next to Nifty's
+    try:
+        vx, gf = _OF.vix_today(e), (_OF.summary(e.data_dir) or {}).get("gaps")
+    except Exception:
+        vx, gf = None, None
+    return clean({"est": est, "after_open": row, "today": graded, "expmove": em, "vix16": vx, "gapfill": gf,
+                  "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
                   "stats_span": [st.get("from"), st.get("to")] if st else None, "record": OG.record(e.store),
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
 
@@ -306,7 +312,13 @@ def moves_view():
     from lab import reach as RC
     rv = RC.view(e.data_dir)
     h = getattr(e, "_temp_hist", None) or {}
+    from live import openfacts as _OF                    # 3.65: VIX/16 and every stock's gap fill
+    try:
+        vx, ofs = _OF.vix_today(e), (_OF.summary(e.data_dir) or {})
+    except Exception:
+        vx, ofs = None, {}
     return clean({"temperature": {"now": getattr(e, "temperature", None), "today": h.get("pts") or []},
+                  "vix16": vx, "gapfill": ofs.get("gaps"), "fill_within": ofs.get("fill_within"),
                   "nextopen": no, "reach": {k: rv.get(k) for k in ("ok", "why", "rows", "days", "test_from", "check")},
                   "expmove": {"now": em, "model": EM.view(e.data_dir), "live": EM.live_view(e.data_dir)},
                   "bigmove": {k: bm.get(k) for k in ("ok", "why", "trusted", "as_of", "rows", "symbols", "days", "first", "last",
@@ -423,6 +435,23 @@ def closes_view():
     return clean(CL.summary(engine().data_dir) or {"made": None})
 
 
+def _greek(e) -> dict | None:
+    try:
+        from live import greekcheck as GK
+        return GK.summary(e.data_dir) or None
+    except Exception:
+        return None
+
+
+def _yardstick(e, src) -> dict:
+    """3.64 (live/yardstick.py): {kind|is_index: money}, with the note, for every judging page."""
+    try:
+        from live import yardstick as YS
+        return {"note": YS.note(), "by": YS.by_kind(e.data_dir, src)}
+    except Exception:
+        return {}
+
+
 @router.get("/api/quality")
 def quality_view():
     """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the
@@ -460,6 +489,8 @@ def quality_view():
                   "decision": ({k: dchk.get(k) for k in ("made", "total", "won_days", "verdict", "worth")}
                                | {"days": len(dchk.get("by_day") or [])}) if dchk else None,
                   "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
+                  "yardstick": _yardstick(e, src),                                    # 3.64: one money column
+                  "greek": _greek(e),                                                 # 3.65: moved from Paper
                   "today": {"alerts": len(mem), "old": sum((a.get("severity") or 0) >= 3 for a in mem),
                             "new": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send")) for a in mem),
                             "vwap": sum(bool(((a.get("data") or {}).get("quality") or {}).get("send_vwap")) for a in mem),

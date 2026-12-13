@@ -419,7 +419,10 @@ function alertItem(a, full = false, extra = "") {
   if (o) {
     const s2 = st && st.type === "spread" && st.spread ? ` · or spread ${fk(st.spread.buy)}/${fk(st.spread.sell)} for ${rupees(st.spread.cost)}, max ${rupees(st.spread.max_profit)}` : "";
     const tag = st ? `<span class="pill ${st.type === "buy" ? "p-up" : st.type === "spread" ? "p-amber" : "p-down"}">${st.type === "buy" ? "Buy option" : st.type === "spread" ? "Use a spread" : "Skip"}</span>` : "";
-    trade = `<div class="idea"><span>${tag} <b>${esc(o.label)}</b> @ ₹${fx(o.ltp)} · ${rupees(o.cost_per_lot)}/lot${s2}${st ? `<br><small class="muted">${esc(st.why)}</small>` : ""}</span>
+    const gk = o.greek;                   /* 3.65: the Greek check at the alert (live/greekcheck.py), recorded only */
+    const GKN = { expiry_day: "expiry day", iv_dear: "IV dear", iv_falling: "IV falling", theta_heavy: "theta heavy" };
+    const gChip = gk ? ` <span class="ev ${gk.pass ? "yes" : "no"}" title="Greek check (recorded only, nothing blocked): ${gk.dte != null ? gk.dte + " days to expiry" : ""}${gk.iv_hv != null ? ` · IV/HV ${gk.iv_hv}` : ""}${gk.iv_chg != null ? ` · IV ${gk.iv_chg >= 0 ? "+" : ""}${gk.iv_chg} in 15 min` : ""}${gk.theta_pct != null ? ` · theta ${gk.theta_pct}% of the premium a day` : ""}">${gk.pass ? "✓ Greeks" : "✗ " + (gk.fails || []).map((f) => GKN[f] || f).join(", ")}</span>` : "";
+    trade = `<div class="idea"><span>${tag} <b>${esc(o.label)}</b> @ ₹${fx(o.ltp)} · ${rupees(o.cost_per_lot)}/lot${s2}${gChip}${st ? `<br><small class="muted">${esc(st.why)}</small>` : ""}</span>
       <span class="btn-row">${lv.stop ? `<button class="link-btn" data-tm="${a.id}">Time Machine</button>` : ""}${stale ? `<span class="muted small" title="Signals older than 5 minutes can't be paper-traded: the price has moved">${Math.round(ageMin)} min old</span>` : `<button class="link-btn${d.risk && d.risk.verdict !== "PASS" ? " muted" : ""}" data-paper="${a.id}" title="${d.risk && d.risk.verdict !== "PASS" ? "Risk check said BLOCK: re-checked when you click" : "Paper trade at the live price"}">${d.risk && d.risk.verdict !== "PASS" ? "Paper trade (blocked)" : "Paper trade"}</button>`}<button class="link-btn" data-explain="${a.id}">Why?</button></span></div>`;
   } else trade = `<div class="idea"><span class="muted small">${esc(d.regime ? "Market: " + d.regime : "")}</span><span class="btn-row"><button class="link-btn" data-explain="${a.id}">Why?</button></span></div>`;
   const cx = d.context || {};
@@ -768,7 +771,9 @@ async function loadGapMini() {
     <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
     ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")}${e.gift_at ? ` (last trade ${esc(e.gift_at)})` : " now"} vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
     ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
+    ${(d.gapfill || []).length ? `<p class="small muted" style="margin:2px 0">Every F&amp;O stock and index on the recorded days, gap filled the same day: ${d.gapfill.map((g_) => `${esc(g_.bin)} <b>${g_.filled_pct}%</b>`).join(" · ")}.</p>` : ""}
     ${emLine(d.expmove)}
+    ${vix16Line(d.vix16)}
     ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} morning${rec.days === 1 ? "" : "s"}: the last estimate before 9:15 missed ${rec.avg_miss_pts} points on average${rec.gift_days ? `; GIFT alone (before 9:05) ${rec.gift_avg_miss_pts}, direction right ${rec.gift_sign_right} of ${rec.gift_sign_n}` : ""}.</p>` : ""}`;
 }
 
@@ -1500,31 +1505,46 @@ function exitShadow(x) {
     <p class="small">${OP.size_n} symbol-days on ${OP.days} recorded days, each compared only with the days before it. Big = ${esc(String(OP.big_ratio))}× usual or more, small = ${esc(String(OP.small_ratio))}× or less. Worth something only if a big opening is followed by a big rest of the day more often (rank link ${OP.size_link != null ? OP.size_link : "–"}; 1 = always, 0 = no link).</p>
     <div class="table-wrap"><table><thead><tr><th>Opening</th><th class="r">Symbol-days</th><th class="r">Rest of day vs usual (median)</th><th class="r">Rest ${esc(String(OP.big_rest))}× usual or more</th></tr></thead><tbody>
     ${sz.map((r) => `<tr><td>${esc(SN[r.size] || r.size)}</td><td class="r">${r.n}</td><td class="r">${r.rest_median}×</td><td class="r">${pc(r.big_rest_pct)}</td></tr>`).join("")}</tbody></table></div>` : "";
-  const gp = OP.gaps || [];
-  const gapSect = gp.length ? `<h3>Gap fill by gap size (every F&amp;O stock and index)</h3>
-    <p class="small">The open against the previous session's close (the official close when saved); filled = price came back to that close the same day.</p>
-    <div class="table-wrap"><table><thead><tr><th>Gap</th><th class="r">Gaps</th><th class="r">Filled that day</th><th class="r">Filled within ${esc(String(OP.fill_within || 60))} min</th><th class="r">Closed beyond the open the gap's way</th></tr></thead><tbody>
-    ${gp.map((r) => `<tr><td class="nw">${esc(r.bin)}</td><td class="r">${r.n}</td><td class="r">${pc(r.filled_pct)}</td><td class="r">${pc(r.within_pct)}</td><td class="r">${pc(r.kept_pct)}</td></tr>`).join("")}</tbody></table></div>` : "";
-  const V = OP.vix || {};
-  const vixSect = V.days ? `<h3>VIX/16: Nifty's day from India VIX</h3>
-    <p class="small">Implied one-day move = previous close × VIX at the open ÷ 1600. On ${V.days} recorded days the close stayed inside it ${pc(V.inside_pct)} of the time (one standard deviation should be about 68%); the day's range was ${V.ratio_median}× the implied move on median.${V.both_days ? ` Range forecast error on the same ${V.both_days} days: VIX ${V.both_vix_err}% vs the expected-move model ${V.both_em_err}% (lower is better).` : V.vix_err != null ? ` Range forecast error (VIX scaled by the days before): ${V.vix_err}%.` : ""}</p>
-    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">VIX</th><th class="r">Implied</th><th class="r">Close move</th><th class="r">Range</th><th class="r">VIX range forecast</th><th class="r">Model forecast</th></tr></thead><tbody>
-    ${(V.rows || []).slice(0, 8).map((r) => `<tr><td class="nw">${esc(r.day.slice(5))}</td><td class="r">${r.vix}</td><td class="r">${r.implied}</td><td class="r ${r.inside ? "" : "amber"}">${r.move}</td><td class="r">${r.range}</td><td class="r">${r.vix_fc != null ? r.vix_fc : "–"}</td><td class="r">${r.em_fc != null ? r.em_fc : "–"}</td></tr>`).join("")}</tbody></table></div>` : "";
-  const G = x.greek || {};
+  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
+    ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
+    ${sizeSect}${doorsSect}${regSect}${effSect}</details>`;
+}
+
+
+/* 3.65: shared sections moved off the Paper card (claude/fit_audit_1213.md item 3): every stock's gap fill (Live opening
+   estimate, Moves & news), VIX/16 (Today's expected move) and the Greek check with the alert grade (Alert quality) */
+function gapFillTable(gp, within) {
+  const pc = (v) => v == null ? "–" : `${v}%`;
+  if (!(gp || []).length) return "";
+  return `<div class="table-wrap"><table><thead><tr><th>Gap</th><th class="r">Gaps</th><th class="r">Filled that day</th><th class="r">Filled within ${esc(String(within || 60))} min</th><th class="r">Closed beyond the open the gap's way</th></tr></thead><tbody>
+    ${gp.map((r) => `<tr><td class="nw">${esc(r.bin)}</td><td class="r">${r.n}</td><td class="r">${pc(r.filled_pct)}</td><td class="r">${pc(r.within_pct)}</td><td class="r">${pc(r.kept_pct)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function vix16Line(v) {
+  if (!v || (!v.implied_pts && !(v.record || {}).days)) return "";
+  const R = v.record || {};
+  return `<p class="small" style="margin:2px 0">VIX/16: ${v.implied_pts ? `India VIX ${v.vix} → Nifty <b>±${Number(v.implied_pts).toLocaleString("en-IN")} points</b> (${v.implied_pct}%, ${Number(v.lo).toLocaleString("en-IN")} – ${Number(v.hi).toLocaleString("en-IN")}) for one standard deviation. ` : ""}${R.days ? `On ${R.days} recorded days the close stayed inside it ${R.inside_pct}% of the time (about 68% expected) and the day's range was ${R.ratio_median}× it.${R.both_days ? ` Range forecast error: VIX ${R.both_vix_err}% vs the expected-move model ${R.both_em_err}%.` : ""}` : ""}</p>`;
+}
+function vix16Table(v) {
+  const rows = (v && v.rows) || [];
+  if (!rows.length) return "";
+  return `<div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">VIX</th><th class="r">Implied</th><th class="r">Close move</th><th class="r">Range</th><th class="r">VIX range forecast</th><th class="r">Model forecast</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td class="nw">${esc(r.day.slice(5))}</td><td class="r">${r.vix}</td><td class="r">${r.implied}</td><td class="r ${r.inside ? "" : "amber"}">${r.move}</td><td class="r">${r.range}</td><td class="r">${r.vix_fc != null ? r.vix_fc : "–"}</td><td class="r">${r.em_fc != null ? r.em_fc : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function greekSection(G) {
+  G = G || {};
+  if (!G.n) return "";
+  const pc = (v) => v == null ? "–" : `${v}%`;
   const gl = (v) => v && v.n ? `${v.n} · ${pc(v.worked)} / ${pc(v.failed)} / ${pc(v.neither)} · <span class="${v.ret >= 0 ? "up" : "down"}">${v.ret >= 0 ? "+" : ""}${v.ret}%</span>` : "–";
   const half = (v) => v && v.n ? `<small class="muted nw">older ${v.old != null ? (v.old >= 0 ? "+" : "") + v.old + "%" : "–"} · newer ${v.new != null ? (v.new >= 0 ? "+" : "") + v.new + "%" : "–"}</small>` : "";
-  const greekSect = G.n ? `<h3>Greek check and the alert grade by days to expiry</h3>
+  return `<h2>Alert grade by days to expiry, and the Greek check</h2>
     <p class="small">${G.n} graded alerts with an option on ${G.days} recorded day${G.days === 1 ? "" : "s"}. Each cell: alerts · worked (+20% first) / failed (−20% first) / neither in 60 min · average result in % of the premium (+20, −20 or the 60-minute change). Worked % alone flatters expiry-day options: they hit both sides fast.</p>
     <div class="table-wrap"><table><thead><tr><th>Days to expiry</th><th>All alerts</th><th>Model ${esc(String(G.model_p_min))}+</th></tr></thead><tbody>
     ${(G.by_dte || []).map((r) => `<tr><td class="nw">${esc(r.bucket)}</td><td>${gl(r)}</td><td>${gl(r.model)}</td></tr>`).join("")}</tbody></table></div>
     <div class="table-wrap"><table><thead><tr><th>Greek check</th><th>Alerts · worked / failed / neither · result</th><th>Older vs newer half</th></tr></thead><tbody>
     <tr><td><b>Pass</b></td><td>${gl(G.pass)}</td><td>${half(G.pass)}</td></tr><tr><td><b>Fail</b></td><td>${gl(G.fail)}</td><td>${half(G.fail)}</td></tr>
     ${(G.checks || []).map((r) => `<tr><td>&nbsp;· ${esc(r.name)}</td><td>${gl(r)}</td><td>${half(r)}</td></tr>`).join("")}</tbody></table></div>
-    <p class="small muted">Fails on: expiry day, IV / HV above ${esc(String((G.rules || {}).iv_hv_max))}, IV falling (${esc(String((G.rules || {}).iv_chg_min))} IV points or less in 15 min). Pass beat fail on ${G.pass_beat_days} of ${G.both_days} days. Theta's share of the premium is recorded and shown by band, not yet part of the check.${G.rebuilt ? ` ${G.rebuilt} alerts from before 3.63 had their facts rebuilt from the recording.` : ""}</p>` : "";
-  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
-    ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
-    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken. Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
-    ${greekSect}${sizeSect}${gapSect}${vixSect}${doorsSect}${regSect}${effSect}</details>`;
+    <p class="small muted">Fails on: expiry day, IV / HV above ${esc(String((G.rules || {}).iv_hv_max))}, IV falling (${esc(String((G.rules || {}).iv_chg_min))} IV points or less in 15 min). Pass beat fail on ${G.pass_beat_days} of ${G.both_days} days. Theta's share of the premium is recorded and shown by band, not yet part of the check.${G.rebuilt ? ` ${G.rebuilt} alerts from before 3.63 had their facts rebuilt from the recording.` : ""}</p>`;
 }
 
 /* 2.69 (Mandeep: "sabhi trades ka mila ke bhi dikhao"): every paper account added up, on every tab */
@@ -1900,21 +1920,26 @@ async function pageContext(auto = false) {
 
 /* ---------------- page: Scorecard */
 function scoreBuckets(sc) {
-  // Hit = the option gained 20% before losing 20% within an hour, so ~50% is break-even before costs.
+  // 3.64: "worked" (+20% before −20%) counts who came first, not money, so a type is trusted only when the money agrees:
+  // the money grade (+20 / −20 / the 60-minute change) and, when it has one, the bench money (1 lot, after costs).
   const nm = (r) => `${esc(KIND[r.kind] || r.kind)} <span class="muted">${r.is_index ? "indices" : "stocks"}</span>`;
-  const chip = (r) => `<li>${nm(r)} <b>${r.hit_rate}%</b> <span class="muted small">of ${r.decided ?? r.n} decided</span></li>`;
+  const mny = (r) => r.money != null ? ` · money <b class="${r.money >= 0 ? "up" : "down"}">${r.money >= 0 ? "+" : ""}${r.money}%</b>` : "";
+  const chip = (r) => `<li>${nm(r)} <b>${r.hit_rate}%</b> <span class="muted small">of ${r.decided ?? r.n} decided · failed ${r.failed_pct ?? "–"}% of all</span>${mny(r)}${r.honest ? ` <span class="muted small">· bench ${rupees(r.honest.avg)}</span>` : ""}</li>`;
   const rows = (sc.rows || []).filter((r) => r.hit_rate != null);
   const dc = (r) => r.decided ?? r.n;
-  const trust = rows.filter((r) => dc(r) >= 30 && r.hit_rate >= 60);
-  const prom = rows.filter((r) => dc(r) >= 10 && dc(r) < 30 && r.hit_rate >= 60);
+  const payo = (r) => (r.money == null || r.money > 0) && (!r.honest || r.honest.n < 5 || r.honest.avg > 0);
+  const trust = rows.filter((r) => dc(r) >= 30 && r.hit_rate >= 60 && payo(r));
+  const prom = rows.filter((r) => dc(r) >= 10 && r.hit_rate >= 60 && payo(r) && !trust.includes(r));
+  const fast = rows.filter((r) => dc(r) >= 10 && r.hit_rate >= 60 && !payo(r));
   const mute = rows.filter((r) => dc(r) >= 20 && r.hit_rate < 45);
   const early = rows.filter((r) => dc(r) < 10).length;
   const box = (cls, title, why, list) => `<div class="sb ${cls}"><h4>${title}</h4><p class="small muted">${why}</p>${list.length ? `<ul class="plain small">${list.map(chip).join("")}</ul>` : `<p class="small muted">None yet.</p>`}</div>`;
   return `<div class="panel" style="margin-top:14px"><h3>In plain words</h3>
-    <div class="sbuckets">${box("ok", "Trust these", "Worked 60%+ over 30+ decided alerts.", trust)}
+    <div class="sbuckets">${box("ok", "Trust these", "Worked 60%+ over 30+ decided alerts, and the money agrees (money grade and bench money above 0).", trust)}
       ${box("mid", "Promising, keep watching", "60%+ but under 30 decided: could still be luck.", prom)}
+      ${fast.length ? box("mid", "Wins often, loses money", "Worked 60%+ but the money grade or the bench money is below 0: fast options that hit both sides.", fast) : ""}
       ${box("bad", "Ignore these", "Under 45% over 20+ decided alerts. Already demoted: out of Focus, no Telegram, no auto paper trade.", mute)}</div>
-    <p class="small muted" style="margin:8px 0 0">${early ? `${early} alert type${early > 1 ? "s have" : " has"} fewer than 10 decided alerts: too early to judge. ` : ""}"Decided" = the option went +20% or −20% within an hour (the rest stayed flat). About 50% is break-even before costs. Real-market results count; simulator results don't.</p></div>`;
+    <p class="small muted" style="margin:8px 0 0">${early ? `${early} alert type${early > 1 ? "s have" : " has"} fewer than 10 decided alerts: too early to judge. ` : ""}"Decided" = the option went +20% or −20% within an hour (the rest stayed flat). Money grade = +20 when +20% came first, −20 when −20% came first, else the option's change at 60 minutes. Real-market results count; simulator results don't.</p></div>`;
 }
 
 /* 2.50 (#11): is the score / conviction model / Focus credible, and which facts make a trade better? */
@@ -1926,7 +1951,7 @@ async function credBox(src) {
   const nice = { True: "yes", False: "no" };
   const grp = show.map((g) => { const rows = (A.groups || []).filter((x) => x.group === g); if (!rows.length) return "";
     return `<tr><td colspan="4" class="small"><b>${esc(g)}</b></td></tr>` + rows.map((x) => `<tr><td class="small">${esc(nice[x.value] || x.value)}</td><td class="r small">${x.decided}</td>
-      <td class="r small"><b class="${x.worked_pct >= 70 ? "up" : x.worked_pct < 55 ? "down" : ""}">${x.worked_pct != null ? x.worked_pct + "%" : "–"}</b>${x.enough ? "" : ` <small class="muted">few</small>`}</td><td class="r small">${fpc(x.o60, 1)}</td></tr>`).join(""); }).join("");
+      <td class="r small"><b class="${x.worked_pct >= 70 ? "up" : x.worked_pct < 55 ? "down" : ""}">${x.worked_pct != null ? x.worked_pct + "%" : "–"}</b>${x.enough ? "" : ` <small class="muted">few</small>`}${x.failed_pct != null ? `<br><small class="muted nw">failed ${x.failed_pct}% of all</small>` : ""}</td><td class="r small">${fpc(x.o60, 1)}${x.money != null ? `<br><small class="nw ${x.money >= 0 ? "up" : "down"}">money ${x.money >= 0 ? "+" : ""}${x.money}%</small>` : ""}</td></tr>`).join(""); }).join("");
   const vcls = (v) => v.startsWith("helps") || v.startsWith("leans helpful") ? "up" : v.startsWith("hurts") || v.startsWith("leans harmful") ? "down" : "muted";
   const facts = (P.rows || []).slice(0, 24).map((x) => `<tr${x.candle ? ` class="hl"` : ""}><td class="small">${esc(x.name)}${x.candle ? ` <span class="pill">candle</span>` : ""}</td>
       <td class="r small">${esc(x.a_label)}<br>${x.a.n.toLocaleString("en-IN")} · ${rupees(x.a.avg_net)}</td><td class="r small">${esc(x.b_label)}<br>${x.b.n.toLocaleString("en-IN")} · ${rupees(x.b.avg_net)}</td>
@@ -1947,11 +1972,12 @@ async function pageScorecard() {
   const sc = await api(`/api/live/scorecard${params.get("src") ? `?source=${params.get("src")}` : ""}`);
   const m = sc.model || {};
   const rows = sc.rows.map((r) => `<tr><td><b>${esc(KIND[r.kind] || r.kind)}</b> <span class="muted small">${r.is_index ? "indices" : "stocks"}</span></td><td class="r">${r.n}</td>
-    <td class="r"><b class="${r.hit_rate >= 60 ? "up" : r.hit_rate < 45 ? "down" : ""}">${r.hit_rate ?? "–"}%</b> <small class="muted">${r.decided ?? ""} decided</small><div class="meter thin"><i class="${r.hit_rate >= 50 ? "on" : ""}" style="width:${r.hit_rate || 0}%"></i></div></td>
+    <td class="r"><b class="${r.hit_rate >= 60 ? "up" : r.hit_rate < 45 ? "down" : ""}">${r.hit_rate ?? "–"}%</b> <small class="muted">${r.decided ?? ""} decided</small><div class="meter thin"><i class="${r.hit_rate >= 50 ? "on" : ""}" style="width:${r.hit_rate || 0}%"></i></div>${r.worked_pct != null ? `<small class="muted nw">of all: ${r.worked_pct}% / ${r.failed_pct}% failed</small>` : ""}</td>
+    <td class="r">${r.money != null ? `<b class="${r.money >= 0 ? "up" : "down"}">${r.money >= 0 ? "+" : ""}${r.money}%</b><br><small class="muted">× ${r.money_n}</small>` : "–"}</td>
     <td class="r">${r.recent_rate != null ? r.recent_rate + "%" : "–"} <small class="muted">last ${r.recent_n}</small></td>
     <td class="r">${fpc(r.avg_o15, 1)}</td><td class="r">${fpc(r.avg_o60, 1)}</td><td class="r">${fpc(r.avg_r15, 2)}</td>
-    <td class="r" title="The same alerts paper-traded 1 lot on the test bench: ask in, bid out, all charges, the paper account's exits">${r.honest ? `<b class="${r.honest.avg >= 0 ? "up" : "down"}">${rupees(r.honest.avg)}</b> <small class="muted">× ${r.honest.n}, ${r.honest.win_pct}% won</small>` : `<span class="muted small">–</span>`}</td>
-    <td>${(r.decided ?? 0) >= 20 && r.hit_rate < 45 || (r.n >= 40 && (r.avg_o60 ?? 0) < -2) ? `<span class="pill p-down">Demoted</span>` : (r.decided ?? 0) < 10 ? `<span class="muted small">too few yet</span>` : r.hit_rate >= 60 ? `<span class="pill p-up">Reliable</span>` : ""}</td></tr>`).join("");
+    <td class="r" title="${esc(sc.yardstick || "")}">${r.honest ? `<b class="${r.honest.avg >= 0 ? "up" : "down"}">${rupees(r.honest.avg)}</b> <small class="muted">× ${r.honest.n}, ${r.honest.win_pct}% won</small>${r.honest.verdict ? `<br><small class="${r.honest.verdict === "pass" ? "up" : "muted"}">strict: ${esc(r.honest.verdict)}</small>` : ""}` : `<span class="muted small">–</span>`}</td>
+    <td>${(r.decided ?? 0) >= 20 && r.hit_rate < 45 || (r.n >= 40 && (r.avg_o60 ?? 0) < -2) ? `<span class="pill p-down">Demoted</span>` : (r.decided ?? 0) < 10 ? `<span class="muted small">too few yet</span>` : r.hit_rate >= 60 ? `<span class="pill p-up">Reliable</span>` : ""}${r.money_rule ? `<br><small class="${r.money_rule === "keep" ? "muted" : "amber"} nw">money rule: ${esc(r.money_rule)}</small>` : ""}</td></tr>`).join("");
   const recent = sc.recent.slice(0, 80).map((o) => `<tr><td>${o.day.slice(5)} ${hm(o.ts)}</td><td>${arrow(o.direction)} ${esc(o.title || o.sym)}</td>
     <td>${o.result ? `<span class="pill ${o.result === "hit" ? "p-up" : o.result === "miss" ? "p-down" : ""}">${o.result === "hit" ? "Worked" : o.result === "miss" ? "Failed" : "Flat"}</span>` : `<span class="muted small">tracking…</span>`}</td>
     <td class="r">${fpc(o.r5, 2)}</td><td class="r">${fpc(o.r15, 2)}</td><td class="r">${fpc(o.r60, 2)}</td><td class="r">${o.o0 ? fpc(o.omax, 0) + " / " + fpc(o.omin, 0) : "–"}</td></tr>`).join("");
@@ -1969,14 +1995,15 @@ async function pageScorecard() {
       <p class="small">Learns which alerts are worth an option buy from every graded alert: the stock (move, VWAP, futures buildup, order flow, unusual options, IV), the option itself (price per lot, spread), and everything around it (Nifty, breadth, its sector, global markets, VIX, fresh news). Trained on earlier days, judged on the latest days it never saw.</p>
       <p class="small">${m.n ? `${(m.n || 0).toLocaleString("en-IN")} graded alerts over ${m.days || 0} day${m.days === 1 ? "" : "s"}. ` : ""}${m.hold_n ? `Holdout ${m.hold_n.toLocaleString("en-IN")} alerts: top 10% by conviction worked ${m.top10_hit}% vs ${m.base_rate}% for all (option ${m.top10_o60 >= 0 ? "+" : ""}${m.top10_o60}% vs ${m.all_o60 >= 0 ? "+" : ""}${m.all_o60}% after an hour). ` : ""}<b>${esc(m.why || (m.need ? `needs ${m.need} graded alerts` : ""))}</b></p>
       ${(m.drivers || []).length ? `<p class="small muted">What matters most so far: ${m.drivers.map((d) => esc(d.feature)).join(", ")}.</p>` : ""}
+      ${m.money_board ? `<p class="small">Judged by money on the same ${m.money_board.hold_n.toLocaleString("en-IN")} unseen alerts (top 20% each picks, average money grade): champion <b>${m.money_board.champion.money >= 0 ? "+" : ""}${m.money_board.champion.money}%</b> (worked ${m.money_board.champion.worked}%) · money model <b>${m.money_board.money_model.money >= 0 ? "+" : ""}${m.money_board.money_model.money}%</b> (worked ${m.money_board.money_model.worked}%) · all alerts ${m.money_board.all_money >= 0 ? "+" : ""}${m.money_board.all_money}%. The money model learns money, not "+20% first"; recorded on each alert as a shadow, the champion still decides.</p>` : ""}
       ${(m.models || []).length ? `<p class="small">Models compared on the same unseen days: ${m.models.map((x) => `${esc(x.name)} <b>${x.auc}</b>${x.chosen ? " ✓ in use" : ""}${x.champion ? " (champion)" : ""}`).join(" · ")}. A challenger replaces the champion only if it is 0.02 AUC better.</p>` : ""}</div>
     ${exitBoardLive(sc.exits)}
     <div id="grade-box"></div>
     <div id="trials-box"></div>
     <div id="focus-shadow-box"></div>
-    <p class="note">${esc(sc.rule)} Alert types under 45% of decided cases (20+) are demoted automatically: out of Focus, no Telegram, no auto paper trade.</p>
+    <p class="note">${esc(sc.rule)} Alert types under 45% of decided cases (20+) are demoted automatically: out of Focus, no Telegram, no auto paper trade. ${esc(sc.money_rule || "")} The money rule (an average money grade below 0 over 20+ alerts) is shown next to it, recorded only: the hit rule still decides. ${esc(sc.yardstick || "")}</p>
     <h2>By alert type</h2>
-    <div class="table-wrap"><table><thead><tr><th>Alert</th><th class="r">Graded</th><th class="r">Worked</th><th class="r">Recently</th><th class="r">Option 15 min</th><th class="r">Option 60 min</th><th class="r" title="Price move in the alert's favour">Price 15 min</th><th class="r">Honest ₹ a trade<br><small class="muted">after costs (bench)</small></th><th></th></tr></thead>
+    <div class="table-wrap"><table><thead><tr><th>Alert</th><th class="r">Graded</th><th class="r">Worked</th><th class="r" title="+20 when +20% came first, −20 when −20% came first, else the option's change at 60 minutes">Money grade</th><th class="r">Recently</th><th class="r">Option 15 min</th><th class="r">Option 60 min</th><th class="r" title="Price move in the alert's favour">Price 15 min</th><th class="r">Money ₹ a trade<br><small class="muted">bench, 1 lot, after costs</small></th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="9" class="muted">Nothing graded yet. Run the scanner for a session.</td></tr>`}</tbody></table></div>
     <p class="note">"Worked" is the old grade (option +20% before −20% within an hour, flat hours not counted). <b>Honest ₹ a trade</b> is what a 1-lot paper trade made after the bid-ask spread and every charge, with the paper account's own exits: the number that decides money. Demotion, Focus and the conviction model still use the old grade until you switch.</p>
     <h2>Latest graded alerts</h2>
@@ -2137,7 +2164,7 @@ async function pageDesk() {
   const dataRows = Object.entries(st.data).map(([k, v]) => `<tr><td>${k === "BANKNIFTY" ? "Bank Nifty" : "Nifty"}</td><td class="r">${v.months}</td><td>${v.first || "–"} → ${v.last || "–"}</td><td class="r">${v.mb} MB</td></tr>`).join("");
   const S = res && res.summary;
   main.innerHTML = `<h1 class="page-title">Strategy desk</h1>
-    <p class="lede">Test strategies on years of real prices; only what passes on data it never saw gets paper-traded. Follow the steps below in order. Everything here is paper: no real orders, ever.</p>
+    <p class="lede">Test strategies on real option prices; only what passes on data it never saw gets paper-traded. Since 11 Dec 2026 new tests read only the live recorded days (results from the old history are kept as learnings). Follow the steps below in order. Everything here is paper: no real orders, ever.</p>
     ${st.synthetic ? `<div class="banner">⚠️ You are looking at a <b>demo on synthetic (fake) data</b>. It shows how the desk works, not whether it makes money. Download real history below (Upstox Plus).</div>` : ""}
     <div id="desk-guide"><div class="panel"><p class="muted">Loading your research status…</p></div></div>
     ${aiReviewBox("desk", "Claude research review of the desk")}
@@ -2294,7 +2321,7 @@ function deskGuide(st, res, es, er, ex) {
   const step = (state, title, detail, btn) => `<li class="gstep ${state}"><span class="gmark" aria-hidden="true">${state === "done" ? "✓" : state === "part" ? "◐" : "○"}</span>
     <div><b>${title}</b><br><span class="small muted">${detail}</span></div><div>${btn || ""}</div></li>`;
   const steps = [
-    step(es.days ? "done" : "todo", "10 years of end-of-day option prices (NSE, free)", es.days ? `${es.days.toLocaleString("en-IN")} days, ${esc(es.first)} → ${esc(es.last)}` : "Every Nifty and Bank Nifty option's daily close since 2015. About 45 minutes.",
+    step(es.days ? "done" : "todo", "End-of-day option prices (NSE, free)", es.days ? `${es.days.toLocaleString("en-IN")} days, ${esc(es.first)} → ${esc(es.last)}` : "Every Nifty and Bank Nifty option's daily close for the recorded days (downloads start at the research window since 11 Dec 2026).",
       `<button class="btn ${es.days ? "" : "primary"}" data-gjob="/api/lab/eod/download">${es.days ? "Update" : "Download"}</button>`),
     step(er ? "done" : "todo", "10-year test (premium selling held to expiry, straddles)", er ? `Run ${day(er.generated)} · walk-forward by year, 2015 → today` : "Needs step 1. Takes a few minutes.",
       es.days ? `<button class="btn ${er ? "" : "primary"}" data-gjob="/api/lab/eod/run">${er ? "Run again" : "Run"}</button>` : ""),
@@ -2309,9 +2336,9 @@ function deskGuide(st, res, es, er, ex) {
   Object.values((er && er.results) || {}).forEach((f) => {
     const o = f.oos || {}, nowPid = (f.years.find((y) => y.year === yr) || {}).pid;
     const nm = `${f.sym === "BANKNIFTY" ? "Bank Nifty" : "Nifty"} ${f.name.split(" (")[0].toLowerCase()}`;
-    if (f.family === "long_straddle") { out.push(`<li class="bad">✗ <b>${esc(nm)}</b>: buying straddles lost money over 10 years. Not traded.</li>`); return; }
+    if (f.family === "long_straddle") { out.push(`<li class="bad">✗ <b>${esc(nm)}</b>: buying straddles lost money over the old 10-year history (kept as a learning). Not traded.</li>`); return; }
     if (!o.n) { out.push(`<li class="wait">… <b>${esc(nm)}</b>: no year passed the bar. Cash.</li>`); return; }
-    if (o.avg > 0 && nowPid) out.push(`<li class="ok">✓ <b>${esc(nm)}</b>: made money on years it never saw: ${o.n} trades, ${rs(o.avg)} a lot per trade, ${o.win_pct}% wins, worst ${rs(o.worst)}. ${o.t >= 2 ? "Strong evidence." : o.t >= 1 ? `Evidence is moderate (t ${o.t}), so it is paper-traded first.` : `Evidence is weak (only ${o.n} trades, t ${o.t}): could be luck, paper only.`} <span class="muted">Now on the Expiry desk (paper).</span></li>`);
+    if (o.avg > 0 && nowPid) out.push(`<li class="ok">✓ <b>${esc(nm)}</b>: made money on years it never saw (old history, kept as a learning): ${o.n} trades, ${rs(o.avg)} a lot per trade, ${o.win_pct}% wins, worst ${rs(o.worst)}. ${o.t >= 2 ? "Strong evidence." : o.t >= 1 ? `Evidence is moderate (t ${o.t}), so it is paper-traded first.` : `Evidence is weak (only ${o.n} trades, t ${o.t}): could be luck, paper only.`} <span class="muted">Now on the Expiry desk (paper).</span></li>`);
     else if (o.avg > 0) out.push(`<li class="wait">… <b>${esc(nm)}</b>: positive overall (${rs(o.total)}) but not chosen for ${yr}. Cash this year.</li>`);
     else out.push(`<li class="bad">✗ <b>${esc(nm)}</b>: lost on unseen years (${rs(o.total)} over ${o.n} trades). Not traded.</li>`);
   });
@@ -2322,7 +2349,7 @@ function deskGuide(st, res, es, er, ex) {
     <h3 style="margin-top:16px">What passed, in plain words</h3>
     ${out.length ? `<ul class="gpass">${out.join("")}</ul>` : `<p class="muted small">Nothing tested yet. Start with step 1.</p>`}
     ${live ? `<p class="small" style="margin:8px 0 0">${live}</p>` : ""}
-    <p class="small muted" style="margin:8px 0 0">"Passed" means profitable on years the test never trained on, after costs. Even then it is paper-traded for 4–8 weeks before trusting it.</p></div>`;
+    <p class="small muted" style="margin:8px 0 0">"Passed" means profitable on days the test never trained on, after costs (results from the old history are kept; new tests use the recorded days). Even then it is paper-traded for 4–8 weeks before trusting it.</p></div>`;
 }
 
 function expiryCard(x) {
@@ -3261,7 +3288,7 @@ function chBarTime(t) {
 }
 
 function scenarioCard(sc, sym) {
-  if (!["NIFTY", "BANKNIFTY"].includes(sym)) return `<p class="muted small">Available for Nifty and Bank Nifty (they have years of 1-minute history).</p>`;
+  if (!["NIFTY", "BANKNIFTY"].includes(sym)) return `<p class="muted small">Available for Nifty and Bank Nifty (they have 1-minute history; research reads the recorded days only).</p>`;
   if (!sc) return `<p class="muted small">Loading…</p>`;
   if (!sc.ready) return `<p class="muted small">${esc(sc.why || "Not ready yet.")}</p>`;
   const pc = (x) => `${Math.round(x * 100)}%`;
@@ -3466,15 +3493,15 @@ function drawZonesCard(d) {
   if (ib.h) {
     rows.push(`<p class="small" style="margin:2px 0"><b>1st-hour range</b> ${f(ib.l)}–${f(ib.h)} <span class="muted">(${ib.pct}%)</span>${!ib.done ? ` <span class="muted">· still forming until 10:15</span>` : z.inside_ib ? ` · <b class="down">price inside: no-trade zone</b>` : ` · <b class="up">price outside</b>`}</p>`);
     if (ib.done && ib.up_half) rows.push(`<p class="small muted" style="margin:2px 0">Targets after a break: +0.5x ${f(ib.up_half)} / ${f(ib.dn_half)}, +1x ${f(ib.up_1x)} / ${f(ib.dn_1x)}</p>`);
-    if (r) rows.push(`<p class="small" style="margin:2px 0">5 years: broken later ${r.broke}% of days (both sides ${r.broke_both}%); after the first break 0.5x further ${r.ext_half}%, 1x ${r.ext_1x}%; closed back inside ${r.closed_inside}%.</p>`);
+    if (r) rows.push(`<p class="small" style="margin:2px 0">Old history (5 years, kept as a learning): broken later ${r.broke}% of days (both sides ${r.broke_both}%); after the first break 0.5x further ${r.ext_half}%, 1x ${r.ext_1x}%; closed back inside ${r.closed_inside}%.</p>`);
     if (lv.inside_ib_n) rows.push(`<p class="small muted" style="margin:2px 0">Our trades after 10:15: inside the range ${rupees(lv.inside_ib_avg)} a trade (${lv.inside_ib_n}) vs outside ${rupees(lv.outside_ib_avg)} (${lv.outside_ib_n}).</p>`);
   }
   if (bx.h) {
     rows.push(`<p class="small" style="margin:6px 0 2px"><b>Last hour's box</b> ${f(bx.l)}–${f(bx.h)} <span class="muted">(${bx.pct}%${bx.kind ? `, ${bx.kind}` : ""})</span>${z.calm ? ` · calm` : ` · <b class="down">wild hour</b>`}</p>`);
     rows.push(`<p class="small muted" style="margin:2px 0">1x the box beyond it: ${f(bx.up_1x)} / ${f(bx.dn_1x)}</p>`);
-    if (br) rows.push(`<p class="small" style="margin:2px 0">5 years, a ${esc(bx.kind)} box: broke within the hour ${br.break_in_60m}%; after the break reached 1x first ${br.after_break_reached_1x}%, came back to its middle first ${br.after_break_back_to_middle_first}%${bx.kind === "tight" ? " (most tight-box breaks are traps)" : ""}.</p>`);
+    if (br) rows.push(`<p class="small" style="margin:2px 0">Old history (5 years, kept), a ${esc(bx.kind)} box: broke within the hour ${br.break_in_60m}%; after the break reached 1x first ${br.after_break_reached_1x}%, came back to its middle first ${br.after_break_back_to_middle_first}%${bx.kind === "tight" ? " (most tight-box breaks are traps)" : ""}.</p>`);
   }
-  rows.push(`<p class="note" style="margin-top:4px">Markings with their record, not signals: on 5 years of real option prices, box and squeeze breakouts alone lose for option buyers.</p>`);
+  rows.push(`<p class="note" style="margin-top:4px">Markings with their record, not signals: on the old 5-year history of real option prices (kept as a learning), box and squeeze breakouts alone lose for option buyers.</p>`);
   el.innerHTML = rows.join("");
 }
 
@@ -3703,9 +3730,11 @@ async function pageMoves() {
       <form id="map-form" style="display:flex;gap:6px"><input id="map-sym" placeholder="Any F&amp;O stock" value="${["NIFTY", "BANKNIFTY"].includes(mapSym) ? "" : esc(mapSym)}" style="width:150px" aria-label="Symbol"><button class="btn">Show</button></form></div>
     <div id="map-body"><p class="muted">Loading…</p></div>
     <h2>Next opening map</h2>${noHtml}
+    ${(v.gapfill || []).length ? `<h3>Gap fill by gap size <span class="muted small">every F&amp;O stock and index, recorded days, against the official close</span></h3>${gapFillTable(v.gapfill, v.fill_within)}` : ""}
     <h2>Today's expected move</h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${emCards}</div>
-    ${mt.years ? `<p class="small muted">Tested year by year on years the model never saw (${mt.years.map((y) => y.year).join(", ")}): days it called biggest moved <b>${mt.top_fifth_x}x</b> a normal day, days it called quietest <b>${mt.bottom_fifth_x}x</b>; average miss ${mt.mae} vs ${mt.mae_naive} for "a normal day" (a small improvement). Scheduled days use their own history${(mt.events || {}).ev_budget ? `: Budget days moved ${mt.events.ev_budget.x}x normal (${mt.events.ev_budget.n} days), RBI policy days ${((mt.events || {}).ev_rbi || {}).x}x` : ""}.</p>` : ""}
+    ${vix16Line(v.vix16)}${vix16Table(v.vix16)}
+    ${mt.years ? `<p class="small muted">Tested year by year on years the model never saw (old history, kept as a learning; the model waits for enough recorded days to retrain) (${mt.years.map((y) => y.year).join(", ")}): days it called biggest moved <b>${mt.top_fifth_x}x</b> a normal day, days it called quietest <b>${mt.bottom_fifth_x}x</b>; average miss ${mt.mae} vs ${mt.mae_naive} for "a normal day" (a small improvement). Scheduled days use their own history${(mt.events || {}).ev_budget ? `: Budget days moved ${mt.events.ev_budget.x}x normal (${mt.events.ev_budget.n} days), RBI policy days ${((mt.events || {}).ev_rbi || {}).x}x` : ""}.</p>` : ""}
     ${liveRows ? `<div class="table-wrap"><table><thead><tr><th>Day</th><th>Index</th><th class="r">Forecast</th><th class="r">Usual band</th><th class="r">Real day</th><th class="r">Band</th></tr></thead><tbody>${liveRows}</tbody></table></div><p class="small muted">${live.inside} of ${live.graded} graded days inside the band.</p>` : ""}
     <h2>Big move ahead <span class="muted small">kept on every alert, no account trades on it</span></h2>
     ${bm.ok ? `<p class="small">Unseen days from ${esc(bm.test_from || "")} (${fk(bm.rows)} moments, ${bm.symbols} symbols): the score sorts how far the at-the-money option goes in the next hour (AUC ${((bt.y_any || {}).auc) ?? "–"}). It does not say which way: calls ${((bt.win_CE || {}).auc) ?? "–"}, puts ${((bt.win_PE || {}).auc) ?? "–"}, and a high score means big losses as often as big wins.</p>${bmTable}
@@ -4360,7 +4389,7 @@ async function labPatterns() {
   el.innerHTML = `<h3 style="margin-top:0">Pattern learning: which candle patterns pay, and where <span class="pill p-amber">on trial</span></h3>
     <p class="small" style="margin:0 0 8px">Every candle pattern is tagged with its situation (daily trend with or against it, time of day, key levels, volume, VWAP, Nifty, other timeframes' candles, expiry ...). The system learns, pattern by pattern, which situations make it pay after every cost, then is judged on later days it never learned from. Live, each pattern the test bench takes gets a quality 0-100; nothing alerts or trades on it until it beats taking every pattern.</p>
     <h4 style="margin:8px 0 4px">Live test bench (15-min to weekly candles, honest 1-lot fills, R after costs)</h4>${block(v.bench, R, "Bought its way, 1 lot")}
-    <h4 style="margin:12px 0 4px">Years of history (5-minute candles, the at-the-money option, real prices and charges)</h4>${block(v.lab, P, `${(v.lab || {}).syms || "–"} symbols, % of the premium paid`)}
+    <h4 style="margin:12px 0 4px">The Lab's history (5-minute candles, the at-the-money option, real prices and charges; recorded days only since 11 Dec 2026)</h4>${block(v.lab, P, `${(v.lab || {}).syms || "–"} symbols, % of the premium paid`)}
     <h4 style="margin:12px 0 4px">Forward check (the only test the model could not have seen)</h4>${fwd}
     ${runs ? `<details style="margin-top:10px"><summary class="small"><b>Learning curve</b> <span class="muted">every run: is the picking getting better as days pile up?</span></summary>
       <div class="table-wrap"><table class="mini"><thead><tr><th>Run</th><th>Source</th><th class="r">Days</th><th class="r">All</th><th class="r">Top quality</th><th></th></tr></thead><tbody>${runs}</tbody></table></div></details>` : ""}
@@ -4405,7 +4434,7 @@ async function pageLab() {
       ${f.has_history ? "" : `<div class="banner">Download the 1-minute option history first: Strategy desk → Download history (Upstox Plus).</div>`}
       <div class="panel tight lab-guide" style="margin-top:14px"><h3 style="margin-top:0">Start here</h3>
         <ol class="small">
-          <li><b>What it does:</b> tests trading rules on years of real 1-minute option prices, with real charges. Nothing here trades real money.</li>
+          <li><b>What it does:</b> tests trading rules on real 1-minute option prices, with real charges: since 11 Dec 2026 on the live recorded days only (a job waits for enough of them; earlier results stay). Nothing here trades real money.</li>
           <li><b>Three exams:</b> <b>Train</b> is where a rule is found, <b>Validation</b> checks it on later days, <b>Holdout</b> is days never used to choose anything: the honest test.</li>
           <li><b>Green "Passed all 3"</b> = good enough to paper-trade live. Most rules fail; that is normal and saves money.</li>
           <li><b>Click any strategy or rule</b> to see every stock and index it was tested on, with its result in each exam.</li>
@@ -4742,6 +4771,7 @@ async function pageQuality() {
   const bk = ["9:15–10", "10–12", "12–2", "2–3:30"];
   const types = (d.types || []).map((x) => `<tr class="${x.bar ? "hl" : ""}"><td><b>${esc(KIND[x.kind] || x.kind)}</b> <small class="muted">${x.cls === "ix" ? "index" : "stocks"}</small></td>
       <td class="r">${pc(x.q)}</td><td class="r">${x.up_pct != null ? x.up_pct + "%" : "–"}</td><td class="r">${x.n}</td>
+      <td class="r">${ysCell(((d.yardstick || {}).by || {})[`${x.kind}|${x.cls === "ix" ? 1 : 0}`])}</td>
       <td class="nw small">${(x.by_time || []).map((v, i) => v == null ? "" : `${bk[i]} ${pc(v)}`).filter(Boolean).join(" · ")}</td></tr>`).join("");
   main.innerHTML = `<h1 class="page-title">Alert quality</h1>
     <p class="lede">Each alert gets a score from its own past: how alerts of the same type, on an index or a stock, at the same time of day, did before (their option 60 minutes later). Shadow: Telegram still sends strength 3+; this page shows whether the quality list would have been better. The Quality pick paper account trades the quality list.</p>
@@ -4766,9 +4796,17 @@ async function pageQuality() {
       <div class="table-wrap"><table><thead><tr><th>Judge</th><th>What it said, and what that was worth on top of the quality score</th></tr></thead><tbody>${w}</tbody></table></div>
       <p class="note">Worth = average over days of the option's change 60 minutes later minus the quality score, shrunk toward zero when a judge has few days. Rules: rules/decision.json.</p>`; })()}
     <h2>Scores by alert type</h2>
-    <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Score</th><th class="r">Option up</th><th class="r">Graded</th><th>By time of day</th></tr></thead>
-      <tbody>${types || `<tr><td colspan="5" class="muted">No score yet.</td></tr>`}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Score</th><th class="r">Option up</th><th class="r">Graded</th><th class="r">Money ₹ a trade<br><small class="muted">bench, 1 lot, after costs</small></th><th>By time of day</th></tr></thead>
+      <tbody>${types || `<tr><td colspan="6" class="muted">No score yet.</td></tr>`}</tbody></table></div>
+    <p class="note">${esc((d.yardstick || {}).note || "")}</p>
+    ${greekSection(d.greek)}
     <p class="note">Highlighted: types that reach the bar in at least one time of day (with ${esc(String(r.min_type_n))}+ graded alerts of the type). Small groups lean on their bigger group, so a lucky handful can't top the list. Rules: rules/alert_quality.json.</p>`;
+}
+
+/* 3.64: the one yardstick cell (live/yardstick.py): bench money a trade, trades, won %, Strict verdict */
+function ysCell(y) {
+  if (!y) return `<span class="muted small">–</span>`;
+  return `<b class="nw ${y.net_avg >= 0 ? "up" : "down"}">${rupees(y.net_avg)}</b> <small class="muted nw">× ${y.n}, ${Math.round(y.win_pct)}% won</small>${y.verdict ? `<br><small class="${y.verdict === "pass" ? "up" : "muted"}">strict: ${esc(y.verdict)}</small>` : ""}`;
 }
 
 async function pageGhanshyam() {

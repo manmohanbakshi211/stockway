@@ -126,6 +126,49 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.65: each piece on its page, the Activity page complete, the old-history wording (13 Dec 2026)
+
+Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 3, 6, 7). No logic changes.
+
+- **Greek check:** a chip on every alert card ("✓ Greeks" or "✗ IV dear, expiry day"; hover for days to expiry,
+  IV / HV, the IV change and theta's share). The alert grade by days to expiry and the check's record moved from the
+  Paper page to Results > Alert quality.
+- **VIX/16:** today's Nifty ± points (India VIX now × the previous close ÷ 1600) with its record on the recorded
+  days. Shown in the Live page's opening estimate and under "Today's expected move" on Moves & news (with the day
+  table).
+- **Gap fill for every F&O stock and index:** one line in the Live opening estimate (next to Nifty's own table), and
+  the full table under "Next opening map" on Moves & news.
+- The Paper page's Shadow tests card keeps the exit challengers, opening size, doors, regime and effort; the day
+  reads move in 3.67.
+- **Activity page:** the after-close builds are now listed on their pages with their last run and a number: excursion
+  book, Strict track, exit shadow, doors, regime, effort, opening facts, Greek check, closing prices.
+- **Wording:** pages that promised "10 years" or "years of prices" (Strategy desk, Lab, Daily radar, chart markings)
+  now say the old results are kept as learnings and new tests read the recorded days.
+
+## 3.64: one yardstick, the money grade, the conviction model's money challenger (13 Dec 2026)
+
+Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 1-2).
+
+- **Why:** the alert grade "+20% before −20% within 60 minutes" counts who came first, not money. Near-expiry options
+  hit both sides fast: on the bench they "worked" 32% but failed 63% (−6.2% a trade). That grade was the Scorecard's
+  headline, the credibility check's measure and the conviction model's label. And seven pages judged "what works" with
+  six different measures.
+- **Money grade (live/record.py money_of):** +20 when +20% came first, −20 when −20% came first, else the option's
+  change at 60 minutes. The Scorecard now shows, per alert type, worked and failed % out of ALL graded alerts and the
+  average money grade; the credibility table shows failed % and money for every group.
+- The Scorecard's "In plain words" box trusts a type only when the money agrees (money grade and bench money above
+  0). A new box, "Wins often, loses money", lists types that work 60%+ but lose money.
+- **Money rule, shadow:** an alert type with 20+ graded alerts and an average money grade below 0 shows "money rule:
+  would demote" next to the hit rule. The hit rule still decides demotion (Mandeep's say-so to switch).
+- **One yardstick (live/yardstick.py, rules/yardstick.json):** the test bench's plain buy (ATM, 1 lot, ask in, bid out,
+  every charge), one copy of each option a day, net rupees a trade, with the Strict track's verdict for that type. It
+  replaces the Scorecard's "Honest ₹" column (which counted every copy of an option) and is added to Alert quality.
+- **Money challenger (live/learn.py):** next to the champion (which learns "+20% first"), a model learns the money
+  label (money grade above 0). Both are judged on the same unseen days by the money of the alerts each ranks in its
+  top 20%. Shown on the Scorecard's conviction panel. Each alert records the challenger's chance as model_money_p. The
+  champion still sets the live chance.
+- System & logins: "One yardstick … (3.64)".
+
 ## 3.63: Greek check, alert grade by days to expiry, opening size, gap fill, VIX/16 (13 Dec 2026)
 
 Mandeep, 13 Dec 06:23: "apne abhi ke last results ke suggestions banao" (the third and fourth reel batches,
