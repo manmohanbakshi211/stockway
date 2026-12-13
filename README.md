@@ -126,6 +126,50 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.63: Greek check, alert grade by days to expiry, opening size, gap fill, VIX/16 (13 Dec 2026)
+
+Mandeep, 13 Dec 06:23: "apne abhi ke last results ke suggestions banao" (the third and fourth reel batches,
+claude/reels_1213.md, claude/reels_1213_batch4.md). Everything here is shadow: it records and grades after the close;
+nothing alerts, trades or blocks.
+
+- **Greek check (live/greekcheck.py, rules/greek_check.json):**
+  - Every alert's option idea now carries the check at that moment (option["greek"]): days to expiry, IV / HV, the
+    ATM IV change over 15 minutes, and theta's share of the premium per day (from the feed, else Black-Scholes).
+  - A check fails on: expiry day, IV / HV above 1.1, IV falling 0.5 points or more in 15 minutes. Theta is recorded
+    and shown by band, not yet part of the verdict.
+  - Earlier alerts and five-account trades without it get their facts rebuilt from the day's recording.
+  - Study before building (14,940 bench ATM buys, 17 recorded days, % of premium before charges): expiry day −6.2%
+    vs −0.4%; IV dear −1.5% vs −0.6%; IV falling −2.3% vs −0.5%. All three: fail −1.55%, pass −0.39%, but the gap
+    sat only in the newer half of the days.
+- **Alert grade by days to expiry:** every graded alert with an option, by expiry day / 1–7 days / 8+ days, all alerts
+  and the model's 50+ ones: worked (+20% first), failed (−20% first) and neither, next to the money (+20, −20 or the
+  60-minute change). Worked % alone flatters expiry-day options: on the bench they hit +20% first 32% of the time
+  but −20% first 63%.
+- **Opening facts (live/openfacts.py, rules/open_facts.json):** per recorded day and symbol, the first 15 minutes'
+  range and the rest of the day's, the gap from the previous close (3.62's official close when saved), fill and
+  minutes to fill, and India VIX at the open.
+  - Opening size: the first 15 minutes against the symbol's usual (median of up to 20 recorded days before, at least
+    3; walk-forward). Big at 1.25× or more, small at 0.8× or less. Graded on the rest of the day.
+  - Gap fill by size for every F&O stock and index (Nifty's own table stays in live/opengap.py).
+  - VIX/16: Nifty's implied one-day move = previous close × VIX ÷ 1600, graded on the close-to-close move and the
+    range, next to the morning expected-move forecast when that day has one.
+- **Exit shadow, two new challengers (rules/exit_shadow.json):**
+  - size15: the whole trade trails like the main account when its symbol's opening was big and the trade began
+    after 09:30.
+  - greek_gate: a trade that fails the Greek check at entry is not taken.
+- **Results on the data so far (copies of the Mac's recordings and live.db):**
+  - Opening size, 2,682 symbol-days on 19 days: rank link 0.17. Big openings had a 1.3×+ rest of day 31.4% of the
+    time, normal 24.4%, small 20.8%.
+  - Gaps, 1,822: filled the same day 84 / 73 / 57 / 43% for 0–0.3 / 0.3–0.6 / 0.6–1 / 1%+; closed beyond the open
+    the gap's way 47–53% in every size.
+  - VIX/16, 9 days with the previous session recorded: the close stayed inside it 67% of the time (one standard
+    deviation ≈ 68%); range 1.01× the implied move on median.
+  - 11 Dec alerts (2,949 with an option, all facts rebuilt): pass +0.88% of premium, fail −0.26%. Model 50+: 31
+    alerts, worked 42%, failed 10%, +3.8%.
+  - 11 Dec five accounts (50 trades, own −₹42,421): Greek gate −₹30,712 (13 skipped); size switch −₹60,553.
+- Paper page, Shadow tests card: Greek check / alert grade, opening size, gap fill and VIX/16 tables. System & logins:
+  "Greek check … opening size … VIX/16 (3.63)".
+
 ## 3.62: closing prices that match the exchange (13 Dec 2026)
 
 Mandeep, 13 Dec 05:47: "Ye bhi ensure karo ki closing market price or humari app mein price same ho mujhe kai baar

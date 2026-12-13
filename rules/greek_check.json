@@ -1,0 +1,11 @@
+{
+ "about": "3.63 Greek check before an option buy (live/greekcheck.py; Mandeep, 13 Dec 2026: 'apne abhi ke last results ke suggestions banao'; claude/reels_1213_batch4.md). Recorded with every alert's option idea and graded nightly; the exit shadow's greek_gate skips five-account trades that fail. A check fails on: expiry_day (the option expires today), iv_hv_max (the symbol's IV over its realised volatility above this), iv_chg_min (ATM IV changed by less than this in 15 minutes, in IV points: IV falling), theta_max_pct (theta per day above this % of the premium; null = recorded only, not part of the verdict until tested). near_days splits days to expiry (expiry day / 1-near_days / more); model_p_min = the conviction model's alerts graded apart. Study (14,940 bench ATM buys, 17 recorded days, % of premium before charges): expiry day -6.2% vs -0.4%; IV/HV above 1.1 -1.5% vs -0.6%; IV falling -2.3% vs -0.5%; all three -1.55% (fail) vs -0.39% (pass), the gap only in the newer half of the days.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "expiry_day": true,
+ "iv_hv_max": 1.1,
+ "iv_chg_min": -0.5,
+ "theta_max_pct": null,
+ "near_days": 7,
+ "model_p_min": 50
+}

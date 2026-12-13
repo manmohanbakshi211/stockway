@@ -1,0 +1,21 @@
+{
+ "about": "3.63 opening facts (live/openfacts.py; Mandeep, 13 Dec 2026: 'apne abhi ke last results ke suggestions banao'; claude/reels_1213.md third batch). Per recorded day and symbol: the first first_min minutes' range and the rest of the day's range (% of the open); the gap from the previous session's close (3.62 official / auction close, else its last 1-minute close; only when that session is recorded), filled that day or not, minutes to fill, closed beyond the open the gap's way. Opening size = first-15 range / the symbol's usual (median of up to lookback recorded days before, at least min_days): big at big_ratio+, small at small_ratio or less; graded on the rest of the day against its usual (big_rest = a big rest). Gap bins in % (gap_bins). VIX/16: Nifty's implied one-day move = previous close x India VIX at the open / vix_div. Study before building (16 recorded days): rank link 0.17 between the first 15 minutes and the rest; gaps filled 88 / 74 / 57 / 37% for 0-0.3 / 0.3-0.6 / 0.6-1 / 1%+.",
+ "valid_from": "2026-11-04",
+ "on": true,
+ "first_min": 15,
+ "big_ratio": 1.25,
+ "small_ratio": 0.8,
+ "min_days": 3,
+ "lookback": 20,
+ "big_rest": 1.3,
+ "gap_bins": [
+  0.3,
+  0.6,
+  1.0
+ ],
+ "fill_within": 60,
+ "min_gap": 0.02,
+ "vix_key": "NSE_INDEX|India VIX",
+ "vix_sym": "NIFTY",
+ "vix_div": 1600
+}

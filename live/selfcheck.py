@@ -598,6 +598,24 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.63: Greek check, opening size, gap fill, VIX/16 (shadow)
+        import inspect as _in63
+        from . import greekcheck as _gk63, openfacts as _of63, exitshadow as _xs63, engine as _en63
+        g63, o63, x63 = _gk63.cfg(), _of63.cfg(), _xs63.cfg()
+        kinds63 = {str((v or {}).get("kind")) for v in (x63.get("challengers") or {}).values()}
+        ok63 = bool(g63.get("on")) and float(g63.get("iv_hv_max", 0)) > 0 and float(g63.get("iv_chg_min", 0)) < 0 \
+            and bool(o63.get("on")) and 0 < float(o63.get("small_ratio", 0)) < 1 < float(o63.get("big_ratio", 0)) \
+            and list(o63.get("gap_bins") or []) == sorted(o63.get("gap_bins") or []) and int(o63.get("min_days", 0)) >= 1 \
+            and {"size15", "greek"} <= kinds63 and "_gk.live(m, res, i, self.clock.now())" in _in63.getsource(_en63) \
+            and '("Greek check", _gk.build)' in _in63.getsource(_xs63.build_all)
+        out.append(_c("greek_open", "Greek check on every alert's option (expiry day, IV / HV, IV falling, theta share), the "
+                                    "alert grade by days to expiry, opening size (first 15 minutes), gap fill by size and "
+                                    "VIX/16 - all recorded only, graded after the close (3.63)", ok63,
+                      f"fails on expiry day, IV/HV above {g63.get('iv_hv_max')}, IV change {g63.get('iv_chg_min')} or less; "
+                      f"opening big at {o63.get('big_ratio')}x usual, small at {o63.get('small_ratio')}x; exit shadow: size switch "
+                      "and Greek-check gate; nothing alerts, trades or blocks"))
+    except Exception as e:
+        out.append(_c("greek_open", "Greek check and opening facts", False, f"could not load: {e}"))
     try:                                                  # 3.62: closing prices that match the exchange
         import inspect as _in62
         from . import closes as _cl62, engine as _en62, chartdata as _cd62, doors as _dr62

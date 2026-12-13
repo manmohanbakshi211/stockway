@@ -1926,9 +1926,17 @@ class LiveEngine:
         i = self.state.get(o.key) if o else None
         if not o or not i or not i.ltp:
             return None
-        return {"key": o.key, "label": f"{sym} {k:g} {side} {exp:%d %b}", "side": side, "strike": k,
-                "expiry": exp.isoformat(), "lot": o.lot, "ltp": i.ltp, "ask": i.ask, "iv": norm_iv(i.iv),
-                "delta": i.delta, "cost_per_lot": round((i.ask or i.ltp) * o.lot, 2)}
+        res = {"key": o.key, "label": f"{sym} {k:g} {side} {exp:%d %b}", "side": side, "strike": k,
+               "expiry": exp.isoformat(), "lot": o.lot, "ltp": i.ltp, "ask": i.ask, "iv": norm_iv(i.iv),
+               "delta": i.delta, "cost_per_lot": round((i.ask or i.ltp) * o.lot, 2)}
+        try:                                       # 3.63: the Greek check at this moment, recorded only (live/greekcheck.py)
+            from . import greekcheck as _gk
+            g = _gk.live(m, res, i, self.clock.now())
+            if g:
+                res["greek"] = g
+        except Exception:
+            pass
+        return res
 
     def _strike_for(self, chain: dict, k_atm: float, side: str, spot: float, name: str):
         """2.57: the strike a choice means right now (None = keep ATM): n steps away (+ = out of the money) or the

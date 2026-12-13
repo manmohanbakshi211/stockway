@@ -143,14 +143,18 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
             f"SELECT {','.join(cols)} FROM paper WHERE status='closed' AND day=? AND source IN ({','.join('?' * len(srcs))}) "
             "AND entry_ts IS NOT NULL AND exit_ts IS NOT NULL", (day, *srcs))]
         ids = sorted({r["alert_id"] for r in rows if r.get("alert_id")})
-        adata = {}
+        adata, aopt = {}, {}
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
-            for aid, data in con.execute(f"SELECT id, data FROM alerts WHERE id IN ({','.join('?' * len(part))})", part):
+            for aid, data, opt in con.execute(f"SELECT id, data, option FROM alerts WHERE id IN ({','.join('?' * len(part))})", part):
                 try:
                     adata[aid] = json.loads(data or "{}")
                 except Exception:
                     adata[aid] = {}
+                try:                                      # 3.63: the alert's option idea (expiry, strike, Greek check)
+                    aopt[aid] = json.loads(opt or "{}") or {}
+                except Exception:
+                    aopt[aid] = {}
     finally:
         con.close()
     rows = [r for r in rows if int(r.get("dir") or 1) == 1 and int(r.get("manual") or 0) in (0, 3)    # automatic buys
@@ -192,6 +196,15 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
     if "regime" in kinds:                                 # 3.61: each half-hour window's regime (live/regime.py)
         from . import regime as _rg
         regwin = _rg.windows_for(data_dir, source, day)
+    sizes, size_ts = {}, end_ts
+    if "size15" in kinds:                                 # 3.63: the opening size read (live/openfacts.py)
+        from . import openfacts as _of
+        sizes = _of.sizes_for(data_dir, source, day)
+        size_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp() + 60 * int(_of.cfg()["first_min"])
+    gk, gkM = None, {}
+    if "greek" in kinds:                                  # 3.63: the Greek check at entry (live/greekcheck.py)
+        from . import greekcheck as gk
+        gkM = gk.metrics_at(data_dir, source, day, syms)
 
     def wait_ts(chs):
         wh, wm = (int(x) for x in str(chs.get("until") or "09:45").split(":"))
@@ -251,6 +264,22 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
                 on = bool(ws) and ws[-1][1] == "trending" and int(ws[-1][2] or 0) == d
                 res[name] = round(all_trail if on else real, 2)
                 notes[name] = "trail (trending)" if on else (f"own exit ({ws[-1][1]})" if ws else "own exit (no regime read)")
+                continue
+            if kind == "size15":                   # 3.63: trail the whole trade when the first 15 minutes were big
+                sz = (sizes.get(r["sym"]) or {}).get("size")
+                on = sz == "big" and float(r["entry_ts"]) >= size_ts
+                res[name] = round(all_trail if on else real, 2)
+                notes[name] = "trail (big opening)" if on else (f"own exit ({sz} opening)" if sz else "own exit (no size read)")
+                continue
+            if kind == "greek":                    # 3.63: not taken when the Greek check fails at entry
+                op = aopt.get(r.get("alert_id")) or {}
+                f = op.get("greek")
+                f = {**f, **gk.verdict(f)} if f else gk.facts_offline(gkM, r["sym"], float(r["entry_ts"]), op, float(r["entry"]))
+                if not f:
+                    res[name], notes[name] = round(real, 2), "taken (no option facts)"
+                    continue
+                res[name] = round(real, 2) if f["pass"] else 0.0
+                notes[name] = "taken (pass)" if f["pass"] else "skipped (" + ", ".join(gk.NAMES[x] for x in f["fails"]) + ")"
                 continue
             if kind == "gap_wait":                 # 3.60: no buy before `until` when the symbol opened with a big gap
                 gap = rd.get("gap_pct")
@@ -353,8 +382,9 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
 def build_all(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:
     """3.60: the after-close shadow tests in order: opening doors (live/doors.py), effort vs result (live/effort.py),
     then the exit shadow (which uses the doors). Each runs on its own: one failing does not stop the others."""
-    from . import doors as _dr, effort as _ef, regime as _rg
-    for name, fn in (("Doors", _dr.build), ("Regime", _rg.build), ("Effort vs result", _ef.build)):
+    from . import doors as _dr, effort as _ef, greekcheck as _gk, openfacts as _of, regime as _rg
+    for name, fn in (("Doors", _dr.build), ("Regime", _rg.build), ("Effort vs result", _ef.build),
+                     ("Opening facts", _of.build), ("Greek check", _gk.build)):      # 3.63
         try:
             fn(data_dir, source, log, today)
         except Exception as e:
