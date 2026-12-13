@@ -103,6 +103,11 @@ class ChartData:
                 self.hist[(sym, day, "hist_src")] = src
         except Exception as ex:
             self.e.log(f"Chart last session for {sym} failed: {ex}")
+        try:                                    # 3.62: each day's last bar at the close after the closing auction
+            from . import closes as _cl
+            rows = _cl.apply_days(rows, self.e.data_dir, sym)
+        except Exception:
+            pass
         self.hist[k] = rows
         return rows
 
@@ -1076,6 +1081,11 @@ class ChartData:
                 self.hist[(sym, day, "offline_src")] = src
         except Exception as ex:
             self.e.log(f"Chart last session for {sym} failed: {ex}")
+        try:                                    # 3.62: each day's last bar at the close after the closing auction
+            from . import closes as _cl
+            rows = _cl.apply_days(rows, self.e.data_dir, sym)
+        except Exception:
+            pass
         self.hist[k] = rows
         return rows
 
@@ -1088,10 +1098,12 @@ class ChartData:
         from pathlib import Path
         day = self.e.clock.now().date()
         out = []
+        from . import closes as _cl                    # 3.62: the last bar closes at the close after the auction
         for sym in list(self.e.metrics or {}):
-            for r in self.today_bars(sym):
-                if dt.datetime.fromtimestamp(r[0], IST).date() == day:
-                    out.append((sym, float(r[0]), *map(float, r[1:5]), float(r[5] if len(r) > 5 and r[5] else 0)))
+            rows = [r for r in self.today_bars(sym) if dt.datetime.fromtimestamp(r[0], IST).date() == day]
+            rows = _cl.apply_last_close(rows, _cl.close_for(self.e.data_dir, day.isoformat(), sym))
+            for r in rows:
+                out.append((sym, float(r[0]), *map(float, r[1:5]), float(r[5] if len(r) > 5 and r[5] else 0)))
         if not out:
             return 0
         df = pd.DataFrame(out, columns=["sym", "ts", "open", "high", "low", "close", "volume"])
@@ -1116,9 +1128,12 @@ class ChartData:
                 d = dt.date.fromisoformat(str(df["day"].iloc[0]))
                 if (after is None or d > after) and d <= upto:
                     df = df.sort_values("ts")
-                    return ([[float(a), float(b), float(c), float(d_), float(e_), float(v)] for a, b, c, d_, e_, v in
-                             zip(df["ts"], df["open"], df["high"], df["low"], df["close"], df["volume"])],
-                            "the live feed's 1-minute bars, saved at the close")
+                    from . import closes as _cl          # 3.62: the official close (or the one after the auction)
+                    rows = [[float(a), float(b), float(c), float(d_), float(e_), float(v)] for a, b, c, d_, e_, v in
+                            zip(df["ts"], df["open"], df["high"], df["low"], df["close"], df["volume"])]
+                    oc = _cl.close_for(self.e.data_dir, d.isoformat(), sym)
+                    return (_cl.apply_last_close(rows, oc),
+                            "the live feed's 1-minute bars, saved at the close" + (f"; {_cl.source_for(self.e.data_dir, d.isoformat(), sym)}" if oc else ""))
         for bf in sorted((base / "recordings").glob("upstox_*_bars.parquet"), reverse=True):   # 3.29.2: real 1-minute bars
             try:
                 d = dt.date.fromisoformat(bf.name.split("_")[1])
@@ -1134,9 +1149,12 @@ class ChartData:
             t0 = dt.datetime.combine(d, dt.time(9, 15), IST).timestamp()
             df = df[(df["t"] >= t0) & (df["t"] < t0 + 375 * 60)].sort_values("t").drop_duplicates("t", keep="last")
             if len(df):
-                return ([[float(a), float(b), float(c), float(d_), float(e_), float(v or 0)] for a, b, c, d_, e_, v in
-                         zip(df["t"], df["o"], df["h"], df["l"], df["c"], df["v"])],
-                        "the day's recorded 1-minute bars")
+                from . import closes as _cl              # 3.62: the official close (or the one after the auction)
+                rows = [[float(a), float(b), float(c), float(d_), float(e_), float(v or 0)] for a, b, c, d_, e_, v in
+                        zip(df["t"], df["o"], df["h"], df["l"], df["c"], df["v"])]
+                oc = _cl.close_for(self.e.data_dir, d.isoformat(), sym)
+                return (_cl.apply_last_close(rows, oc),
+                        "the day's recorded 1-minute bars" + (f"; {_cl.source_for(self.e.data_dir, d.isoformat(), sym)}" if oc else ""))
             break
         recs = sorted((base / "recordings").glob("upstox_*_metrics.parquet"), reverse=True)
         for rf in recs:

@@ -1,0 +1,9 @@
+{
+ "about": "3.62 closing prices that match the exchange (live/closes.py; Mandeep, 13 Dec 2026: 'closing market price or humari app mein price same ho'). Since 7 Dec 2026 the official close comes from the closing auction (15:30-15:40); the app kept the last trade before 15:30. Evening (end of the after-close recording, 15:46): each underlying's last price after the auction = provisional close; next session from official_from: the feed's previous close = official close, which wins. Used by the chart's last session and saved bars, the Live page's last session and the doors. flag_pct: the report counts symbols whose old close was further than this from the best close.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "official_from": "09:16",
+ "flag_pct": 0.1,
+ "report_days": 10,
+ "provisional_from": "15:41"
+}

@@ -126,6 +126,34 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.62: closing prices that match the exchange (13 Dec 2026)
+
+Mandeep, 13 Dec 05:47: "Ye bhi ensure karo ki closing market price or humari app mein price same ho mujhe kai baar
+difference mila".
+
+- **Why they differed:** since 7 Dec 2026 stocks trade continuously only to 15:30, then the closing auction runs
+  15:30–15:40 (claude/exchange_rules_348.md). A stock's official close is its auction price; an index's close is worked
+  out from those at about 15:40. The app kept the last trade before 15:30 as the close (chart, Live page after the
+  close, saved bars).
+- **11 Dec, from the after-close recording:** Nifty 25,942.55 in the app (15:29 bar), 25,941.95 until 15:37, then
+  25,921.80 from 15:40. BankNifty 64,599.55 → 64,552.90. 218 stocks: median 0.13% apart, 134 more than 0.1%, 43 more
+  than 0.3% (SIEMENS −0.91%, GMRAIRPORT −0.85%, SHREECEM +0.67%).
+- **Gun (live/closes.py, rules/closes.json):**
+  - Evening, at the end of the after-close recording (15:46): each underlying's last price after 15:41 = the close
+    after the auction ("provisional"), with the app's old close kept next to it. Before 15:41 nothing is saved.
+  - Next session from 09:16, once Nifty has ticked: every underlying's previous close from the feed (cp) = the
+    official close of the last session; it wins over the provisional one.
+  - Once a day: recorded days of the last 10 with an after-close recording and no saved close are filled from the
+    recording (so 11 Dec is fixed at the first start).
+  - Saved in data/closes/<day>.json; the comparison per day in data/closes.json (GET /api/live/closes).
+- **Used by:** the chart's earlier days and last session (each day's last 1-minute bar closes at that close), the
+  bars saved at the close, the Live page's last session (price and day change), the opening doors' yesterday's close.
+  Named levels were already right (Upstox daily candles / the feed's previous close).
+- System & logins: "Closing prices match the exchange" and "Closing prices of the last session saved" (the last day's
+  median gap and Nifty old → new).
+- Nothing traded or graded changes: alerts and paper trades close at 15:31 as before; only the prices shown and saved
+  for the close move.
+
 ## 3.61: delta gate and clustering regime read (13 Dec 2026)
 
 Mandeep, 13 Dec 05:25: "Okay go" (the two picks of the second reel batch: order-flow delta and the K-means model of

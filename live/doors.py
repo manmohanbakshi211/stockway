@@ -138,7 +138,8 @@ def day_reads(data_dir, source: str, day: str, c: dict | None = None) -> dict:
         p = profile(y.h.to_numpy(), y.l.to_numpy(), w, int(c.get("rows", 50)), float(c.get("value_area", 0.7)))
         if not p:
             continue
-        p["c"] = round(float(y.c.iloc[-1]), 2)
+        from . import closes as _cl                       # 3.62: the official close (after the auction) when known
+        p["c"] = round(float(_cl.close_for(data_dir, prev, s) or y.c.iloc[-1]), 2)
         o = float(t.o.iloc[0])
         before = t[t.t + 60 <= chk]
         if not len(before):

@@ -414,6 +414,14 @@ def exit_shadow_view():
                   "regime": RG.summary(dd) or None})                                    # 3.61
 
 
+@router.get("/api/live/closes")
+def closes_view():
+    """3.62 closing prices (live/closes.py): each day's close after the closing auction / the official close against the
+    app's old close (the last trade before 15:30)."""
+    from live import closes as CL
+    return clean(CL.summary(engine().data_dir) or {"made": None})
+
+
 @router.get("/api/quality")
 def quality_view():
     """3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the

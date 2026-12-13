@@ -598,6 +598,22 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.62: closing prices that match the exchange
+        import inspect as _in62
+        from . import closes as _cl62, engine as _en62, chartdata as _cd62, doors as _dr62
+        c62 = _cl62.cfg()
+        e62, d62 = _in62.getsource(_en62), _in62.getsource(_cd62)
+        ok62 = bool(c62.get("on")) and str(c62.get("provisional_from", "")) >= "15:40" \
+            and "09:15" < str(c62.get("official_from", "")) < "15:30" \
+            and "_cl.snapshot(self, day, now)" in e62 and '("closes_official", today)' in e62 \
+            and d62.count("_cl.apply_last_close(") >= 3 and "_cl.close_for(data_dir, prev, s)" in _in62.getsource(_dr62)
+        out.append(_c("closes", "Closing prices match the exchange: the close after the closing auction (15:30-15:40) "
+                                "the same evening, the broker's official previous close the next morning; used by the "
+                                "chart, the Live page's last session and the opening doors (3.62)", ok62,
+                      f"auction close saved from {c62.get('provisional_from')}, official close from "
+                      f"{c62.get('official_from')} next session; before 3.62 the app kept the last trade before 15:30"))
+    except Exception as e:
+        out.append(_c("closes", "Closing prices", False, f"could not load: {e}"))
     try:                                                  # 3.31: big move ahead (shadow reading on every alert)
         from lab import bigmove as _bm31, proc as _pr31
         from live import bigmove as _lbm31
@@ -921,6 +937,18 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
     au = dhan_auto.status()
     out.append(_c("dhan_totp", "Dhan automatic login (TOTP) not stopped", (not au.get("blocked")) if au.get("on") else None,
                   "off" if not au.get("on") else f"stopped: {au.get('last_error')}" if au.get("blocked") else "on"))
+    try:                                                  # 3.62: the last day's closes against the app's old close
+        from . import closes as _cl62r
+        r62 = (_cl62r.summary(data_dir) or {}).get("last")
+        if r62:
+            nf = (r62.get("index") or {}).get("NIFTY") or {}
+            out.append(_c("closes_day", "Closing prices of the last session saved", True,
+                          f"{r62['day']}: {'official' if r62.get('official') else 'after the auction'}, {r62['n']} symbols; "
+                          f"the old close (last trade before 15:30) was {r62['median_pct']}% off on median, "
+                          f"{r62['over']} more than {r62['flag_pct']}%"
+                          + (f"; Nifty {nf['app']:,.2f} → {nf['close']:,.2f}" if nf else "")))
+    except Exception:
+        pass
     if engine is not None:
         subs = len(getattr(engine, "opt_subs", None) or [])
         budget = int((engine.cfg().get("live") or {}).get("option_budget") or 1900)

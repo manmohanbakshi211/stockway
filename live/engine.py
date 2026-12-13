@@ -1358,9 +1358,26 @@ class LiveEngine:
         if finish:
             self._end_of_day_finish(now)
 
+    def _closing_prices(self, now):
+        """3.62 (live/closes.py): each underlying's last price after the closing auction becomes the day's close for the
+        Live page's last session and the chart's saved bars (the app used the last trade before 15:30)."""
+        from . import closes as _cl
+        day = now.date().isoformat()
+        n = _cl.snapshot(self, day, now)
+        if not n:
+            return
+        p = _cl.patch_metrics(self, day)
+        self.save_last_session()
+        rows = self.charts.save_session_bars()
+        nf = _cl.close_for(self.data_dir, day, "NIFTY")
+        self.log(f"Closing prices after the auction: {n} symbols ({p} on the Live page, {rows} chart rows)"
+                 + (f"; Nifty {nf:,.2f}" if nf else ""))
+
     def _end_of_day_finish(self, now):
         """The close's second half (3.48: after the record-only window when there is one): the recording saved, the model
         trained, the post-market review, the feed stopped."""
+        if not is_practice(self.source):                 # 3.62: the closes after the closing auction, before the feed stops
+            self._eod("taking the closing prices", self._closing_prices, now)
         self._eod("saving the recording", self.recorder.finalize, int(self.cfg()["live"].get("keep_recordings_days") or 365), self.log)
         try:
             if self.source != "replay":                  # 2.76: no model learns from a replayed day
@@ -3881,6 +3898,27 @@ class LiveEngine:
                                          daemon=True, name="excursion-book").start()
                 except Exception as e:
                     self.log(f"Excursion book not started: {e}")
+                try:                                       # 3.62: recorded days' closes after the auction, once a day
+                    from . import closes as _cls
+                    if self.uni and not is_practice(self.source or c["source"]) and ("closes_backfill", today) not in self.brief_done:
+                        self.brief_done.add(("closes_backfill", today))
+                        n_bf = _cls.backfill(self)
+                        if n_bf:
+                            self.log(f"Closing prices after the auction filled from {n_bf} recorded day(s)")
+                except Exception as e:
+                    self.log(f"Closing prices from the recordings not filled: {e}")
+                try:                                       # 3.62: yesterday's official closes from the feed's previous close
+                    from . import closes as _cls
+                    if not is_practice(self.source or c["source"]) and _cls.due_official(now, self.brief_done, self.running):
+                        nifty = self.uni.underlyings.get("NIFTY") if self.uni else None
+                        ii = self.state.get(nifty.key) if (nifty is not None and self.state) else None
+                        t915 = now.replace(hour=9, minute=15, second=0, microsecond=0).timestamp()
+                        if ii is not None and ii.cp and (ii.t or 0) >= t915:
+                            self.brief_done.add(("closes_official", today))
+                            n_off = _cls.capture_official(self, now.date())
+                            self.log(f"Official closes of the last session saved for {n_off} symbols")
+                except Exception as e:
+                    self.log(f"Official closes not saved: {e}")
                 try:                                       # 3.59 / 3.60: the shadow tests after the close (live/exitshadow.py:
                     from . import exitshadow as _xs        # opening doors, effort vs result, then the exit shadow)
                     if _xs.due(now, self.brief_done) and not self.running and not is_practice(self.source or c["source"]):
