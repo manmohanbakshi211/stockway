@@ -1,5 +1,5 @@
 {
-  "about": "2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). Each output becomes the fact <output>_<tf>. Adding an output here (from lab/tfacts.py IND) needs no engine edit; the Lab rebuilds its bar table once when a new fact appears. Removing one makes rules that use it untestable (they show as 'needs facts'). 3.18 adds rf / ssl / vel / lsw (Digitel Indicator folder).",
+  "about": "2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). Each output becomes the fact <output>_<tf>. Adding an output here (from lab/tfacts.py IND) needs no engine edit; the Lab rebuilds its bar table once when a new fact appears. Removing one makes rules that use it untestable (they show as 'needs facts'). 3.18 adds rf / ssl / vel / lsw (Digitel Indicator folder). 3.71 (Mandeep's Fibonacci PDF, 14 Dec 2026): fib also gives the last swing's length in candles and size in ATRs on 5m and 30m (fib_up_len / fib_up_size / fib_dn_len / fib_dn_size), for a 'meaningful swing'.",
   "valid_from": "2026-11-10",
   "history_days": 12,
   "tfs": {
@@ -28,7 +28,11 @@
       ],
       "fib": [
         "fib_up",
-        "fib_dn"
+        "fib_dn",
+        "fib_up_len",
+        "fib_up_size",
+        "fib_dn_len",
+        "fib_dn_size"
       ],
       "ema921": [
         "e921_x",
@@ -118,7 +122,11 @@
       ],
       "fib": [
         "fib_up",
-        "fib_dn"
+        "fib_dn",
+        "fib_up_len",
+        "fib_up_size",
+        "fib_dn_len",
+        "fib_dn_size"
       ],
       "candle": [
         "green",

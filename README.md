@@ -126,6 +126,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.71: Fibonacci golden pocket (Mandeep's PDF, 14 Dec 2026)
+
+Mandeep, 14 Dec 02:37: "Kya humare paas Fibonacci indicators hain haan toh theek nahi toh ek baar ye pdf dekho"
+(Sampati Trading Academy, "The Fibonacci Trading Guide": meaningful swing, golden pocket 0.618-0.65, golden pocket +
+demand zone / order block, lower-timeframe CHoCH + buying reaction, stop below the structure).
+
+- **Already in the app:** the retracement of the last up / down swing on 5-min and 30-min (`fib_up` / `fib_dn`,
+  lab/tfacts.py, Lab and live), the day's fall / rise taken back (`fib_dday` / `fib_uday`, lab/pafacts.py, Ghanshyam's
+  0.71 strategy) and smart-money structure (live/smc.py: CHoCH, BOS, order blocks, FVG, premium / discount).
+- **Gun (missing piece):** the same swing's length in candles and size in ATRs, `fib_up_len` / `fib_up_size` /
+  `fib_dn_len` / `fib_dn_size` on 5m and 30m, for the PDF's "meaningful swing" (5-8 candles). `fib_up` / `fib_dn`
+  unchanged (a test proves it), no look-ahead (a test proves it).
+- **Bullets: `rules/strategy_files/fibonacci_golden_pocket.json`** (10 strategies, 80 Lab rules): the golden pocket
+  without confirmation (control); GP then CHoCH; GP + CHoCH + an order block (the full checklist); the same at
+  0.786-1.0 (control); the 30-min golden pocket with the 5-min CHoCH and order block. Calls on up swings, puts on down
+  swings; swing of 5+ candles and 2+ ATRs; stop at the last swing, 1.6R / 2R / day / standard exits. Upload it on
+  Strategy Lab > Strategy files: Lab on recorded days it never saw + test bench only.
+- **Study first (16 recorded days, 224 symbols, spot, 5-min legs of 5+ candles and 2+ ATRs, 1-min CHoCH, stop at the
+  swing's start, target its end):** golden pocket alone −0.014R (win 42% vs the 38% it needs), no better than 0.382
+  (+0.005R) or 0.5 (−0.008R); with the CHoCH −0.003R; with the CHoCH and an order block +0.070R (n 888, both halves
+  positive, luck p 0.13 before the correction), but 0.786 with the same +0.058R. Read: the order block + CHoCH carry
+  it, not the 0.618. Not proven; option costs not in these numbers.
+
 ## 3.70: stacks and the AI's ideas in the Replay Lab (13 Dec 2026)
 
 Mandeep, 13 Dec 15:10: "Is me ai bhi Jo humne daala tha taaki new new tarike ban sakein or kya better new idea ban

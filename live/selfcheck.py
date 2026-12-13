@@ -634,6 +634,21 @@ def static_checks(cfg: dict | None = None) -> list:
                       + f"; AI tier {tier70}; up to {_rl70.cfg().get('ai_ideas')} AI stacks a night; paper only"))
     except Exception as e:
         out.append(_c("replay_ideas", "Replay Lab stacks", False, f"could not load: {e}"))
+    try:                                                  # 3.71: Fibonacci golden pocket (Mandeep's PDF)
+        from lab import factory as _F71, packs as _pk71
+        need71 = [f"{k}_{t}" for t in ("5m", "30m") for k in ("fib_up_len", "fib_up_size", "fib_dn_len", "fib_dn_size")]
+        miss71 = [k for k in need71 if k not in _F71.FEATURES]
+        f71 = Path(__file__).resolve().parents[1] / "rules" / "strategy_files" / "fibonacci_golden_pocket.json"
+        r71 = _pk71.check(f71.read_bytes())
+        bad71 = [s_["name"] for s_ in r71.get("strategies") or [] if s_.get("status") != "ok"]
+        out.append(_c("fib_371", "Fibonacci golden pocket: swing length and size next to the retracement (5m, 30m) and the "
+                                 "strategy file for the Lab and the test bench (3.71)",
+                      not miss71 and not bad71 and not r71.get("fatal"),
+                      f"{len(r71.get('strategies') or [])} strategies, {len(r71.get('rules') or [])} Lab rules in "
+                      "rules/strategy_files/fibonacci_golden_pocket.json (upload it on Strategy Lab > Strategy files)"
+                      + (f"; missing facts {', '.join(miss71)}" if miss71 else "") + (f"; not ok: {', '.join(bad71)}" if bad71 else "")))
+    except Exception as e:
+        out.append(_c("fib_371", "Fibonacci golden pocket", False, f"could not load: {e}"))
     try:                                                  # 3.68: the Fusion Lab's new fact families
         from lab import fusionlab as _fl68
         c68 = _fl68.cfg()

@@ -302,10 +302,15 @@ def ind_fib(o, h, l, c):
     fib_up: the latest swing high H and the swing low L before it: (H - close) / (H - L); 0 = at the high, 0.5 =
     halfway back, 1 = back at L; it stays defined during the pullback (also after the pullback's own low is confirmed)
     until a new swing high replaces H. fib_dn the mirror: (close - L') / (H' - L') for the latest swing low L' and the
-    swing high H' before it."""
+    swing high H' before it.
+    3.71 (Mandeep's Fibonacci PDF, 14 Dec 2026: "meaningful swing: kam se kam 5-8 candles ka clear move"): the same leg's
+    length in candles (fib_up_len / fib_dn_len: from its start swing to its end swing) and size in ATRs (fib_up_size /
+    fib_dn_size: the leg / ATR 14 at the leg's end), so a rule can ask for a meaningful swing. fib_up / fib_dn unchanged."""
     sh, sl, shi, sli = _swings(h, l, 3)
     m = len(c)
     fu, fd = np.full(m, np.nan), np.full(m, np.nan)
+    ul, us, dl, ds = (np.full(m, np.nan) for _ in range(4))
+    atr = _atr(h, l, c)
     his, los = [], []                                       # confirmed swings in order: (index, value)
     for t in range(m):
         if shi[t] >= 0 and (not his or his[-1][0] != shi[t]):
@@ -314,14 +319,20 @@ def ind_fib(o, h, l, c):
             los.append((int(sli[t]), sl[t]))
         if his and los:
             ih, H = his[-1]
-            before = [v for i, v in los if i < ih]
-            if before and H > before[-1]:
-                fu[t] = (H - c[t]) / (H - before[-1])
+            before = [(i, v) for i, v in los if i < ih]
+            if before and H > before[-1][1]:
+                fu[t] = (H - c[t]) / (H - before[-1][1])
+                ul[t] = ih - before[-1][0]
+                if np.isfinite(atr[ih]) and atr[ih] > 0:
+                    us[t] = (H - before[-1][1]) / atr[ih]
             il, L = los[-1]
-            before = [v for i, v in his if i < il]
-            if before and before[-1] > L:
-                fd[t] = (c[t] - L) / (before[-1] - L)
-    return {"fib_up": fu, "fib_dn": fd}
+            before = [(i, v) for i, v in his if i < il]
+            if before and before[-1][1] > L:
+                fd[t] = (c[t] - L) / (before[-1][1] - L)
+                dl[t] = il - before[-1][0]
+                if np.isfinite(atr[il]) and atr[il] > 0:
+                    ds[t] = (before[-1][1] - L) / atr[il]
+    return {"fib_up": fu, "fib_dn": fd, "fib_up_len": ul, "fib_up_size": us, "fib_dn_len": dl, "fib_dn_size": ds}
 
 
 def ind_st(o, h, l, c):
@@ -609,6 +620,10 @@ WORDS = {
     "frac_brk": ("close broke the last Williams fractal (4/4) high (+1) / low (-1)", ""),
     "fib_up": ("Fibonacci retracement of the last up swing (0 at its high, 0.5 halfway, 1 back at its low)", ""),
     "fib_dn": ("Fibonacci retracement of the last down swing (0 at its low, 1 back at its high)", ""),
+    "fib_up_len": ("candles in the last up swing (its start swing low to its swing high; 3.71 'meaningful swing')", ""),
+    "fib_up_size": ("the last up swing's size in ATRs (14) at its high", "ATR"),
+    "fib_dn_len": ("candles in the last down swing (its start swing high to its swing low)", ""),
+    "fib_dn_size": ("the last down swing's size in ATRs (14) at its low", "ATR"),
     "st73": ("Supertrend 7,3 direction (carried over days)", ""), "st73_x": ("Supertrend 7,3 flipped on this candle (+1 up, -1 down)", ""),
     "e921_x": ("EMA 9 crossed EMA 21 on this candle (+1 up, -1 down)", ""), "e921_age": ("candles since the last EMA 9/21 cross (+ up, - down)", ""),
     "ema5_side": ("whole candle above EMA 5 (+1) / below (-1), touching it (0)", ""),

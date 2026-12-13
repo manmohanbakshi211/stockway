@@ -1,0 +1,578 @@
+{
+ "stockway_pack": 1,
+ "id": "fibonacci_golden_pocket",
+ "version": 1,
+ "made": "2026-12-14",
+ "name": "Fibonacci golden pocket (Sampati PDF): GP, CHoCH, order block confluence, with controls",
+ "source": "Sampati Trading Academy 'The Fibonacci Trading Guide' (10 pages, XAUUSD / forex examples), shared by Mandeep on 14 Dec 2026",
+ "about": "The PDF's process on our 5-min and 30-min charts: a meaningful swing (5+ candles, 2+ ATRs; 3.71 facts fib_*_len / fib_*_size), the price back in the golden pocket (0.618-0.65; up to 0.786 for the confirmed versions), a change of character back the swing's way (smc_choch) and an order block touched in the last hour as the demand / supply zone (smc_ob_recent). Controls: the zone without confirmation, and the same confirmation at 0.786-1.0. Stop below the structure (the last swing), targets 1.6R / 2R or the day. Study before the file (16 recorded days, 224 symbols, spot, 1-min CHoCH): the golden pocket alone -0.014R (win 42% vs 38% needed), no better than 0.382 / 0.5; with CHoCH -0.003R; with CHoCH and an order block +0.070R (n 888, both halves +), but 0.786 with the same +0.058R: the order block and CHoCH carry it, not the 0.618. Every strategy is on trial: Lab on recorded days it never saw + the test bench; nothing reaches alerts or paper accounts without passing and Mandeep's say-so.",
+ "exits": {
+  "swing1_6r": {
+   "stop": [
+    "swing"
+   ],
+   "target_r": 1.6
+  },
+  "swing2r": {
+   "stop": [
+    "swing"
+   ],
+   "target_r": 2
+  },
+  "swing_day": {
+   "stop": [
+    "swing"
+   ]
+  }
+ },
+ "strategies": [
+  {
+   "name": "GP touch, no confirmation (control) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "fib_up_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_up_5m",
+     "<",
+     0.65
+    ],
+    [
+     "fib_up_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_up_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF says never buy the zone blindly: this is the control. 5-min leg of 5+ candles and 2+ ATRs, close inside 0.618-0.65."
+  },
+  {
+   "name": "GP then CHoCH (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "fib_up_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_up_5m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_up_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_up_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "PDF steps 1-7: the price reaches the golden pocket (close 0.618-0.786 of a meaningful 5-min swing), then within 30 minutes a change of character back the swing's way. Stop below the structure (last swing).",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      ">",
+      0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "GP + CHoCH + order block (full checklist) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "fib_up_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_up_5m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_up_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_up_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF's confluence: golden pocket + an order block touched in the last hour (the demand zone) + a change of character. Study on 16 recorded days (spot, 1-min CHoCH): +0.070R on 888 cases, both halves positive, luck p 0.13 before the best-of-N correction.",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      ">",
+      0.5
+     ],
+     [
+      "smc_ob_recent",
+      ">",
+      0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "0.786 + CHoCH + order block (control) (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "fib_up_5m",
+     ">",
+     0.786
+    ],
+    [
+     "fib_up_5m",
+     "<",
+     1.0
+    ],
+    [
+     "fib_up_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_up_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Same as the full checklist at the deeper 0.786-1.0 zone: if this does as well, the edge is the order block and CHoCH, not the golden pocket (study: +0.058R vs +0.070R).",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      ">",
+      0.5
+     ],
+     [
+      "smc_ob_recent",
+      ">",
+      0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "30m GP + 5m CHoCH + order block (call)",
+   "dir": 1,
+   "conds": [
+    [
+     "fib_up_30m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_up_30m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_up_len_30m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_up_size_30m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF's higher / lower timeframe: the golden pocket of a meaningful 30-min swing, the change of character on the 5-min chart.",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      ">",
+      0.5
+     ],
+     [
+      "smc_ob_recent",
+      ">",
+      0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "GP touch, no confirmation (control) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "fib_dn_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_dn_5m",
+     "<",
+     0.65
+    ],
+    [
+     "fib_dn_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_dn_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF says never buy the zone blindly: this is the control. 5-min leg of 5+ candles and 2+ ATRs, close inside 0.618-0.65."
+  },
+  {
+   "name": "GP then CHoCH (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "fib_dn_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_dn_5m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_dn_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_dn_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "PDF steps 1-7: the price reaches the golden pocket (close 0.618-0.786 of a meaningful 5-min swing), then within 30 minutes a change of character back the swing's way. Stop below the structure (last swing).",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      "<",
+      -0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "GP + CHoCH + order block (full checklist) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "fib_dn_5m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_dn_5m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_dn_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_dn_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF's confluence: golden pocket + an order block touched in the last hour (the demand zone) + a change of character. Study on 16 recorded days (spot, 1-min CHoCH): +0.070R on 888 cases, both halves positive, luck p 0.13 before the best-of-N correction.",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      "<",
+      -0.5
+     ],
+     [
+      "smc_ob_recent",
+      "<",
+      -0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "0.786 + CHoCH + order block (control) (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "fib_dn_5m",
+     ">",
+     0.786
+    ],
+    [
+     "fib_dn_5m",
+     "<",
+     1.0
+    ],
+    [
+     "fib_dn_len_5m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_dn_size_5m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "Same as the full checklist at the deeper 0.786-1.0 zone: if this does as well, the edge is the order block and CHoCH, not the golden pocket (study: +0.058R vs +0.070R).",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      "<",
+      -0.5
+     ],
+     [
+      "smc_ob_recent",
+      "<",
+      -0.5
+     ]
+    ],
+    "within": 6
+   }
+  },
+  {
+   "name": "30m GP + 5m CHoCH + order block (put)",
+   "dir": -1,
+   "conds": [
+    [
+     "fib_dn_30m",
+     ">",
+     0.618
+    ],
+    [
+     "fib_dn_30m",
+     "<",
+     0.786
+    ],
+    [
+     "fib_dn_len_30m",
+     ">",
+     4.5
+    ],
+    [
+     "fib_dn_size_30m",
+     ">",
+     2.0
+    ]
+   ],
+   "win": [
+    30,
+    330
+   ],
+   "exit": [
+    "swing1_6r",
+    "swing2r",
+    "swing_day",
+    "std"
+   ],
+   "syms": [
+    "NIFTY",
+    "BANKNIFTY"
+   ],
+   "max_day": 1,
+   "note": "The PDF's higher / lower timeframe: the golden pocket of a meaningful 30-min swing, the change of character on the 5-min chart.",
+   "then": {
+    "conds": [
+     [
+      "smc_choch",
+      "<",
+      -0.5
+     ],
+     [
+      "smc_ob_recent",
+      "<",
+      -0.5
+     ]
+    ],
+    "within": 6
+   }
+  }
+ ],
+ "cannot_test": [
+  {
+   "idea": "Demand zone as its own zone (an area of strong earlier buying)",
+   "needs": "nothing new for now: the order block (smc_ob_recent) stands in for it, as the PDF pairs them"
+  },
+  {
+   "idea": "Buying reaction candle (strong bullish candle / wick rejection) at the zone",
+   "needs": "nothing new: the candle facts exist (live/candles.py); a version with them comes after the first Lab read"
+  },
+  {
+   "idea": "Target = the swing high (0%) exactly",
+   "needs": "a target at the swing's own extreme (the Lab has R multiples: 1.6R is about the swing high from 0.618 with the stop at the swing low)"
+  },
+  {
+   "idea": "Risk 1-2% per trade",
+   "needs": "nothing: the five accounts already size to 1% of the capital at the chart stop (3.56)"
+  }
+ ]
+}
