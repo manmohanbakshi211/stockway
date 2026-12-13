@@ -185,6 +185,14 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
         ch, cm = (int(x) for x in str(_dr.cfg().get("check") or "09:45").split(":"))
         chk_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(ch, cm), IST).timestamp()
 
+    deltas, regwin = {}, {}
+    if "delta" in kinds:                                  # 3.61: each 5-minute footprint candle's delta (live/effort.py)
+        from . import effort as _ef
+        deltas = _ef.candle_deltas(data_dir, day)
+    if "regime" in kinds:                                 # 3.61: each half-hour window's regime (live/regime.py)
+        from . import regime as _rg
+        regwin = _rg.windows_for(data_dir, source, day)
+
     def wait_ts(chs):
         wh, wm = (int(x) for x in str(chs.get("until") or "09:45").split(":"))
         return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(wh, wm), IST).timestamp()
@@ -228,6 +236,21 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
                 on = rd.get("read") == "trend" and int(rd.get("dir") or 0) == d and float(r["entry_ts"]) >= chk_ts
                 res[name] = round(all_trail if on else real, 2)
                 notes[name] = "trail (door: trend)" if on else ("own exit" if rd.get("door") else "own exit (no door read)")
+                continue
+            if kind == "delta":                    # 3.61: not taken when the last closed 5-minute candle before the
+                cs = [dl for st_, dl in deltas.get(r["sym"], []) if st_ + 300 <= float(r["entry_ts"])]   # entry had
+                if not cs:                                                                    # delta against it
+                    res[name], notes[name] = round(real, 2), "taken (no footprint)"
+                    continue
+                against = cs[-1] * d < -float(chs.get("min_abs", 0))
+                res[name] = 0.0 if against else round(real, 2)
+                notes[name] = f"skipped (delta {cs[-1]:+,.0f})" if against else f"taken (delta {cs[-1]:+,.0f})"
+                continue
+            if kind == "regime":                   # 3.61: trail the whole trade when its symbol's last half hour
+                ws = [w for w in regwin.get(r["sym"], []) if w[0] <= float(r["entry_ts"])]   # was trending its way
+                on = bool(ws) and ws[-1][1] == "trending" and int(ws[-1][2] or 0) == d
+                res[name] = round(all_trail if on else real, 2)
+                notes[name] = "trail (trending)" if on else (f"own exit ({ws[-1][1]})" if ws else "own exit (no regime read)")
                 continue
             if kind == "gap_wait":                 # 3.60: no buy before `until` when the symbol opened with a big gap
                 gap = rd.get("gap_pct")
@@ -330,8 +353,8 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
 def build_all(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:
     """3.60: the after-close shadow tests in order: opening doors (live/doors.py), effort vs result (live/effort.py),
     then the exit shadow (which uses the doors). Each runs on its own: one failing does not stop the others."""
-    from . import doors as _dr, effort as _ef
-    for name, fn in (("Doors", _dr.build), ("Effort vs result", _ef.build)):
+    from . import doors as _dr, effort as _ef, regime as _rg
+    for name, fn in (("Doors", _dr.build), ("Regime", _rg.build), ("Effort vs result", _ef.build)):
         try:
             fn(data_dir, source, log, today)
         except Exception as e:

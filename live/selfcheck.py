@@ -585,11 +585,16 @@ def static_checks(cfg: dict | None = None) -> list:
         d60, e60 = _dr60.cfg(), _ef60.cfg()
         ok60 = bool(d60.get("on")) and str(d60.get("check", "")).count(":") == 1 and 0 < float(d60.get("value_area", 0)) < 1 \
             and bool(e60.get("on")) and float(e60.get("z_min", 0)) > 0 and int(e60.get("tf", 0)) in (1, 3, 5, 15)
+        from . import regime as _rg61                       # 3.61: clustering regime, walk-forward
+        r61 = _rg61.cfg()
+        ok60 = ok60 and bool(r61.get("on")) and int(r61.get("k", 0)) >= 2 and int(r61.get("min_train_days", 0)) >= 1 \
+            and "regime" in {str((v or {}).get("kind")) for v in (c59.get("challengers") or {}).values()}
         out.append(_c("exit_shadow", "Shadow tests after the close: the five accounts' trades with other exits (half book · "
-                                     "half trail, all trail, doors) and the gap-day wait; opening doors; effort vs result "
-                                     "(3.59, 3.60)", ok59 and ok60,
+                                     "half trail, all trail, doors, regime) and the gap-day / delta gates; opening doors; "
+                                     "clustering regime; effort vs result (3.59, 3.60, 3.61)", ok59 and ok60,
                       f"{len(acc59)} accounts, challengers {', '.join(c59.get('challengers') or {})}, trail style "
-                      f"{c59.get('style')} (main account's exit: {ex59}); doors read at {d60.get('check')}; effort z "
+                      f"{c59.get('style')} (main account's exit: {ex59}); doors read at {d60.get('check')}; regime k={r61.get('k')} "
+                      f"on {r61.get('window_min')}-minute windows; effort z "
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))

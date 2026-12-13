@@ -190,6 +190,26 @@ def day_signals(data_dir, day: str, c: dict | None = None) -> list:
     return out
 
 
+def candle_deltas(data_dir, day: str, c: dict | None = None) -> dict:
+    """3.61: {symbol: [(start epoch, delta), ...]} of the day's 5-minute footprint candles (a stock itself, an index's
+    near-month futures), for the exit shadow's delta gate."""
+    from . import footprint as FP
+    c = c or cfg()
+    f = Path(data_dir) / FP.FOLDER / f"{day}.npz"
+    if not f.exists():
+        return {}
+    bk = FP.Book.load(f)
+    out = {}
+    for key in sorted(bk.names):
+        if key.startswith(FP.MARKET):
+            continue
+        sym = (bk.names.get(key) or (key,))[0]
+        got = _instrument(bk, key, c)
+        if got:
+            out[sym] = [(float(x["t"]), float(x.get("delta") or 0)) for x in got[0]]
+    return out
+
+
 def summarise(rows: list) -> dict:
     def st(xs):
         xs = [x for x in xs if x.get("r") is not None]

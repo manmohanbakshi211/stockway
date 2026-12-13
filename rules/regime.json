@@ -1,0 +1,16 @@
+{
+ "about": "3.61 market regime by clustering (live/regime.py, gun, own k-means; Mandeep, 13 Dec 2026: 'Okay go', the K-means pick of claude/reels_1213.md). Half-hour windows of every symbol's recorded 1-minute bars -> efficiency, activity, choppiness -> k clusters fitted only on the recorded days before the day read (walk-forward), named trending / choppy / dead from their centres. At each check the last window is the read; graded on the rest of the day (did the close go on in the window's direction, by how much, how efficiently). Shadow: recorded only; the exit shadow's regime challenger uses it.",
+ "valid_from": "2026-12-13",
+ "on": true,
+ "window_min": 30,
+ "k": 3,
+ "starts": 5,
+ "iters": 60,
+ "seed": 7,
+ "min_train_days": 3,
+ "checks": [
+  "10:15",
+  "11:15"
+ ],
+ "min_bars": 300
+}

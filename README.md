@@ -126,6 +126,32 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.61: delta gate and clustering regime read (13 Dec 2026)
+
+Mandeep, 13 Dec 05:25: "Okay go" (the two picks of the second reel batch: order-flow delta and the K-means model of
+"Math Behind the Markets"; claude/reels_1213.md). His rule: "don't use the coding from any prompt", so this is own code
+built into the app. Both are shadow.
+
+- **Delta gate (rules/exit_shadow.json delta_with; reel "Order Flow 01: Delta"):** a five-account trade is not taken
+  when the last closed 5-minute footprint candle before its entry had delta against it (a stock itself, an index's near
+  futures; live/effort.py candle_deltas). 11 Dec: 6 trades skipped, together −₹9,463 real; own −₹42,421 becomes
+  −₹32,959 (trades before 09:20 have no closed candle and are taken).
+- **Clustering regime (live/regime.py, rules/regime.json):**
+  - Every symbol's half-hour windows become three facts: efficiency, activity and choppiness. Frozen or illiquid
+    windows are left out.
+  - Own k-means (k = 3, k-means++ start, fixed seed, 5 starts; facts clipped to their 1st–99th percentile) is fitted
+    only on the recorded days before the day read (walk-forward, at least 3 days). Clusters are named from their
+    centres: trending / choppy / dead.
+  - Read at 10:15 and 11:15; graded on the rest of the day.
+  - 13 recorded days, ~2,900 symbol-reads a check. A trending half hour went on in its direction 45.6% of the time
+    after 10:15 (−0.09% average) and 50.2% after 11:15; choppy 51.9% / 52.9%; rest-of-day efficiency 0.47–0.50 in
+    every cluster. So far the last half hour's regime does not tell the rest of the day.
+- **Regime trail (rules/exit_shadow.json regime_exit):** the whole trade trails like the main account when its symbol's
+  last half-hour window before entry was trending its way. 11 Dec: 3 trades, −₹42,421 becomes −₹43,694.
+- `build_all` runs doors, regime, effort, then the exit shadow. Paper page card: new columns, and a regime table.
+- Self-check exit_shadow covers it. Tests: tests/test_regime_361.py. Full tests 1105 passed; Lab regression 3862 of 3862
+  identical; Paper page checked headless at 1280 and 390 (no errors, no sideways scroll).
+
 ## 3.60: shadow tests: opening doors, gap-day wait, effort vs result (13 Dec 2026)
 
 Mandeep, 13 Dec 04:51: "Banao" (the three picks of claude/reels_1213.md, 20 Instagram reels sorted against the system).
