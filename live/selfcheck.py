@@ -598,6 +598,22 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.66: gun pieces in one home each
+        import inspect as _in66
+        from . import ta as _ta66, session as _ss66, closes as _cl66, candles as _cd66, effort as _ef66, linesmith as _ls66, \
+            fortune as _ft66, doors as _dr66
+        ok66 = all(hasattr(_ta66, f) for f in ("true_range", "atr", "atr_rolling", "atr_trailing", "atr_before", "atr_last")) \
+            and "atr_rolling" in _in66.getsource(_cd66.atr) and "atr_trailing" in _in66.getsource(_ef66._atr) \
+            and "atr_last" in _in66.getsource(_ls66._atr) and "atr_before" in _in66.getsource(_ft66.atr_before) \
+            and hasattr(_ss66, "bounds") and hasattr(_ss66, "prev_session") and _dr66.prev_session is _ss66.prev_session \
+            and hasattr(_cl66, "prev_closes")
+        out.append(_c("gun_homes", "Gun pieces in one home each: the true range and ATR variants (live/ta.py), the session "
+                                   "window and the previous session (the calendar, live/session.py), the previous close "
+                                   "for every gap (live/closes.py) (3.66)", ok66,
+                      "same numbers as before on regular days; a special session (Muhurat) now uses its own hours in the "
+                      "recorded-day readers; the Lab keeps its own Wilder ATR (lab/exits.py)"))
+    except Exception as e:
+        out.append(_c("gun_homes", "Gun pieces in one home each", False, f"could not load: {e}"))
     try:                                                  # 3.65: pieces on their pages, Activity, wording
         from . import activity as _ac65
         js65 = (Path(__file__).resolve().parents[1] / "webapp" / "static" / "live.js").read_text()
@@ -651,7 +667,7 @@ def static_checks(cfg: dict | None = None) -> list:
         ok62 = bool(c62.get("on")) and str(c62.get("provisional_from", "")) >= "15:40" \
             and "09:15" < str(c62.get("official_from", "")) < "15:30" \
             and "_cl.snapshot(self, day, now)" in e62 and '("closes_official", today)' in e62 \
-            and d62.count("_cl.apply_last_close(") >= 3 and "_cl.close_for(data_dir, prev, s)" in _in62.getsource(_dr62)
+            and d62.count("_cl.apply_last_close(") >= 3 and "_cl.prev_closes(data_dir, source, day)" in _in62.getsource(_dr62)
         out.append(_c("closes", "Closing prices match the exchange: the close after the closing auction (15:30-15:40) "
                                 "the same evening, the broker's official previous close the next morning; used by the "
                                 "chart, the Live page's last session and the opening doors (3.62)", ok62,

@@ -45,13 +45,8 @@ def cfg() -> dict:
 
 
 def _atr(h, l, c, n=14):
-    pc = np.r_[c[0], c[:-1]]
-    tr = np.maximum(h - l, np.maximum(abs(h - pc), abs(l - pc)))
-    out = np.full(len(tr), np.nan)
-    for i in range(len(tr)):
-        if i >= 2:
-            out[i] = tr[max(0, i - n + 1):i + 1].mean()
-    return out
+    from .ta import atr_trailing                # 3.66: one home for the ATR (live/ta.py), same maths
+    return atr_trailing(h, l, c, n, min_bars=3)
 
 
 def find(cd: list, levels: dict, c: dict | None = None, effort: bool = True) -> list:
@@ -156,7 +151,7 @@ def day_signals(data_dir, day: str, c: dict | None = None) -> list:
     if not f.exists():
         return []
     bk = FP.Book.load(f)
-    from .doors import prev_session
+    from .session import prev_session
     yb = None
     fy = Path(data_dir) / FP.FOLDER / f"{prev_session(dt.date.fromisoformat(day)).isoformat()}.npz"
     if fy.exists():

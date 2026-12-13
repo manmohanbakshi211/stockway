@@ -69,6 +69,28 @@ def session(day: dt.date) -> dict | None:
     return _mk(day, "regular", "Regular session", r)
 
 
+def prev_session(day: dt.date) -> dt.date:
+    """3.66 (moved from live/doors.py; claude/fit_audit_1213.md item 10): the last NSE session before `day`."""
+    d = day - dt.timedelta(days=1)
+    for _ in range(15):
+        if session(d) is not None:
+            return d
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def bounds(day) -> tuple[float, float]:
+    """3.66 (item 9): epoch seconds of `day`'s trading window (open, close) from the calendar: a special session keeps
+    its own hours; a day the calendar calls shut (a test day, a recording of an odd day) gets the regular hours."""
+    d = day if isinstance(day, dt.date) else dt.date.fromisoformat(str(day)[:10])
+    s = session(d)
+    if s is None:
+        r = cfg().get("regular") or DEFAULT["regular"]
+        s = {"open": dt.datetime.combine(d, _t(r.get("open") or "09:15"), IST),
+             "close": dt.datetime.combine(d, _t(r.get("close") or "15:30"), IST)}
+    return s["open"].timestamp(), s["close"].timestamp()
+
+
 def era(day: dt.date) -> dict:
     """3.48: the exchange's timings valid on `day` (rules/market_calendar.json "eras", each from its date until the next):
     fo_close, expiring_index_close, cash_close, cas_stocks_close, cas [from, to] or None, settlement, source."""

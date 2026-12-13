@@ -69,7 +69,8 @@ def theta_pct_bs(spot, strike, expiry: str, ts: float, iv_pct, side: str, premiu
     spot, strike, iv = _num(spot), _num(strike), _num(iv_pct)
     if not spot or not strike or not iv or not expiry:
         return None
-    end = dt.datetime.combine(dt.date.fromisoformat(str(expiry)[:10]), dt.time(15, 30), IST).timestamp()
+    from .session import bounds                # 3.66: the expiry day's close from the calendar
+    end = bounds(str(expiry)[:10])[1]
     T = max(end - ts, 3600.0) / (365 * 86400)
     px, _d, _g, th, _v = bs(spot, strike, T, (iv / 100 if iv >= 3 else iv), "CE" if side == "CE" else "PE")
     prem = _num(premium) or px

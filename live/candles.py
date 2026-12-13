@@ -34,12 +34,11 @@ def _roll(x, n, fn):
 
 def atr(h, l, c, n=14):
     """Average true range over the last n bars (a plain mean; fewer bars at the start of the day)."""
+    from .ta import atr_rolling                 # 3.66: one home for the ATR (live/ta.py), same maths
     h, l, c = _arr(h, l, c)
     if not len(c):
         return c
-    pc = np.r_[np.nan, c[:-1]]
-    tr = np.nanmax(np.vstack([h - l, np.abs(h - pc), np.abs(l - pc)]), axis=0)
-    return _roll(tr, n, np.nanmean)
+    return atr_rolling(h, l, c, n)
 
 
 def shape(o, h, l, c) -> dict:

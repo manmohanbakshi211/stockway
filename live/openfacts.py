@@ -28,6 +28,7 @@ import numpy as np
 
 RULES = Path(__file__).resolve().parents[1] / "rules" / "open_facts.json"
 DIR, FILE = "open_facts", "open_facts.json"
+DAY_V = 2                     # 3.66: day files made before the one previous close (closes.prev_closes) are made again
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 DEFAULT = {"on": True, "first_min": 15, "big_ratio": 1.25, "small_ratio": 0.8, "min_days": 3, "lookback": 20,
            "big_rest": 1.3, "gap_bins": [0.3, 0.6, 1.0], "fill_within": 60, "min_gap": 0.02,
@@ -43,17 +44,19 @@ def cfg() -> dict:
 
 
 def _t915(day: str) -> float:
-    return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
+    from .session import bounds                # 3.66: the day's open from the calendar
+    return bounds(day)[0]
 
 
 def _bars(data_dir, source: str, day: str):
     import pandas as pd
+    from .session import bounds
     f = Path(data_dir) / "recordings" / f"{source}_{day}_bars.parquet"
     if not f.exists():
         return None
     b = pd.read_parquet(f, columns=["sym", "t", "o", "h", "l", "c"])
-    t0 = _t915(day)
-    return b[(b.t >= t0) & (b.t < t0 + 375 * 60) & (b.c > 0)].sort_values("t")
+    t0, t1 = bounds(day)
+    return b[(b.t >= t0) & (b.t < t1) & (b.c > 0)].sort_values("t")
 
 
 def _vix_open(data_dir, source: str, day: str, key: str) -> float | None:
@@ -72,18 +75,20 @@ def _vix_open(data_dir, source: str, day: str, key: str) -> float | None:
 def day_facts(data_dir, source: str, day: str, c: dict | None = None) -> dict:
     """{"syms": {sym: facts}, "vix": VIX at the open, "prev": previous session (when recorded)}."""
     from . import closes as _cl
-    from .doors import prev_session
+    from .session import prev_session
     c = c or cfg()
     b = _bars(data_dir, source, day)
     if b is None or not len(b):
         return {}
     prev = prev_session(dt.date.fromisoformat(day)).isoformat()
     pb = _bars(data_dir, source, prev)
-    pclose = {}
-    if pb is not None and len(pb):
+    pclose, psrc = {}, {}
+    if pb is not None and len(pb):                     # last resort: the previous session's last recorded 1-minute close
         for s, g in pb.groupby("sym"):
             if len(g) >= 300:
-                pclose[s] = float(_cl.close_for(data_dir, prev, s) or g.c.iloc[-1])
+                pclose[s], psrc[s] = float(g.c.iloc[-1]), "last 1-minute close"
+    for s, (px, where) in _cl.prev_closes(data_dir, source, day).items():   # 3.66: official / auction / feed first
+        pclose[s], psrc[s] = px, where
     t0 = _t915(day)
     t_first = t0 + 60 * int(c["first_min"])
     out = {}
@@ -101,14 +106,14 @@ def day_facts(data_dir, source: str, day: str, c: dict | None = None) -> dict:
         pc = pclose.get(s)
         if pc:
             gap = (o / pc - 1) * 100
-            f.update(pc=round(pc, 2), gap=round(gap, 4))
+            f.update(pc=round(pc, 2), gap=round(gap, 4), pc_from=psrc.get(s))
             if abs(gap) >= float(c["min_gap"]):
                 hit = (L <= pc) if gap > 0 else (H >= pc)
                 f["filled"] = bool(hit.any())
                 f["fill_min"] = round((T[np.argmax(hit)] - t0) / 60) if hit.any() else None
                 f["kept"] = bool(np.sign(C[-1] - o) == np.sign(gap))
         out[s] = f
-    return {"syms": out, "vix": _vix_open(data_dir, source, day, str(c["vix_key"])), "prev": prev if pclose else None}
+    return {"syms": out, "vix": _vix_open(data_dir, source, day, str(c["vix_key"])), "prev": prev if pclose else None, "v": DAY_V}
 
 
 def _days(data_dir, source: str) -> list:
@@ -235,8 +240,10 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
             f = d / f"{source}_{day}.json"
             if f.exists() and day != today:
                 try:
-                    days[day] = json.loads(f.read_text())
-                    continue
+                    x = json.loads(f.read_text())
+                    if x.get("v") == DAY_V:
+                        days[day] = x
+                        continue
                 except Exception:
                     pass
             try:

@@ -126,6 +126,30 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.66: gun pieces in one home each (13 Dec 2026)
+
+Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 8–11).
+
+- **ATR (live/ta.py):** the true range was written 9 times. Now there is one `true_range` and named variants:
+  - `atr` (rma, 10 bars): supertrend, setups
+  - `atr_rolling`: candle shapes
+  - `atr_trailing`: footprint candles
+  - `atr_before`: forecasts
+  - `atr_last`: trendlines
+
+  Each keeps the length and averaging it had; a test proves every number is the same as before. One length for all
+  would be a champion / challenger decision. The Lab keeps its own Wilder ATR (lab/exits.py) so the Lab regression
+  stays identical.
+- **Session window (live/session.py `bounds`, `prev_session`):** the recorded-day readers now take the day's window
+  from the calendar instead of a written 09:15 / 15:30: opening facts, doors, regime, effort, closes, the Greek check,
+  the exit shadow. Regular days give the same numbers; a special session (the 8 Nov Muhurat, 14:20–15:40) now uses
+  its own hours. `prev_session` moved from the doors (a bullet) to the calendar; the doors still export it.
+- **One previous close for every gap (live/closes.py `prev_closes`):** first the saved official close, then the close
+  after the auction, then the feed's previous close read from the day's first recorded minutes, and only then the last
+  1-minute bar. Used by the opening facts and the doors, and so by the gap-day test. Days whose previous session was
+  not recorded now get a gap too. Cached day files from before are made again.
+- System & logins: "Gun pieces in one home each (3.66)".
+
 ## 3.65: each piece on its page, the Activity page complete, the old-history wording (13 Dec 2026)
 
 Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 3, 6, 7). No logic changes.

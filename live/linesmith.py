@@ -52,11 +52,8 @@ def resample5(rows: list):
 
 
 def _atr(h, l, c, n=14) -> float:
-    if len(c) < 2:
-        return float("nan")
-    pc = np.r_[c[0], c[:-1]]
-    tr = np.maximum(h - l, np.maximum(abs(h - pc), abs(l - pc)))
-    return float(np.mean(tr[-n:]))
+    from .ta import atr_last                    # 3.66: one home for the ATR (live/ta.py), same maths
+    return atr_last(h, l, c, n)
 
 
 def trendlines(rows: list, spot: float) -> list:

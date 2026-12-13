@@ -85,14 +85,8 @@ def ohlc(start, rows) -> list:
 
 def atr_before(c: np.ndarray, n=14) -> np.ndarray:
     """ATR known before each candle (mean true range of the n candles before it)."""
-    h, l, cl = c[:, 2], c[:, 3], c[:, 4]
-    pc = np.r_[cl[0], cl[:-1]]
-    tr = np.maximum(h - l, np.maximum(abs(h - pc), abs(l - pc)))
-    out = np.full(len(c), np.nan)
-    for i in range(1, len(c)):
-        w = tr[max(0, i - n):i]
-        out[i] = float(w.mean()) if len(w) else np.nan
-    return out
+    from .ta import atr_before as _ab           # 3.66: one home for the ATR (live/ta.py), same maths
+    return _ab(c[:, 2], c[:, 3], c[:, 4], n)
 
 
 def _q(xs, ps=(2.5, 16, 50, 84, 97.5)):

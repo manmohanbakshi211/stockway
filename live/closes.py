@@ -93,6 +93,39 @@ def close_for(data_dir, day: str, sym: str) -> float | None:
     return None
 
 
+def prev_closes(data_dir, source: str, day: str) -> dict:
+    """3.66 (claude/fit_audit_1213.md item 11): every symbol's previous close for `day`, the same for every reader
+    (opening facts, doors, gap tests): {sym: (price, where)}. In order: the saved official close of the previous
+    session, else its close after the auction, else the feed's previous close read from `day`'s first recorded minutes
+    (price / (1 + day change)). A reader with neither falls back to its own last 1-minute close."""
+    import pyarrow.parquet as pq
+    from .session import bounds, prev_session
+    prev = prev_session(dt.date.fromisoformat(str(day)[:10])).isoformat()
+    d = load_day(data_dir, prev)
+    out = {s: (float(v), "auction close") for s, v in (d.get("provisional") or {}).items() if v}
+    out.update({s: (float(v), "official close") for s, v in (d.get("official") or {}).items() if v})
+    f = Path(data_dir) / "recordings" / f"{source}_{day}_metrics.parquet"
+    if f.exists():
+        try:
+            t0 = bounds(day)[0]
+            t = pq.read_table(f, columns=["ts", "sym", "data"], filters=[("ts", ">=", t0), ("ts", "<", t0 + 180)]).to_pandas()
+            for s, g in t.sort_values("ts").groupby("sym"):
+                if s in out:
+                    continue
+                for raw in g["data"]:
+                    try:
+                        dd = json.loads(raw) if isinstance(raw, str) else raw
+                        ch, sp = dd.get("chg_pct"), dd.get("spot")
+                        if ch not in (None, 0, 0.0) and sp:
+                            out[s] = (round(float(sp) / (1 + float(ch) / 100), 2), "feed's previous close")
+                            break
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+    return out
+
+
 def source_for(data_dir, day: str, sym: str) -> str | None:
     d = load_day(data_dir, day)
     if (d.get("official") or {}).get(sym):
@@ -130,7 +163,8 @@ def apply_days(rows: list, data_dir, sym: str) -> list:
 def _app_close(engine, sym: str, day: dt.date) -> float | None:
     """The app's own close: the last 1-minute bar before 15:30 of the live feed."""
     try:
-        t1530 = dt.datetime.combine(day, dt.time(15, 30), IST).timestamp()
+        from .session import bounds            # 3.66: the session's close from the calendar
+        t1530 = bounds(day)[1]
         rows = [r for r in engine.charts.today_bars(sym) if r[0] < t1530
                 and dt.datetime.fromtimestamp(r[0], IST).date() == day]
         return float(rows[-1][4]) if rows else None
@@ -168,10 +202,11 @@ def capture_official(engine, today: dt.date) -> int:
     """The next session: the feed's previous close (cp) of every underlying = the official close of the last session."""
     if not cfg().get("on", True) or not getattr(engine, "uni", None) or not getattr(engine, "state", None):
         return 0
-    from .doors import prev_session
+    from .session import prev_session
     prev = prev_session(today).isoformat()
     off = {}
-    t0 = dt.datetime.combine(today, dt.time(9, 15), IST).timestamp()
+    from .session import bounds                # 3.66: the session's open from the calendar
+    t0 = bounds(today)[0]
     for sym, u in engine.uni.underlyings.items():
         i = engine.state.get(u.key)
         if i is not None and i.cp and (i.t or 0) >= t0:      # ticked this session: cp is the last session's close
@@ -202,9 +237,10 @@ def from_recording(data_dir, source: str, day: str, key_sym: dict, c: dict | Non
     app = {}
     fb = rec / f"{source}_{day}_bars.parquet"
     if fb.exists() and prov:
-        t1530 = dt.datetime.combine(d0, dt.time(15, 30), IST).timestamp()
+        from .session import bounds
+        t915, t1530 = bounds(d0)
         b = pd.read_parquet(fb, columns=["sym", "t", "c"])
-        b = b[b.sym.isin(set(prov)) & (b.t < t1530) & (b.t >= t1530 - 6.5 * 3600)].sort_values("t")
+        b = b[b.sym.isin(set(prov)) & (b.t < t1530) & (b.t >= t915)].sort_values("t")
         app = {s: round(float(v), 2) for s, v in b.groupby("sym").c.last().items()}
     return {"provisional": prov, "app": app} if prov else {}
 

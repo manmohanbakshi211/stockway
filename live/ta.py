@@ -63,10 +63,67 @@ def rsi(c, n=14):
     return r
 
 
+def true_range(h, l, c, first: str = "c0"):
+    """3.66 (claude/fit_audit_1213.md item 8): the one true range of the app's live side. The first bar's previous
+    close is its own close ("c0") or unknown ("nan": the bar's own range)."""
+    h, l, c = (np.asarray(x, dtype=float) for x in (h, l, c))
+    if not len(c):
+        return c
+    if first == "nan":
+        pc = np.r_[np.nan, c[:-1]]
+        return np.nanmax(np.vstack([h - l, np.abs(h - pc), np.abs(l - pc)]), axis=0)
+    pc = np.r_[c[0], c[:-1]]
+    return np.maximum(h - l, np.maximum(np.abs(h - pc), np.abs(l - pc)))
+
+
+# The ATR variants the live side uses (3.66: one home; each keeps the length and averaging it always had, so every
+# number stays the same; choosing one length for all is a champion / challenger decision, not a refactor).
 def atr(h, l, c, n=10):
-    pc = np.concatenate([[c[0]], c[:-1]]) if len(c) else c
-    tr = np.maximum(h - l, np.maximum(abs(h - pc), abs(l - pc)))
-    return rma(tr, n)
+    """Wilder-style running average (rma) of the true range: supertrend, chart setups."""
+    if not len(c):
+        return np.asarray(c, dtype=float)
+    return rma(true_range(h, l, c), n)
+
+
+def atr_rolling(h, l, c, n=14):
+    """Plain mean of the last n true ranges ending at each bar (fewer at the start), first bar's own range:
+    candle shapes (live/candles.py)."""
+    tr = true_range(h, l, c, first="nan")
+    if not len(tr):
+        return tr
+    pad = np.r_[np.full(n - 1, np.nan), tr]
+    w = np.lib.stride_tricks.sliding_window_view(pad, n)
+    import warnings
+    with np.errstate(invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(w, axis=1)
+
+
+def atr_trailing(h, l, c, n=14, min_bars=3):
+    """Plain mean of the last n true ranges ending at each bar, from the min_bars-th bar on (footprint candles)."""
+    tr = true_range(h, l, c)
+    out = np.full(len(tr), np.nan)
+    for i in range(len(tr)):
+        if i >= min_bars - 1:
+            out[i] = tr[max(0, i - n + 1):i + 1].mean()
+    return out
+
+
+def atr_before(h, l, c, n=14):
+    """The ATR known before each bar: mean of the n true ranges before it (forecasts that must not see the bar)."""
+    tr = true_range(h, l, c)
+    out = np.full(len(tr), np.nan)
+    for i in range(1, len(tr)):
+        w = tr[max(0, i - n):i]
+        out[i] = float(w.mean()) if len(w) else np.nan
+    return out
+
+
+def atr_last(h, l, c, n=14) -> float:
+    """One number: the mean of the last n true ranges (trendline touch tolerance)."""
+    if len(c) < 2:
+        return float("nan")
+    return float(np.mean(true_range(h, l, c)[-n:]))
 
 
 def supertrend(h, l, c, n=10, mult=3.0):

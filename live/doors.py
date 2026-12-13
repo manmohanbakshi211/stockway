@@ -96,19 +96,12 @@ def read(dr: str, px: float, p: dict) -> tuple[str, int, str]:
     return "range", 0, "balance"
 
 
-def prev_session(day: dt.date) -> dt.date:
-    from .session import session
-    d = day - dt.timedelta(days=1)
-    for _ in range(15):
-        if session(d) is not None:
-            return d
-        d -= dt.timedelta(days=1)
-    return d
+from .session import prev_session          # 3.66: lives in the calendar now (live/session.py); kept importable here
 
 
 def _session_bars(df, day: str):
-    t915 = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
-    t1530 = t915 + 375 * 60
+    from .session import bounds                # 3.66: the day's window from the calendar
+    t915, t1530 = bounds(day)
     return df[(df.t >= t915) & (df.t < t1530)].sort_values("t"), t915
 
 
@@ -126,6 +119,8 @@ def day_reads(data_dir, source: str, day: str, c: dict | None = None) -> dict:
     hh, mm = (int(x) for x in str(c.get("check") or "09:45").split(":"))
     chk = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hh, mm), IST).timestamp()
     out = {}
+    from . import closes as _cl                           # 3.66: the one previous close for every reader
+    pcs = _cl.prev_closes(data_dir, source, day)
     ygroups = {s: g for s, g in yd.groupby("sym")}
     for s, g in td.groupby("sym"):
         if s not in ygroups:
@@ -138,8 +133,7 @@ def day_reads(data_dir, source: str, day: str, c: dict | None = None) -> dict:
         p = profile(y.h.to_numpy(), y.l.to_numpy(), w, int(c.get("rows", 50)), float(c.get("value_area", 0.7)))
         if not p:
             continue
-        from . import closes as _cl                       # 3.62: the official close (after the auction) when known
-        p["c"] = round(float(_cl.close_for(data_dir, prev, s) or y.c.iloc[-1]), 2)
+        p["c"] = round(float((pcs.get(s) or (None,))[0] or y.c.iloc[-1]), 2)   # 3.62 / 3.66: official, feed, last bar
         o = float(t.o.iloc[0])
         before = t[t.t + 60 <= chk]
         if not len(before):
@@ -147,7 +141,7 @@ def day_reads(data_dir, source: str, day: str, c: dict | None = None) -> dict:
         px = float(before.c.iloc[-1])
         dr = door(o, p)
         rd, di, what = read(dr, px, p)
-        r = {"sym": s, "prev": p, "open": round(o, 2), "gap_pct": round((o / p["c"] - 1) * 100, 3), "door": dr,
+        r = {"sym": s, "prev": p, "open": round(o, 2), "gap_pct": round((o / p["c"] - 1) * 100, 3), "door": dr, "v": 2,
              "check_px": round(px, 2), "what": what, "read": rd, "dir": di,
              "by_volume": bool(float(y.v.sum()) > 0)}
         if len(t) >= int(c.get("min_bars", 300)) * 0.9:          # the whole session: grade it
@@ -208,8 +202,10 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
             f = d / f"{source}_{day}.json"
             if f.exists() and day != today:
                 try:
-                    rows += json.loads(f.read_text())
-                    continue
+                    rr0 = json.loads(f.read_text())
+                    if not rr0 or all(r.get("v") == 2 for r in rr0):    # 3.66: older files are made again (one close)
+                        rows += rr0
+                        continue
                 except Exception:
                     pass
             try:
@@ -235,7 +231,8 @@ def gaps_from_metrics(data_dir, source: str, day: str) -> dict:
     f = Path(data_dir) / "recordings" / f"{source}_{day}_metrics.parquet"
     if not f.exists():
         return {}
-    t915 = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
+    from .session import bounds                # 3.66: the day's open from the calendar
+    t915 = bounds(day)[0]
     t = pq.read_table(f, columns=["ts", "sym", "data"], filters=[("ts", ">=", t915), ("ts", "<", t915 + 180)]).to_pandas()
     out = {}
     for s, g in t.sort_values("ts").groupby("sym"):

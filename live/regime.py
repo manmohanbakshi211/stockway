@@ -68,9 +68,10 @@ def day_windows(df, day: str, c: dict | None = None) -> dict:
     close)."""
     c = c or cfg()
     w = int(c.get("window_min", 30)) * 60
-    t915 = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
+    from .session import bounds                # 3.66: the day's window from the calendar
+    t915, t_close = bounds(day)
     out = {}
-    s = df[(df.t >= t915) & (df.t < t915 + 375 * 60)]
+    s = df[(df.t >= t915) & (df.t < t_close)]
     for sym, g in s.groupby("sym"):
         g = g.sort_values("t")
         if len(g) < int(c.get("min_bars", 300)) * 0.5:

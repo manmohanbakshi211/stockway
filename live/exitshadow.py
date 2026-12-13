@@ -70,7 +70,8 @@ def due(now: dt.datetime, done: set, c: dict | None = None) -> bool:
 def _atr(bars, entry_ts: float, day: str) -> float | None:
     """The engine's rule (live/engine.py trade_plan) on the recorded 1-minute bars of the stock / index."""
     from lab import exits
-    t915 = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp()
+    from .session import bounds                # 3.66: the day's open from the calendar
+    t915 = bounds(day)[0]
     t, h, l, c = bars
     sel = (t >= t915) & (t + 60 <= entry_ts + 1)
     if sel.sum() < 5:
@@ -200,7 +201,8 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
     if "size15" in kinds:                                 # 3.63: the opening size read (live/openfacts.py)
         from . import openfacts as _of
         sizes = _of.sizes_for(data_dir, source, day)
-        size_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(9, 15), IST).timestamp() + 60 * int(_of.cfg()["first_min"])
+        from .session import bounds            # 3.66: the day's open from the calendar
+        size_ts = bounds(day)[0] + 60 * int(_of.cfg()["first_min"])
     gk, gkM = None, {}
     if "greek" in kinds:                                  # 3.63: the Greek check at entry (live/greekcheck.py)
         from . import greekcheck as gk
