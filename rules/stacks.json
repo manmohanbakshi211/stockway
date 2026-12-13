@@ -1,0 +1,28 @@
+{
+ "about": "3.70 written stacks (live/stacks.py grammar; Mandeep, 13 Dec 2026, 15:10: 'kya better new idea ban sakte hai overall replay mein test karne ke liye'). Each is a mix of the exit shadow's gates and exits (rules/exit_shadow.json), scored on every Replay Lab day's stored trades next to the five accounts' own exits. Written on 13 Dec 2026 after seeing 11 Dec (live and replayed) and the bench studies, so every day up to seen_through is in-sample for them: only days after it count as their fair test. The AI's stacks are kept apart in data/replay_ideas.json. Nothing here trades; promoting one needs it to beat the own exits on unseen days, pass the luck test, and Mandeep's say-so.",
+ "valid_from": "2026-12-14",
+ "seen_through": "2026-12-13",
+ "stacks": [
+  {"id": "s_trail_gated", "name": "Trail, with the gap and Greek gates",
+   "why": "11 Dec live: trail plus these two gates turned the five accounts' -42K into +53K",
+   "skip": [[["gap_abs", ">=", 0.6], ["time", "<", "09:45"]], [["greek_fails", ">=", 1]]], "exit": "trail"},
+  {"id": "s_trail_all_gates", "name": "Trail, with the gap, Greek and delta gates",
+   "why": "the same plus no buy against the last footprint candle's delta (3.61 study)",
+   "skip": [[["gap_abs", ">=", 0.6], ["time", "<", "09:45"]], [["greek_fails", ">=", 1]], [["delta_with", "<", 0]]], "exit": "trail"},
+  {"id": "s_gates_only", "name": "Gap and Greek gates, own exits",
+   "why": "the gates alone, to see how much of the gain is the trail",
+   "skip": [[["gap_abs", ">=", 0.6], ["time", "<", "09:45"]], [["greek_fails", ">=", 1]]], "exit": "own"},
+  {"id": "s_index_trail", "name": "Index account trails, the rest own exits",
+   "why": "11 Dec: the index account own -19K vs trail +93K live; replay +23K trailed while conviction and zones lost on the trail",
+   "exit": "trail", "accounts": ["five_index"]},
+  {"id": "s_index_trail_gated", "name": "Index account trails with the gates",
+   "why": "the index account's trail plus the two gates, the other four untouched",
+   "skip": [[["gap_abs", ">=", 0.6], ["time", "<", "09:45"]], [["greek_fails", ">=", 1]]], "exit": "trail", "accounts": ["five_index"]},
+  {"id": "s_trail_on_reads", "name": "Trail when any opening read says trend",
+   "why": "doors, regime and the opening size each switch to the trail on their own; together they catch more trend trades",
+   "trail": [[["door", "==", "trend_with"]], [["regime", "==", "with"]], [["size", "==", "big"]]], "exit": "own"},
+  {"id": "s_big_day_trail", "name": "Big opening day: everyone trails",
+   "why": "the first-15 size link (0.17): a big Nifty opening is followed by a big rest of the day 31% vs 21% after a small one",
+   "exit": "trail", "pattern": {"size": ["big"]}}
+ ]
+}

@@ -4080,6 +4080,14 @@ class LiveEngine:
             proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
         except Exception as e:
             log(f"Fusion Lab failed: {e}")
+        try:                                             # 3.70: the AI's new stacks from the replayed days, before tonight's
+            from lab import replaylab as _rl70           # replays (so those are unseen for them); one call, after a new day
+            if self.ai.enabled() and (self.cfg().get("lab") or {}).get("replay_ideas", True):
+                q70 = _rl70.ask_ideas(self.data_dir, self.ai, log=log)
+                if q70.get("why"):
+                    log(f"Replay Lab: no new AI stacks ({q70['why']})")
+        except Exception as e:
+            log(f"Replay Lab AI stacks failed: {e}")
         try:                                             # 3.69: the recorded days replayed unseen through the whole system
             from lab import proc as _p69
             _p69.run("replay_lab", self.data_dir, log=log, pause=self.lab_paused)

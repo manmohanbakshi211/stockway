@@ -1540,19 +1540,35 @@ async function pageReplayLab() {
       <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td></tr>`).join("");
   const pats = (v.patterns || []).map((p) => `<tr><td>${esc(p.pattern)}</td><td class="r">${p.days}</td><td class="r">${rs(p.actual)}</td><td>${p.best ? `${nm(p.best)} ${rs(p.best_value)}` : "–"}</td></tr>`).join("");
   const R = v.rules || {};
+  /* 3.70: every way (exit shadow branches, written stacks, the AI's stacks) against the own exits, fair days apart */
+  const byChip = (b) => `<span class="chip static">${b === "AI" ? "AI" : b === "written" ? "written" : "exit shadow"}</span>`;
+  const lk = (L) => L && L.days ? `p ${L.p_adj < 0.001 ? "<0.001" : L.p_adj}<br><small class="muted">${L.days} day${L.days === 1 ? "" : "s"}</small>` : "–";
+  const ideaRows = (v.ideas || []).map((r) => `<tr><td>${byChip(r.by)} <b>${esc(r.name || r.id)}</b>${r.words ? `<br><small class="muted">${esc(r.words)}</small>` : ""}${r.why ? `<br><small>${esc(r.why)}</small>` : ""}${r.born_day ? `<br><small class="muted">proposed ${esc(r.born_day)}</small>` : ""}</td>
+      <td class="r">${r.fair_days}${r.fair_days ? `<br><small class="muted">better ${r.fair_better} · worse ${r.fair_worse}</small>` : ""}</td>
+      <td class="r">${r.fair_days ? `${rs(r.fair)}<br><small class="muted">own ${rupees(r.fair_own)}</small>` : "–"}</td><td class="r">${lk(r.luck)}</td>
+      <td class="small">${esc(r.verdict)}</td>
+      <td class="r">${r.insample_days ? `${rs(r.insample)}<br><small class="muted">own ${rupees(r.insample_own)} · ${r.insample_days} day${r.insample_days === 1 ? "" : "s"}</small>` : "–"}</td></tr>`).join("");
+  const AIx = v.ai || {}, asks = AIx.asks || [];
+  const askLine = asks.length ? `Last asked ${esc(asks[0].day || "")}: ${asks[0].queued} new${(asks[0].rejected || []).length ? `, ${asks[0].rejected.length} refused (${esc(asks[0].rejected.slice(0, 3).map((x) => `${x.name || "?"}: ${x.why}`).join("; "))})` : ""}${asks[0].error ? ` (${esc(asks[0].error)})` : ""}.` : "Not asked yet: the first call comes the night after a day is replayed.";
+  const errs = (v.stack_errors || []).length ? `<p class="small amber">Not scored (outside the grammar): ${esc(v.stack_errors.map((x) => `${x.id}: ${x.why}`).join("; "))}</p>` : "";
   main.innerHTML = `<h1 class="page-title">Replay Lab</h1>
     <p class="lede">Each recorded day runs again through the whole system, from analysis to alerts to the five paper accounts, in its own folder. It uses the models and Lab rules the app had that morning, so the day is unseen. One analysis, many decisions: every exit and gate branch of the exit shadow on the same trades. Then a picker chooses, from earlier days only, the branch that did best on days with the same opening pattern. Paper only.</p>
     <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} replayed · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(v.snapshots[v.snapshots.length - 1])})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
     <p class="small muted">A day needs its full recording (minutes, bars and option chains) to be replayed. A day replayed with today's models is a rehearsal: shown, but not counted as a fair test. Morning snapshots start on 14 Dec 2026, so fair tests start then.</p>
     ${sc(v.unseen, "Unseen days (fair test)")}
     ${sc(v.rehearsal, "Rehearsals (today's models)")}
+    <h2>Every way against the own exits: branches, stacks and the AI's ideas</h2>
+    <p class="small">A stack mixes gates (skip a trade) and exits (own, trail, half), and can be limited to some accounts or some kinds of day. Each is scored on every replayed day's trades, without replaying. <b>Fair days</b> are unseen days the way was not written after: the written stacks count only after ${esc(String(((v.ideas || []).find((r) => r.by === "written") || {}).seen_through || "the day they were written"))}, each AI stack only on days it did not see. The luck test flips the sign of each day's difference at random; p is after the best-of-${(v.ideas || []).length} correction, so a lead under ${esc(String(R.luck_p ?? 0.05))} is hard to get by chance.</p>
+    <p class="small">The AI (deep tier) reads only the replayed days and proposes up to ${esc(String(R.ai_ideas ?? 5))} new stacks a night, one call, only after a new replayed day. ${AIx.ideas || 0} AI stack${AIx.ideas === 1 ? "" : "s"} so far. ${askLine}</p>${errs}
+    <div class="table-wrap"><table><thead><tr><th>Way</th><th class="r">Fair days</th><th class="r">Fair: way</th><th class="r">Luck</th><th>Verdict</th><th class="r">Seen days (in-sample)</th></tr></thead>
+    <tbody>${ideaRows || `<tr><td colspan="6" class="muted">No replayed day yet.</td></tr>`}</tbody></table></div>
     <h2>Day by day</h2>
     <div class="table-wrap"><table><thead><tr><th>Day</th><th>Pattern by 09:45 (${esc((R.pattern_keys || []).join(" · "))})</th><th class="r">Alerts</th><th class="r">Own exits</th><th>Picker's branch</th><th>Best in hindsight</th></tr></thead>
     <tbody>${rows || `<tr><td colspan="6" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
     <h2>By pattern</h2>
     <div class="table-wrap"><table><thead><tr><th>Pattern</th><th class="r">Days</th><th class="r">Own exits</th><th>Best branch so far</th></tr></thead>
     <tbody>${pats || `<tr><td colspan="4" class="muted">No pattern yet.</td></tr>`}</tbody></table></div>
-    <p class="note">The picker uses a pattern once ${esc(String(R.min_pattern_days))} earlier days share it, otherwise all earlier days once there are ${esc(String(R.min_days))}, otherwise the accounts' own exits. Nothing here changes what the accounts trade: promoting a branch needs it to beat the own exits on unseen days and your say-so. Rules: rules/replay_lab.json, rules/exit_shadow.json.</p>`;
+    <p class="note">The picker uses a pattern once ${esc(String(R.min_pattern_days))} earlier days share it, otherwise all earlier days once there are ${esc(String(R.min_days))}, otherwise the accounts' own exits. It never offers a stack on a day that stack was written after. Nothing here changes what the accounts trade: promoting a branch or stack needs it to beat the own exits on fair days, pass the luck test, and your say-so. Rules: rules/replay_lab.json, rules/exit_shadow.json, rules/stacks.json.</p>`;
 }
 
 /* 3.67 Day read > Today: every reading of how today's day will go, with each forecaster's record (information only) */

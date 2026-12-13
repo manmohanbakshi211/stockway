@@ -1,5 +1,5 @@
 {
- "about": "3.69 Replay Lab (lab/replaylab.py; Mandeep, 13 Dec 2026: 'live day replay ho ... pura system analysis se lekar trade tak ... system ke liye un dekha ... alag alag din dekh ke us din ya parttren ke hisab se best choose'). Each recorded day (minutes, bars and chains recorded) runs through the whole engine in its own folder (tools/replay_check.py), that day and later cut from the copy of live.db, with the models / Lab rules / verdicts of that morning (data/model_snapshots/<day>, live/snapshots.py: the files matching `snapshot`, taken once a session day; keep_snapshots kept). A day without a snapshot is a rehearsal (today's models), shown but not counted as a fair test. Then the five accounts' trades go through the exit shadow's branches; the day's pattern (pattern_keys of: gap bucket at gap_edges %, opening size big / normal / small, VIX bucket at vix_edges, the opening door) is known by 09:45; the picker takes, walk-forward, the branch that did best on earlier days with the same pattern (min_pattern_days) else on all earlier days (min_days) else the own exits. Nightly after the Fusion Lab: per_night days (per_weekend_night from Friday to Sunday), each about minutes_per_day, never past stop_before; speed = replay clock speed.",
+ "about": "3.69 Replay Lab (lab/replaylab.py; Mandeep, 13 Dec 2026: 'live day replay ho ... pura system analysis se lekar trade tak ... system ke liye un dekha ... alag alag din dekh ke us din ya parttren ke hisab se best choose'). Each recorded day (minutes, bars and chains recorded) runs through the whole engine in its own folder (tools/replay_check.py), that day and later cut from the copy of live.db, with the models / Lab rules / verdicts of that morning (data/model_snapshots/<day>, live/snapshots.py: the files matching `snapshot`, taken once a session day; keep_snapshots kept). A day without a snapshot is a rehearsal (today's models), shown but not counted as a fair test. Then the five accounts' trades go through the exit shadow's branches; the day's pattern (pattern_keys of: gap bucket at gap_edges %, opening size big / normal / small, VIX bucket at vix_edges, the opening door) is known by 09:45; the picker takes, walk-forward, the branch that did best on earlier days with the same pattern (min_pattern_days) else on all earlier days (min_days) else the own exits. Nightly after the Fusion Lab: per_night days (per_weekend_night from Friday to Sunday), each about minutes_per_day, never past stop_before; speed = replay clock speed. 3.70 (Mandeep, 13 Dec 2026, 15:10: 'kya better new idea ban sakte hai overall replay mein test karne ke liye'): each day keeps its trades with their facts at entry, so every stack (live/stacks.py: the written ones in rules/stacks.json, the AI's in data/replay_ideas.json) is scored on every replayed day without replaying it. ai_ideas = how many new stacks the deep AI is asked for each night before the replays (one call, only after a new replayed day; 0 = off); ai_keep = how many of the AI's newest are scored (all are kept). A stack's fair test = unseen days it was not written after; luck_min_days fair days before a verdict; luck_p = the sign-flip test's bar after the best-of-N correction.",
  "valid_from": "2026-12-14",
  "on": true,
  "per_night": 2,
@@ -46,5 +46,9 @@
   "multiverse_ideas.json",
   "fusion.json",
   "lab/*.json"
- ]
+ ],
+ "ai_ideas": 5,
+ "ai_keep": 200,
+ "luck_min_days": 5,
+ "luck_p": 0.05
 }

@@ -126,6 +126,45 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.70: stacks and the AI's ideas in the Replay Lab (13 Dec 2026)
+
+Mandeep, 13 Dec 15:10: "Is me ai bhi Jo humne daala tha taaki new new tarike ban sakein or kya better new idea ban
+sakte hai overall replay mein test karne ke liye vo hai ?" Before 3.70 it was not: the AI's ideas went to the
+Multiverse (evening analyst), the Fusion Lab and the Strategy Lab, and the Replay Lab tested only the 8 fixed
+exit-shadow branches. In live the AI only writes notes and explanations; it decides no trade, so a replay without AI
+calls trades exactly like live.
+
+- **Stacks (live/stacks.py, gun):** a stack is a small JSON rule over one trade: skip groups (gates), trail groups,
+  an exit (own / trail / half), optionally some of the five accounts and some kinds of day (gap, size, VIX bucket).
+  Its conditions use the trade's facts as known at entry: time, gap (signed, size, with the trade), the 09:45 door
+  read (entries after it), the last closed footprint candle's delta, the last closed half hour's regime, the opening
+  size (entries after the first 15 minutes), the Greek check's fails. A fact not known at the entry is never true.
+  Anything outside the grammar is refused and never scored.
+- **Exit shadow:** `day_rows(..., with_facts=True)` adds each trade's facts and its own / all trail / half trail
+  results. The live exit shadow is unchanged (it does not ask for them).
+- **Replay Lab:** each replayed day keeps its trades with those facts (data/replay_lab/<day>.json "trades"), so every
+  stack is scored on every replayed day without replaying it. A day replayed by 3.69 (no trades kept) runs once more.
+- **Written stacks (rules/stacks.json, 7):** trail with the gap and Greek gates; the same plus the delta gate; the
+  gates with own exits; the index account trails; the index account trails with the gates; trail when any opening
+  read says trend; everyone trails on a big-opening day. Written after seeing 11 Dec, so their fair test starts
+  14 Dec.
+- **The AI's stacks (data/replay_ideas.json):** each night, before the replays, the deep AI (Opus tier, task
+  "replay_ideas") reads only the replayed days (pattern, own / trail / half, the trades by every fact bucket and by
+  account, the stacks already tested) and proposes up to 5 new stacks with a one-line reason. One call, and only after
+  a new replayed day. Invalid ones and repeats are refused and listed. Every idea is kept; the newest 200 are scored.
+- **Fair test:** a stack counts only on unseen days (that morning's models) it was not written after (written: after
+  seen_through; AI: days it did not see). The picker never offers a stack on such a day. A sign-flip luck test on the
+  fair days' differences against the own exits, corrected for how many ways are judged (best-of-N), with a verdict
+  after 5 fair days.
+- **Page:** Research > Replay Lab, "Every way against the own exits": each branch, written stack and AI stack with
+  its fair days, fair result vs own, luck p, verdict and in-sample result, and the AI's last call.
+- **11 Dec (rehearsal, in-sample for every stack; cloud copies, 23 trades):** own exits −₹4,592; trail with the gap
+  and Greek gates +₹25,849 (the delta gate added nothing here: no footprint in the cloud); gap wait +₹24,527; all
+  trail +₹16,172; gates with own exits +₹15,291; index account trails +₹8,186. One seen day proves nothing; the fair
+  tests start Monday 14 Dec.
+- Nothing here trades: promoting a stack needs it to beat the own exits on fair days, pass the luck test, and
+  Mandeep's say-so. System & logins: "Replay Lab stacks … (3.70)".
+
 ## 3.69: Replay Lab: every recorded day replayed unseen through the whole system (13 Dec 2026)
 
 Mandeep, 13 Dec 13:29: "live day replay ho or jaise pura system analysis se lekar trade tak live mein karna hai vaise

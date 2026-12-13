@@ -126,9 +126,46 @@ def trail_leg(bars, opt, s0: float, d: int, R: float, entry: float, entry_ts: fl
     return {"exit_ts": end_ts, "exit": o if o else last_px, "reason": "end of day"} if (o or last_px) else None
 
 
-def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, rec_source: str | None = None) -> list:
+def _facts(r: dict, d: int, rd: dict, chk_ts: float, deltas: dict, regwin: dict, sizes: dict, size_ts: float, gk, gkM: dict,
+           op: dict, real: float, all_trail: float, lots: int, lot: int, e: float, x: float) -> dict:
+    """3.70: one trade's facts as they were known at its entry (a reading made later is None, never a peek) and its
+    three results. door: trend_with / trend_against / range (the 09:45 read, only for entries after it); delta: the last
+    closed 5-minute footprint candle's delta signed with the trade; regime: with / against (a trending last half hour)
+    or its label; size: the opening's size, only for entries after the first minutes; greek: the check's fails."""
+    from .paper import costs
+    ets = float(r["entry_ts"])
+    door = None
+    if rd.get("read") and ets >= chk_ts:
+        door = ("trend_with" if int(rd.get("dir") or 0) == d else "trend_against") if rd["read"] == "trend" else str(rd["read"])
+    cs = [dl for st_, dl in deltas.get(r["sym"], []) if st_ + 300 <= ets]
+    ws = [w for w in regwin.get(r["sym"], []) if w[0] <= ets]
+    reg = None
+    if ws:
+        reg = ("with" if int(ws[-1][2] or 0) == d else "against") if ws[-1][1] == "trending" else str(ws[-1][1])
+    gf = None
+    if gk is not None:
+        try:
+            g0 = op.get("greek")
+            g0 = {**g0, **gk.verdict(g0)} if g0 else gk.facts_offline(gkM, r["sym"], ets, op, float(r["entry"]))
+            gf = list(g0.get("fails") or []) if g0 else None
+        except Exception:
+            gf = None
+    hb, ht = split(lots, {"book_frac": 0.5, "one_lot": "trail"})
+    qh = ht * lot
+    half = real * hb / lots + ((x - e) * qh - costs(e, x, qh) if qh else 0.0)
+    gap = rd.get("gap_pct")
+    return {"hm": dt.datetime.fromtimestamp(ets, IST).strftime("%H:%M"), "own": round(real, 2), "trail": round(all_trail, 2),
+            "half": round(half, 2), "gap": None if gap is None else round(float(gap), 3), "dir": d, "door": door,
+            "delta": round(float(cs[-1]) * d) if cs else None, "regime": reg,
+            "size": (sizes.get(r["sym"]) or {}).get("size") if ets >= size_ts else None, "greek": gf}
+
+
+def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, rec_source: str | None = None,
+             with_facts: bool = False) -> list:
     """Every closed trade of the listed accounts on `day`, with each challenger's result next to its real one.
-    rec_source (3.69): the recording's source when the trades are another source's (a replay of an upstox day)."""
+    rec_source (3.69): the recording's source when the trades are another source's (a replay of an upstox day).
+    with_facts (3.70): each row also gets "f", the trade's facts as known at its entry and its three results (own exit,
+    all trail, half trail), so any stack of gates and exits (live/stacks.py) can be scored later without a replay."""
     rsrc = rec_source or source
     from . import store as _store
     from .paper import costs
@@ -183,6 +220,8 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, re
     end_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hh, mm), IST).timestamp()
     reads, chk_ts = {}, end_ts
     kinds = {str((v or {}).get("kind") or "split") for v in (c.get("challengers") or {}).values()}
+    if with_facts:                                        # 3.70: every reading, whatever the challengers are
+        kinds |= {"doors", "gap_wait", "delta", "regime", "size15", "greek"}
     if kinds & {"doors", "gap_wait"}:                     # 3.60: the opening doors of the day (live/doors.py)
         from . import doors as _dr
         reads = _dr.reads_for(data_dir, rsrc, day)
@@ -295,6 +334,9 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, re
             q = tr * lot
             trail = (x - e) * q - costs(e, x, q) if q else 0.0
             res[name] = round(real * bk / lots + trail, 2)
+        if with_facts:                                    # 3.70: the facts as known at the entry, for live/stacks.py
+            res["f"] = _facts(r, d, rd, chk_ts, deltas, regwin, sizes, size_ts, gk, gkM, aopt.get(r.get("alert_id")) or {},
+                              real, all_trail, lots, lot, e, x)
         out.append({**base, **res, "notes": notes, "trail_exit": dt.datetime.fromtimestamp(leg["exit_ts"], IST).strftime("%H:%M"),
                     "trail_reason": leg["reason"], "trail_px": round(x, 2), "atr": round(atr, 4),
                     **({"atr_from": dt.datetime.fromtimestamp(arm, IST).strftime("%H:%M")} if arm else {})})

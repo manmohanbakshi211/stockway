@@ -292,7 +292,7 @@ def replay_lab_view():
     c = RL.cfg()
     return clean({**v, "snapshots": snaps[-10:], "snapshot_days": len(snaps),
                   "rules": {k: c.get(k) for k in ("per_night", "per_weekend_night", "stop_before", "pattern_keys", "min_days",
-                                                   "min_pattern_days", "speed")}})
+                                                   "min_pattern_days", "speed", "ai_ideas", "luck_min_days", "luck_p")}})
 
 
 @router.get("/api/dayread")

@@ -616,6 +616,24 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"kept {r69.get('keep_snapshots')} days; paper only, no Telegram, no AI, no broker"))
     except Exception as e:
         out.append(_c("replay_lab", "Replay Lab", False, f"could not load: {e}"))
+    try:                                                  # 3.70: stacks and the AI's ideas on the replayed days
+        import json as _js70
+        from . import stacks as _st70, exitshadow as _xs70, engine as _en70b
+        from lab import replaylab as _rl70
+        acc70 = _xs70.cfg().get("accounts")
+        st70 = _st70.cfg().get("stacks") or []
+        bad70 = [str(s_.get("id")) for s_ in st70 if not _st70.validate(s_, acc70)[0]]
+        tier70 = (_js70.loads((Path(__file__).resolve().parents[1] / "rules" / "ai_models.json").read_text())
+                  .get("tasks") or {}).get("replay_ideas")
+        ok70 = not bad70 and tier70 == "deep" and "with_facts" in inspect.signature(_xs70.day_rows).parameters \
+            and hasattr(_rl70, "ask_ideas") and "_rl70.ask_ideas(self.data_dir, self.ai, log=log)" in inspect.getsource(_en70b)
+        out.append(_c("replay_ideas", "Replay Lab stacks: every replayed trade kept with its facts at entry; the written "
+                                      "stacks and the AI's (deep tier, one call a night after a new replayed day) scored on "
+                                      "every day, fair only on unseen days they were not written after, with a luck test (3.70)",
+                      ok70, f"{len(st70)} written stacks" + (f"; not in the grammar: {', '.join(bad70)}" if bad70 else "")
+                      + f"; AI tier {tier70}; up to {_rl70.cfg().get('ai_ideas')} AI stacks a night; paper only"))
+    except Exception as e:
+        out.append(_c("replay_ideas", "Replay Lab stacks", False, f"could not load: {e}"))
     try:                                                  # 3.68: the Fusion Lab's new fact families
         from lab import fusionlab as _fl68
         c68 = _fl68.cfg()
