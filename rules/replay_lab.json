@@ -1,0 +1,50 @@
+{
+ "about": "3.69 Replay Lab (lab/replaylab.py; Mandeep, 13 Dec 2026: 'live day replay ho ... pura system analysis se lekar trade tak ... system ke liye un dekha ... alag alag din dekh ke us din ya parttren ke hisab se best choose'). Each recorded day (minutes, bars and chains recorded) runs through the whole engine in its own folder (tools/replay_check.py), that day and later cut from the copy of live.db, with the models / Lab rules / verdicts of that morning (data/model_snapshots/<day>, live/snapshots.py: the files matching `snapshot`, taken once a session day; keep_snapshots kept). A day without a snapshot is a rehearsal (today's models), shown but not counted as a fair test. Then the five accounts' trades go through the exit shadow's branches; the day's pattern (pattern_keys of: gap bucket at gap_edges %, opening size big / normal / small, VIX bucket at vix_edges, the opening door) is known by 09:45; the picker takes, walk-forward, the branch that did best on earlier days with the same pattern (min_pattern_days) else on all earlier days (min_days) else the own exits. Nightly after the Fusion Lab: per_night days (per_weekend_night from Friday to Sunday), each about minutes_per_day, never past stop_before; speed = replay clock speed.",
+ "valid_from": "2026-12-14",
+ "on": true,
+ "per_night": 2,
+ "per_weekend_night": 6,
+ "speed": 30,
+ "stop_before": "08:15",
+ "minutes_per_day": 40,
+ "keep_snapshots": 40,
+ "keep_work": false,
+ "min_days": 3,
+ "min_pattern_days": 2,
+ "pattern_keys": [
+  "size",
+  "gap"
+ ],
+ "gap_edges": [
+  -0.6,
+  -0.2,
+  0.2,
+  0.6
+ ],
+ "vix_edges": [
+  14,
+  17
+ ],
+ "trim_tables": [
+  "alerts",
+  "outcomes",
+  "paper",
+  "strat_trades",
+  "plan_outcomes",
+  "trial_alerts",
+  "nextcandle",
+  "candlecast",
+  "line_touches",
+  "mind_reads"
+ ],
+ "snapshot": [
+  "*.joblib",
+  "daytype.json",
+  "situation.json",
+  "strict.json",
+  "multiverse.json",
+  "multiverse_ideas.json",
+  "fusion.json",
+  "lab/*.json"
+ ]
+}

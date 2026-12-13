@@ -598,6 +598,24 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.69: Replay Lab and the morning model snapshots
+        import inspect as _in69
+        from lab import replaylab as _rl69, proc as _pr69
+        from . import snapshots as _sn69, engine as _en69
+        r69 = _rl69.cfg()
+        e69 = _in69.getsource(_en69)
+        ok69 = bool(r69.get("on")) and str(r69.get("stop_before", "")) < "09:00" and "replay_lab" in _pr69.JOBS \
+            and not any(any(x in str(p_) for x in _sn69.SECRET) for p_ in r69.get("snapshot") or []) \
+            and '_p69.run("replay_lab", self.data_dir, log=log, pause=self.lab_paused)' in e69 \
+            and "_sn.take(self.data_dir, today)" in e69 and (Path(__file__).resolve().parents[1] / "tools" / "replay_check.py").exists()
+        out.append(_c("replay_lab", "Replay Lab: each recorded day replayed through the whole system in its own folder, "
+                                    "unseen (that morning's models, the day and later cut from the copy), its exit / gate "
+                                    "branches, its 09:45 pattern and a walk-forward picker; nightly, never past "
+                                    f"{r69.get('stop_before')} (3.69)", ok69,
+                      f"{r69.get('per_night')} days a night ({r69.get('per_weekend_night')} at the weekend); morning snapshots "
+                      f"kept {r69.get('keep_snapshots')} days; paper only, no Telegram, no AI, no broker"))
+    except Exception as e:
+        out.append(_c("replay_lab", "Replay Lab", False, f"could not load: {e}"))
     try:                                                  # 3.68: the Fusion Lab's new fact families
         from lab import fusionlab as _fl68
         c68 = _fl68.cfg()

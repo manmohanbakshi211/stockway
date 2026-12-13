@@ -126,8 +126,10 @@ def trail_leg(bars, opt, s0: float, d: int, R: float, entry: float, entry_ts: fl
     return {"exit_ts": end_ts, "exit": o if o else last_px, "reason": "end of day"} if (o or last_px) else None
 
 
-def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) -> list:
-    """Every closed trade of the listed accounts on `day`, with each challenger's result next to its real one."""
+def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, rec_source: str | None = None) -> list:
+    """Every closed trade of the listed accounts on `day`, with each challenger's result next to its real one.
+    rec_source (3.69): the recording's source when the trades are another source's (a replay of an upstox day)."""
+    rsrc = rec_source or source
     from . import store as _store
     from .paper import costs
     from lab import exits
@@ -163,7 +165,7 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
     if not rows:
         return []
     rec = Path(data_dir) / "recordings"
-    fm, fb = rec / f"{source}_{day}_minutes.parquet", rec / f"{source}_{day}_bars.parquet"
+    fm, fb = rec / f"{rsrc}_{day}_minutes.parquet", rec / f"{rsrc}_{day}_bars.parquet"
     if not fm.exists() or not fb.exists():
         return []
     import pyarrow.parquet as pq
@@ -183,8 +185,8 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
     kinds = {str((v or {}).get("kind") or "split") for v in (c.get("challengers") or {}).values()}
     if kinds & {"doors", "gap_wait"}:                     # 3.60: the opening doors of the day (live/doors.py)
         from . import doors as _dr
-        reads = _dr.reads_for(data_dir, source, day)
-        for sym_, g_ in _dr.gaps_from_metrics(data_dir, source, day).items():   # gap known without a door read
+        reads = _dr.reads_for(data_dir, rsrc, day)
+        for sym_, g_ in _dr.gaps_from_metrics(data_dir, rsrc, day).items():   # gap known without a door read
             if sym_ not in reads:
                 reads[sym_] = {"gap_pct": g_, "gap_from": "metrics"}
         ch, cm = (int(x) for x in str(_dr.cfg().get("check") or "09:45").split(":"))
@@ -196,17 +198,17 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None) ->
         deltas = _ef.candle_deltas(data_dir, day)
     if "regime" in kinds:                                 # 3.61: each half-hour window's regime (live/regime.py)
         from . import regime as _rg
-        regwin = _rg.windows_for(data_dir, source, day)
+        regwin = _rg.windows_for(data_dir, rsrc, day)
     sizes, size_ts = {}, end_ts
     if "size15" in kinds:                                 # 3.63: the opening size read (live/openfacts.py)
         from . import openfacts as _of
-        sizes = _of.sizes_for(data_dir, source, day)
+        sizes = _of.sizes_for(data_dir, rsrc, day)
         from .session import bounds            # 3.66: the day's open from the calendar
         size_ts = bounds(day)[0] + 60 * int(_of.cfg()["first_min"])
     gk, gkM = None, {}
     if "greek" in kinds:                                  # 3.63: the Greek check at entry (live/greekcheck.py)
         from . import greekcheck as gk
-        gkM = gk.metrics_at(data_dir, source, day, syms)
+        gkM = gk.metrics_at(data_dir, rsrc, day, syms)
 
     def wait_ts(chs):
         wh, wm = (int(x) for x in str(chs.get("until") or "09:45").split(":"))

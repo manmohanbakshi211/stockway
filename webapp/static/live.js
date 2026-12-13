@@ -1518,6 +1518,43 @@ function dayReadSections(x) {
     ${sz.map((r) => `<tr><td>${esc(SN[r.size] || r.size)}</td><td class="r">${r.n}</td><td class="r">${r.rest_median}×</td><td class="r">${pc(r.big_rest_pct)}</td></tr>`).join("")}</tbody></table></div>` : "";
   return { doorsSect, regSect, effSect, sizeSect };
 }
+/* 3.69 Research > Replay Lab: each recorded day replayed unseen through the whole system, its branches, its pattern */
+async function pageReplayLab() {
+  stopPageTimer();
+  const v = await api("/api/replay_lab");
+  const N = v.names || {}, nm = (k) => esc(N[k] || k);
+  const rs = (x) => x == null ? "–" : `<span class="nw ${x >= 0 ? "up" : "down"}">${rupees(x)}</span>`;
+  const sc = (S, title) => {
+    if (!S || !S.days) return `<p class="small muted">${title}: no day yet.</p>`;
+    const fixed = Object.entries(S.fixed || {}).sort((a, b) => b[1] - a[1]);
+    return `<h3>${title} <span class="muted small">${S.days} day${S.days === 1 ? "" : "s"}</span></h3>
+      <div class="kpis"><div class="kpi"><b>${rs(S.actual)}</b><span>own exits, as traded</span></div>
+        <div class="kpi"><b>${rs(S.picker)}</b><span>the picker (pattern, walk-forward): beat own exits on ${S.picker_beat_actual} days, lost on ${S.picker_lost_to_actual}</span></div>
+        <div class="kpi"><b>${rs(S.hindsight)}</b><span>best branch each day in hindsight (no one could trade this)</span></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Every day the same branch</th><th class="r">Five accounts</th></tr></thead><tbody>
+      ${fixed.map(([k, x]) => `<tr><td>${nm(k)}</td><td class="r">${rs(x)}</td></tr>`).join("")}</tbody></table></div>`;
+  };
+  const rows = (v.rows || []).map((r) => `<tr><td class="nw">${esc(r.day)}<br><small class="${r.unseen ? "up" : "muted"}">${r.unseen ? "unseen" : "rehearsal"}</small></td>
+      <td class="small">${esc((r.pattern || {}).key || "–")}<br><small class="muted">gap ${r.pattern && r.pattern.gap_pct != null ? r.pattern.gap_pct + "%" : "–"} · VIX ${r.pattern && r.pattern.vix_open != null ? r.pattern.vix_open : "–"} · door ${esc((r.pattern || {}).door || "–")}</small></td>
+      <td class="r">${r.alerts ?? "–"}<br><small class="muted">${r.trades ?? 0} trades</small></td><td class="r">${rs(r.actual)}</td>
+      <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td></tr>`).join("");
+  const pats = (v.patterns || []).map((p) => `<tr><td>${esc(p.pattern)}</td><td class="r">${p.days}</td><td class="r">${rs(p.actual)}</td><td>${p.best ? `${nm(p.best)} ${rs(p.best_value)}` : "–"}</td></tr>`).join("");
+  const R = v.rules || {};
+  main.innerHTML = `<h1 class="page-title">Replay Lab</h1>
+    <p class="lede">Each recorded day runs again through the whole system, from analysis to alerts to the five paper accounts, in its own folder. It uses the models and Lab rules the app had that morning, so the day is unseen. One analysis, many decisions: every exit and gate branch of the exit shadow on the same trades. Then a picker chooses, from earlier days only, the branch that did best on days with the same opening pattern. Paper only.</p>
+    <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} replayed · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(v.snapshots[v.snapshots.length - 1])})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
+    <p class="small muted">A day needs its full recording (minutes, bars and option chains) to be replayed. A day replayed with today's models is a rehearsal: shown, but not counted as a fair test. Morning snapshots start on 14 Dec 2026, so fair tests start then.</p>
+    ${sc(v.unseen, "Unseen days (fair test)")}
+    ${sc(v.rehearsal, "Rehearsals (today's models)")}
+    <h2>Day by day</h2>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th>Pattern by 09:45 (${esc((R.pattern_keys || []).join(" · "))})</th><th class="r">Alerts</th><th class="r">Own exits</th><th>Picker's branch</th><th>Best in hindsight</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
+    <h2>By pattern</h2>
+    <div class="table-wrap"><table><thead><tr><th>Pattern</th><th class="r">Days</th><th class="r">Own exits</th><th>Best branch so far</th></tr></thead>
+    <tbody>${pats || `<tr><td colspan="4" class="muted">No pattern yet.</td></tr>`}</tbody></table></div>
+    <p class="note">The picker uses a pattern once ${esc(String(R.min_pattern_days))} earlier days share it, otherwise all earlier days once there are ${esc(String(R.min_days))}, otherwise the accounts' own exits. Nothing here changes what the accounts trade: promoting a branch needs it to beat the own exits on unseen days and your say-so. Rules: rules/replay_lab.json, rules/exit_shadow.json.</p>`;
+}
+
 /* 3.67 Day read > Today: every reading of how today's day will go, with each forecaster's record (information only) */
 async function pageDayRead() {
   stopPageTimer();
@@ -5198,6 +5235,7 @@ function vaultPanel(v) {
 }
 Object.assign(PAGES, { system: pageSystem });
 Object.assign(PAGES, { dayread: pageDayRead });                 // 3.67
+Object.assign(PAGES, { replaylab: pageReplayLab });             // 3.69
 
 /* ---------------- Options lens (live/lens.py): straddle, premium decay, IV, PCR, OI flow, OI by strike, market breadth,
    buildup heatmap, IV grid, sectors, contributors, FII / DII. All from the app's own minute recording. */

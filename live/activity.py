@@ -29,7 +29,7 @@ ROUTE_PAGE = {"live": "live", "pro": "live", "chart": "live", "sym": "live", "le
               "dayread": "market", "grand": "market", "tomorrow": "market", "history": "market", "biggest": "market",
               "drivers": "market", "check": "market",
               "context": "market", "moves": "market", "world": "market", "insiders": "market", "briefs": "market",
-              "lab": "lab", "timemachine": "lab", "fusion": "lab", "desk": "lab", "ghanshyam": "lab",
+              "lab": "lab", "timemachine": "lab", "fusion": "lab", "replaylab": "lab", "desk": "lab", "ghanshyam": "lab",
               "scoreboard": "results", "calendar": "results", "board": "results",
               "strict": "results", "quality": "results", "scorecard": "results",
               "system": "system", "connect": "system", "data": "system", "activity": "system"}
@@ -59,6 +59,8 @@ JOBS = {
     "paths": ("lab", "Trade journeys", "paths from the day's recording", None),
     "scenario": ("lab", "Scenario engine test", "analogs' daily check", None),
     "radar_indices": ("lab", "Daily Radar (all indices)", "the radar models", None),
+    "replay_lab": ("lab", "Replay Lab", "each recorded day replayed unseen through the whole system, its branches and "
+                   "its pattern; the walk-forward picker", "replay_lab.json"),                       # 3.69
 }
 
 # 3.65 (claude/fit_audit_1213.md item 6): everything added since 3.26 that runs after the close (not a Lab job), on its page
@@ -154,6 +156,9 @@ def _job_num(job: str, v: dict | None) -> str | None:
             return f"{v.get('stocks')} stocks"
         if job == "expmove":
             return f"{v.get('days')} index-days"
+        if job == "replay_lab":
+            u = v.get("unseen") or {}
+            return f"{v.get('days', 0)} days replayed ({u.get('days', 0)} unseen), {len(v.get('waiting') or [])} waiting"
         if job == "exit_shadow":
             t = v.get("total") or {}
             return f"{t.get('trades', 0)} trades, own exit Rs{t.get('actual', 0):,.0f}" if t else None

@@ -757,7 +757,7 @@ const TABS = {
   market: { label: "Market & news", tabs: [["context", "Market context"], ["world", "World"], ["insiders", "Insider trades"], ["briefs", "Briefs"]] },
   dayread: { label: "Day read", tabs: [["dayread", "Today"], ["moves", "Moves & news"], ["grand", "Radar: all indices"], ["tomorrow", "Radar: tomorrow"], ["history", "Radar history"], ["biggest", "Biggest days"], ["drivers", "What drives moves"], ["check", "Radar check"]] },
   results: { label: "Evidence", tabs: [["scorecard", "Scorecard"], ["quality", "Alert quality"], ["strict", "Strict track"], ["scoreboard", "Trials scoreboard"], ["board", "Strategy board"], ["calendar", "Day calendar"]] },
-  research: { label: "Research", tabs: [["lab", "Strategy Lab"], ["fusion", "Fusion Lab"], ["desk", "Strategy desk"], ["timemachine", "Time Machine"], ["ghanshyam", "Ghanshyam"]] },
+  research: { label: "Research", tabs: [["lab", "Strategy Lab"], ["fusion", "Fusion Lab"], ["replaylab", "Replay Lab"], ["desk", "Strategy desk"], ["timemachine", "Time Machine"], ["ghanshyam", "Ghanshyam"]] },
   system: { label: "System & settings", tabs: [["system", "System & logins"], ["activity", "Activity"], ["connect", "Live setup"], ["data", "Data & settings"]] },
 };
 function groupOf(page) { return Object.keys(TABS).find((g) => TABS[g].tabs.some((t) => t[0] === page)) || null; }

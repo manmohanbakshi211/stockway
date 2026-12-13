@@ -200,6 +200,52 @@ class Recording:
         path = (o, lo, h, c) if c >= o else (o, h, lo, c)
         return path[stage], stage, bar
 
+    def vwap_at(self, sym, ts) -> float | None:
+        """3.69: the day's VWAP up to `ts` from the recorded 1-minute candles (typical price x volume), with the running
+        minute counted up to its stage, the way the exchange's average traded price grows. The live feed sends it as
+        'atp'; a replay never had it, so VWAP was missing and the technical funnel's must-pass VWAP check failed on
+        every replayed alert (no five-account trade in a replay before 3.69). None without volume (an index)."""
+        a = self.bars.get(sym)
+        if a is None:
+            return None
+        cum = self.__dict__.setdefault("_vw", {}).get(sym)
+        if cum is None:
+            tp = (a[:, 2] + a[:, 3] + a[:, 4]) / 3
+            v = np.nan_to_num(a[:, 5])
+            cum = self._vw[sym] = (np.r_[0.0, np.cumsum(tp * v)], np.r_[0.0, np.cumsum(v)])
+        minute = int(ts // 60) * 60
+        i = int(np.searchsorted(a[:, 0], minute, side="left"))
+        pv, vv = float(cum[0][min(i, len(a))]), float(cum[1][min(i, len(a))])
+        if i < len(a) and a[i, 0] == minute:                  # the running minute, a quarter at a time
+            frac = (min(3, int((ts - minute) // 15)) + 1) / 4
+            o, h, lo, c = (float(x) for x in a[i, 1:5])
+            path = (o, lo, h, c) if c >= o else (o, h, lo, c)
+            seen = path[:int(frac * 4)]
+            v = float(np.nan_to_num(a[i, 5])) * frac
+            pv += (max(seen) + min(seen) + seen[-1]) / 3 * v
+            vv += v
+        return pv / vv if vv > 0 else None
+
+    def fut_vwap_at(self, key, ts) -> float | None:
+        """3.69: a futures contract's VWAP up to `ts` from its minute snapshots (price x the volume traded since the
+        last one): an index's VWAP comes from its futures, as live."""
+        idx = self.m_by_key.get(key)
+        if idx is None or not len(idx):
+            return None
+        cum = self.__dict__.setdefault("_fvw", {}).get(key)
+        if cum is None:
+            ts_ = self.m_ts[idx]
+            px = self.m_val[idx][:, COLS.index("ltp")]
+            vol = np.nan_to_num(self.m_val[idx][:, COLS.index("vol")])
+            dv = np.clip(np.diff(np.r_[vol[0], vol]), 0, None)
+            ok = ts_ >= self.open_ts
+            pv, vv = np.cumsum(np.where(ok, px * dv, 0.0)), np.cumsum(np.where(ok, dv, 0.0))
+            cum = self._fvw[key] = (ts_, pv, vv)
+        j = int(np.searchsorted(cum[0], ts, side="right")) - 1
+        if j < 0 or cum[2][j] <= 0:
+            return None
+        return float(cum[1][j] / cum[2][j])
+
     def path_vol(self, key, bar, stage):
         """The day's volume inside the minute: the snapshot at the minute's start plus the candle's volume so far."""
         r = self.row_at(key, bar[0])
@@ -450,6 +496,7 @@ class RecordingFeed:
         self.rec, self.clock, self.on_ticks, self.on_status = rec, clock, on_ticks, on_status
         self.on_news, self.gate = on_news, gate
         self.und = {u.key: s for s, u in uni.underlyings.items() if s in rec.bars}
+        self.fut_keys = {u.fut_key for u in uni.underlyings.values() if getattr(u, "fut_key", None)}   # 3.69: their VWAP
         self.subs = {"full": set(), "option_greeks": set(), "ltpc": set()}
         self.lock = threading.Lock()
         self.stop_flag = threading.Event()
@@ -509,6 +556,9 @@ class RecordingFeed:
             v = self.rec.path_vol(k, b[2], b[1])
             if v is not None:
                 t["vol"] = v
+            vw = self.rec.vwap_at(self.und[k], t1)               # 3.69: the average traded price, as the live feed sends
+            if vw:
+                t["atp"] = round(vw, 2)
             out.append(t)
         lo, hi = np.searchsorted(self.rec.m_ts, [t0, t1], side="right")
         if hi > lo:                                            # minute snapshots that fell in this step
@@ -521,6 +571,10 @@ class RecordingFeed:
                     t.pop("ltp", None), t.pop("vol", None), t.pop("bid", None), t.pop("ask", None)
                     if not t:
                         continue
+                elif k in self.fut_keys:                       # 3.69: a futures contract's VWAP (indices use it)
+                    fv = self.rec.fut_vwap_at(k, t1)
+                    if fv:
+                        t["atp"] = round(fv, 2)
                 t["key"], t["ltt"] = k, ltt
                 out.append(t)
         lo, hi = np.searchsorted(self.rec.c_ts, [t0, t1], side="right")

@@ -280,6 +280,21 @@ def opengap_view():
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
 
 
+@router.get("/api/replay_lab")
+def replay_lab_view():
+    """3.69 Replay Lab (lab/replaylab.py): each recorded day replayed unseen through the whole system, its branches,
+    its pattern and the walk-forward picker. Paper only."""
+    from lab import replaylab as RL
+    from live import snapshots as SN
+    e = engine()
+    v = RL.view(e.data_dir)
+    snaps = sorted(p.name for p in (Path(e.data_dir) / SN.DIR).glob("????-??-??")) if (Path(e.data_dir) / SN.DIR).exists() else []
+    c = RL.cfg()
+    return clean({**v, "snapshots": snaps[-10:], "snapshot_days": len(snaps),
+                  "rules": {k: c.get(k) for k in ("per_night", "per_weekend_night", "stop_before", "pattern_keys", "min_days",
+                                                   "min_pattern_days", "speed")}})
+
+
 @router.get("/api/dayread")
 def dayread_view():
     """3.67 Day read (claude/fit_audit_1213.md items 4-5): every reading of how today's day will go, in one place, with

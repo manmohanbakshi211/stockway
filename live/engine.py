@@ -3911,6 +3911,17 @@ class LiveEngine:
                                          daemon=True, name="excursion-book").start()
                 except Exception as e:
                     self.log(f"Excursion book not started: {e}")
+                try:                                       # 3.69: what the system knows this morning, for unseen replays
+                    from . import snapshots as _sn
+                    ses69 = SESSION.session(now.date())
+                    if ses69 and not is_practice(self.source or c["source"]) and ("model_snapshot", today) not in self.brief_done \
+                            and now < ses69["close"]:
+                        self.brief_done.add(("model_snapshot", today))
+                        n_sn = _sn.take(self.data_dir, today)
+                        if n_sn:
+                            self.log(f"Model snapshot for unseen replays: {n_sn} files as of this morning")
+                except Exception as e:
+                    self.log(f"Model snapshot not taken: {e}")
                 try:                                       # 3.62: recorded days' closes after the auction, once a day
                     from . import closes as _cls
                     if self.uni and not is_practice(self.source or c["source"]) and ("closes_backfill", today) not in self.brief_done:
@@ -4069,6 +4080,11 @@ class LiveEngine:
             proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
         except Exception as e:
             log(f"Fusion Lab failed: {e}")
+        try:                                             # 3.69: the recorded days replayed unseen through the whole system
+            from lab import proc as _p69
+            _p69.run("replay_lab", self.data_dir, log=log, pause=self.lab_paused)
+        except Exception as e:
+            log(f"Replay Lab failed: {e}")
 
     def _nightly_lab(self):
         """Every evening: the research on the recorded days (3.47: always), then, when the Lab's option history is on

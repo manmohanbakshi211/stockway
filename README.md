@@ -126,6 +126,43 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.69: Replay Lab: every recorded day replayed unseen through the whole system (13 Dec 2026)
+
+Mandeep, 13 Dec 13:29: "live day replay ho or jaise pura system analysis se lekar trade tak live mein karna hai vaise
+hi testing mein bhi ho ... Wo din waise hi same test ho jaise live din hota hai system ke liye un dekha ... alag alag
+din dekh ke us din ya parttren ke hisab se best choose kar sakein."
+
+- **Replay Lab (lab/replaylab.py, rules/replay_lab.json; Research > Replay Lab, GET /api/replay_lab):**
+  - Each recorded day (minutes, bars and option chains recorded) runs through the same engine as live in its own
+    folder (tools/replay_check.py): scanner, analysis, alerts, risk check, every paper account, test bench. No
+    Telegram, no AI, no broker.
+  - **Unseen:** the copy of live.db loses that day and every later day, and the models, Lab rules and verdicts are
+    the ones the app had that morning. A day without a morning snapshot runs with today's models and is marked a
+    rehearsal: shown, never counted as a fair test.
+  - **Branches** ("neuralinks": one analysis, many decisions): the replayed five accounts' trades go through every
+    exit-shadow branch (own exit, half / all trail, doors, regime, size switch, gap wait, delta and Greek gates),
+    per account and for the five together.
+  - **Pattern by 09:45:** Nifty's gap bucket, its opening size, VIX bucket, its opening door.
+  - **The picker** (walk-forward): for each day, the branch that did best on EARLIER days with the same pattern,
+    else on all earlier days, else the own exits. Shown next to the own exits, every fixed branch and the
+    best-in-hindsight upper bound; unseen days and rehearsals are counted apart.
+  - Runs nightly after the Fusion Lab: 2 days a night (6 from Friday to Sunday), about 20 minutes a day, never past
+    08:15.
+- **Morning model snapshots (live/snapshots.py):** once a session day, before the close, every *.joblib, the
+  day-type / situation / strict / multiverse / fusion verdicts and data/lab/*.json go to
+  data/model_snapshots/<day>/ (40 days kept, no tokens or settings). Fair tests start with Monday 14 Dec.
+- **Replay fix (live/replay.py):** a replay never sent the average traded price, so VWAP was missing. The technical
+  funnel's must-pass VWAP check then failed on every replayed alert: grade C, and the five accounts never traded in a
+  replay. The replay now sends each stock's VWAP from its recorded 1-minute candles, and each index future's from its
+  minute snapshots.
+- **Exit shadow:** `day_rows(..., rec_source=)` reads the upstox recording for replayed trades.
+- **First run (11 Dec 2026, rehearsal, run in the cloud on copies; 19 min, 2,648 alerts):**
+  - five accounts on today's rules: 23 trades, own exits −₹4,592
+  - all trail +₹16,172; half trail +₹6,365; gap wait +₹24,527; Greek gate −₹1,308
+  - doors / regime / size / delta need the Mac's day reads and footprint, so they were the own exits here
+  - live that day, the five accounts on the 3.53 rules made −₹42,421 on 50 trades
+- System & logins: "Replay Lab … (3.69)".
+
 ## 3.68: the shadow tests go into the Fusion Lab (13 Dec 2026)
 
 Mandeep, 13 Dec 13:29: "Isko bhi fusion lab me daalna hai alag alag nuralinks banake quantam ke tarike se test karne
