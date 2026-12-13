@@ -44,6 +44,17 @@ OUT = "fusion.json"
 RUNS = "fusion_runs.jsonl"
 IDEAS = "fusion_ideas.json"
 LIVE_FAMILIES = ("", "m_", "a_", "t_")    # facts the live offer has (news_ facts are research-only for now)
+# 3.68 (Mandeep, 13 Dec 2026: "isko bhi fusion lab me daalna hai alag alag nuralinks banake quantam ke tarike se test
+# karne ke liye"): the shadow tests of 3.59-3.63 as facts, each known at the signal's own minute, never later:
+#   d_  day reads: the gap from the previous close (with / against the signal, size, an early big gap), the opening size
+#       (from the end of the first 15 minutes), the opening door (from its 09:45 read), the last finished half hour's
+#       regime, VIX/16;
+#   g_  the Greek check: pass, expiry day, IV dear, IV falling, theta's share of the premium a day;
+#   f_  footprint: the last closed 5-minute candle's delta with / against the signal.
+# Appended after the max_atoms cut (late_atoms of their own) so the atoms of the older families stay exactly as before.
+LATE_FAMILIES = ("d_", "g_", "f_")
+_IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+RESEARCH_ONLY = ("news_", "q_", "rub_", "d_", "g_", "f_")   # not offered live until the live offer computes them
 
 
 def cfg() -> dict:
@@ -148,6 +159,89 @@ def vote_facts(rows: list, direction: str, t: float, prev: dict | None = None) -
     at = _atr(b["h"], b["l"], b["c"])
     v = PV.compute(b, 1 if direction == "up" else -1, None, at, prev, None)
     return {"v_" + k: float(x) for k, x in v.items() if not k.startswith("_")}
+
+
+def day_read_facts(data_dir, day: str, source: str):
+    """3.68: facts_at(sym, t, d) -> the d_ and f_ facts known at time t for a signal in direction d (+1 / -1).
+    Every read comes from the same gun pieces the shadow tests use (live/openfacts, doors, regime, effort)."""
+    from live import doors as _dr, effort as _ef, exitshadow as _xs, openfacts as _of, regime as _rg, session as _ss
+    oc = _of.cfg()
+    t0 = _ss.bounds(day)[0]
+    t_first = t0 + 60 * int(oc["first_min"])
+    try:
+        x = json.loads((Path(data_dir) / _of.DIR / f"{source}_{day}.json").read_text())
+        if x.get("v") != _of.DAY_V:
+            raise ValueError("old day file")
+    except Exception:
+        try:
+            x = _of.day_facts(data_dir, source, day, oc)
+        except Exception:
+            x = {}
+    syms = x.get("syms") or {}
+    vix = x.get("vix")
+    usual = _of.usual_first15(data_dir, source, day, int(oc["lookback"]), int(oc["min_days"]))
+    gw = ((_xs.cfg().get("challengers") or {}).get("gap_wait") or {})
+    gap_big = float(gw.get("gap_pct", 0.6))
+    hh, mm = map(int, str(gw.get("until", "09:45")).split(":"))
+    early_end = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hh, mm), _IST).timestamp()
+    ch, cm = map(int, str(_dr.cfg().get("check", "09:45")).split(":"))
+    door_ts = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(ch, cm), _IST).timestamp()
+    try:
+        doors_ = _dr.reads_for(data_dir, source, day)
+    except Exception:
+        doors_ = {}
+    regwin = _rg.windows_for(data_dir, source, day)
+    try:
+        deltas = _ef.candle_deltas(data_dir, day)
+    except Exception:
+        deltas = {}
+
+    def at(sym: str, t: float, d: int) -> dict:
+        f = {}
+        s = syms.get(sym) or {}
+        g = s.get("gap")
+        if g is not None:
+            f["d_gap_al"] = round(float(g) * d, 4)
+            f["d_gap_abs"] = round(abs(float(g)), 4)
+            f["d_early_gap"] = 1 if abs(float(g)) >= gap_big and t < early_end else 0
+        if s.get("r15") is not None and t >= t_first and usual.get(sym):
+            f["d_open_size"] = round(float(s["r15"]) / usual[sym], 3)
+        if vix:
+            f["d_vix16"] = round(float(vix) / 16, 3)
+        rd = doors_.get(sym) or {}
+        if rd.get("door") and t >= door_ts:
+            tr = rd.get("read") == "trend"
+            f["d_door_al"] = (1 if int(rd.get("dir") or 0) == d else -1) if tr else 0
+        ws = [w for w in regwin.get(sym, []) if w[0] <= t]
+        if ws:
+            lab, wd = ws[-1][1], int(ws[-1][2] or 0)
+            f["d_regime_al"] = (1 if wd == d else -1) if lab == "trending" else 0
+            f["d_regime_dead"] = 1 if lab == "dead" else 0
+        cs = [dl for st_, dl in deltas.get(sym, []) if st_ + 300 <= t]
+        if cs and cs[-1]:
+            f["f_delta_al"] = 1 if cs[-1] * d > 0 else -1
+        return f
+    return at
+
+
+def greek_facts(f: dict, day: str, t: float, d: int) -> dict:
+    """3.68: the Greek check (live/greekcheck.py) on a signal's own facts (days to expiry, IV / HV, the IV change)."""
+    from live import greekcheck as _gk
+    dte, ivhv, ivc = f.get("dte"), f.get("iv_hv"), f.get("iv_chg15")
+    if dte is None and ivhv is None and ivc is None:
+        return {}
+    v = _gk.verdict({"dte": dte, "iv_hv": ivhv, "iv_chg": ivc})
+    out = {"g_pass": int(v["pass"]), "g_expiry": int("expiry_day" in v["fails"]), "g_iv_dear": int("iv_dear" in v["fails"]),
+           "g_iv_falling": int("iv_falling" in v["fails"])}
+    try:
+        if dte is not None and f.get("spot") and f.get("iv") and f.get("opt_px"):
+            exp = (dt.date.fromisoformat(day) + dt.timedelta(days=int(dte))).isoformat()
+            tp = _gk.theta_pct_bs(f["spot"], f["spot"], exp, t, f["iv"], "CE" if d > 0 else "PE", f["opt_px"])
+            if tp is not None:
+                out["g_theta_pct"] = tp
+    except Exception:
+        pass
+    return out
 
 
 def _day_spread(data_dir, day: str, source: str) -> float | None:
@@ -292,6 +386,15 @@ def load(data_dir, day: str, c: dict) -> dict | None:
                 except Exception:
                     vcache[key] = {}
             f.update(vcache[key])
+    try:                                                    # 3.68: day reads, Greek check, footprint ("d_", "g_", "f_")
+        dr = day_read_facts(data_dir, day, src)
+        for i, f in enumerate(D["facts"]):
+            d_ = 1 if dirs[i] == "up" else -1
+            t = float(D["t0"][i])
+            f.update(dr(str(D["sym"][i]), t, d_))
+            f.update(greek_facts(f, day, t, d_))
+    except Exception:
+        pass
     try:                                                    # 3.44: rub-off facts ("rub_", lab/rubboff.py)
         if bars:
             from . import rubboff as _rb
@@ -331,39 +434,48 @@ def load(data_dir, day: str, c: dict) -> dict | None:
 # ------------------------------------------------------------------ atoms and combos
 def atoms(facts: list, kinds: list, c: dict) -> list:
     """[{"name", "fact", "op", "v"} | {"name", "kind"}]: each numeric fact above its upper / below its lower training
-    quartile (both sides, so 'agree' and 'against' are both tried), 0/1 facts as yes / no, each alert type."""
+    quartile (both sides, so 'agree' and 'against' are both tried), 0/1 facts as yes / no, each alert type.
+    3.68: the late families (d_, g_, f_) come after the max_atoms cut, with their own late_atoms allowance, so the
+    older families' atoms are exactly what they were."""
     if _is_frame(facts):                                     # 3.41: the 5-year facts come as columns
         keys = sorted(k for k in facts.columns if facts[k].dtype.kind in "fiu")
     else:
         keys = sorted({k for f in facts for k, v in f.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
+    late = [k for k in keys if k.startswith(LATE_FAMILIES)]
+    keys = [k for k in keys if not k.startswith(LATE_FAMILIES)]
     lo_q, hi_q = c["quantiles"]
-    out = []
-    for k in keys:
-        if _is_frame(facts):
-            x = facts[k].to_numpy(float)
-            x = x[np.isfinite(x)]
-        else:
-            x = np.array([float(f[k]) for f in facts if isinstance(f.get(k), (int, float)) and math.isfinite(float(f[k]))])
-        if len(x) < c["min_support"]:
-            continue
-        u = np.unique(x)
-        if len(u) <= 3 and np.all(u == np.round(u)) and u.min() >= -1 and u.max() <= 1:   # 3.36: flags and votes
-            if u.max() > 0:
-                out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": 0.5 if u.min() >= 0 else 0.0})
-            if u.min() < 0:
-                out.append({"name": f"{k} against", "fact": k, "op": "<", "v": -0.5 if u.max() <= 0 else 0.0})
-            if u.min() == 0 and u.max() > 0:                # a 0/1 flag: "no" = not set
-                out.append({"name": f"{k} no", "fact": k, "op": "<", "v": 0.5})
-            elif u.max() == 0 and u.min() < 0:              # a 0/-1 warning (e.g. stretched): "no" = not warned
-                out.append({"name": f"{k} no", "fact": k, "op": ">", "v": -0.5})
-            continue
-        if len(u) <= 2:
-            out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": float(u.min()) + (float(u.max()) - float(u.min())) / 2})
-            continue
-        lo, hi = float(np.quantile(x, lo_q)), float(np.quantile(x, hi_q))
-        if hi > lo:
-            out.append({"name": f"{k} high (>{hi:.3g})", "fact": k, "op": ">", "v": hi})
-            out.append({"name": f"{k} low (<{lo:.3g})", "fact": k, "op": "<", "v": lo})
+
+    def build(ks: list) -> list:
+        out = []
+        for k in ks:
+            if _is_frame(facts):
+                x = facts[k].to_numpy(float)
+                x = x[np.isfinite(x)]
+            else:
+                x = np.array([float(f[k]) for f in facts if isinstance(f.get(k), (int, float)) and math.isfinite(float(f[k]))])
+            if len(x) < c["min_support"]:
+                continue
+            u = np.unique(x)
+            if len(u) <= 3 and np.all(u == np.round(u)) and u.min() >= -1 and u.max() <= 1:   # 3.36: flags and votes
+                if u.max() > 0:
+                    out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": 0.5 if u.min() >= 0 else 0.0})
+                if u.min() < 0:
+                    out.append({"name": f"{k} against", "fact": k, "op": "<", "v": -0.5 if u.max() <= 0 else 0.0})
+                if u.min() == 0 and u.max() > 0:                # a 0/1 flag: "no" = not set
+                    out.append({"name": f"{k} no", "fact": k, "op": "<", "v": 0.5})
+                elif u.max() == 0 and u.min() < 0:              # a 0/-1 warning (e.g. stretched): "no" = not warned
+                    out.append({"name": f"{k} no", "fact": k, "op": ">", "v": -0.5})
+                continue
+            if len(u) <= 2:
+                out.append({"name": f"{k} yes", "fact": k, "op": ">", "v": float(u.min()) + (float(u.max()) - float(u.min())) / 2})
+                continue
+            lo, hi = float(np.quantile(x, lo_q)), float(np.quantile(x, hi_q))
+            if hi > lo:
+                out.append({"name": f"{k} high (>{hi:.3g})", "fact": k, "op": ">", "v": hi})
+                out.append({"name": f"{k} low (<{lo:.3g})", "fact": k, "op": "<", "v": lo})
+        return out
+
+    out = build(keys)
     ks = {}
     for ls in kinds:
         for k in ls:
@@ -371,7 +483,8 @@ def atoms(facts: list, kinds: list, c: dict) -> list:
     for k, n in sorted(ks.items(), key=lambda kv: -kv[1]):
         if n >= c["min_support"]:
             out.append({"name": f"type {MV.kind_label(k)}", "kind": k})
-    return out[: int(c.get("max_atoms", 140))] if c.get("max_atoms") is not None else out
+    out = out[: int(c.get("max_atoms", 140))] if c.get("max_atoms") is not None else out
+    return out + build(late)[: int(c.get("late_atoms", 60))]
 
 
 def stem(name: str) -> str:
@@ -415,7 +528,7 @@ def live_ready(fdef: dict) -> bool:
     for a in fdef.get("all") or []:
         if "kind" in a:
             continue
-        if a["fact"].startswith(("news_", "q_", "rub_")):   # research-only until the live offer has them (rub_: 3.44)
+        if a["fact"].startswith(RESEARCH_ONLY):           # research-only until the live offer has them (rub_: 3.44; d_ g_ f_: 3.68)
             return False
     return True
 
@@ -723,6 +836,12 @@ def _families(A: list) -> dict:
             out["moment record (t_)"] += 1
         elif f.startswith("q_"):
             out["option quote (q_)"] = out.get("option quote (q_)", 0) + 1
+        elif f.startswith("d_"):                                  # 3.68
+            out["day reads (d_)"] = out.get("day reads (d_)", 0) + 1
+        elif f.startswith("g_"):
+            out["Greek check (g_)"] = out.get("Greek check (g_)", 0) + 1
+        elif f.startswith("f_"):
+            out["footprint (f_)"] = out.get("footprint (f_)", 0) + 1
         else:
             out["signal facts"] += 1
     return out

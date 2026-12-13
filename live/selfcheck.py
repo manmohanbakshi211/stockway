@@ -598,6 +598,17 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.68: the Fusion Lab's new fact families
+        from lab import fusionlab as _fl68
+        c68 = _fl68.cfg()
+        ok68 = tuple(_fl68.LATE_FAMILIES) == ("d_", "g_", "f_") and all(f in _fl68.RESEARCH_ONLY for f in _fl68.LATE_FAMILIES) \
+            and int(c68.get("late_atoms") or 0) > 0 and hasattr(_fl68, "day_read_facts") and hasattr(_fl68, "greek_facts") \
+            and {"greek_pass", "gates_stack", "regime_with"} <= {s_.get("id") for s_ in c68.get("seeds") or []}
+        out.append(_c("fusion_368", "Fusion Lab: day reads (d_), the Greek check (g_) and footprint delta (f_) as facts, each "
+                                    "known at the signal's own minute; seven seeds written before any result (3.68)", ok68,
+                      f"late atoms {c68.get('late_atoms')} after the older families' cut; research-only (not offered live yet)"))
+    except Exception as e:
+        out.append(_c("fusion_368", "Fusion Lab new families", False, f"could not load: {e}"))
     try:                                                  # 3.67: Day read page and the menu regroup
         st67 = Path(__file__).resolve().parents[1] / "webapp" / "static"
         js67, app67 = (st67 / "live.js").read_text(), (st67 / "app.js").read_text()

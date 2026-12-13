@@ -126,6 +126,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.68: the shadow tests go into the Fusion Lab (13 Dec 2026)
+
+Mandeep, 13 Dec 13:29: "Isko bhi fusion lab me daalna hai alag alag nuralinks banake quantam ke tarike se test karne
+ke liye." The Fusion Lab already tries every combination (atoms × entries × exits) on every recorded day and judges the
+best on days it never saw. The 3.59–3.63 shadow tests are now atoms there too, so they combine with everything else.
+
+- **d_ day reads** (lab/fusionlab.py `day_read_facts`, from the same gun pieces as the shadow tests). Each read is
+  known only from its own moment:
+  - the gap from the previous close: with / against the signal, its size, and an early big gap (the exit shadow's gap
+    wait: 0.6%+ before 09:45)
+  - the opening size (from the end of the first 15 minutes, against the symbol's usual)
+  - the opening door (from its 09:45 read)
+  - the last finished half hour's regime (trending with / against, dead)
+  - VIX/16
+- **g_ Greek check** (`greek_facts`): pass, expiry day, IV dear, IV falling, theta's share of the premium a day, from
+  the signal's own days to expiry, IV / HV and IV change.
+- **f_ footprint:** the last closed 5-minute candle's delta with / against the signal.
+- These atoms come after the max_atoms cut, with their own `late_atoms` (60), so the older families' atoms stay
+  exactly as before. They are research-only: not offered live until the live offer computes them.
+- **Seven seeds** written before any result (rules/fusion.json): greek_pass, no_early_gap, gates_stack (Greek pass +
+  no early big gap), delta_with, gates_delta (all three gates), big_open_door, regime_with.
+- The Fusion Lab waits for 8 recorded days on the fresh record (1 so far), then runs nightly as before.
+
 ## 3.67: Day read, and the menu in Day read / Evidence / Research (13 Dec 2026)
 
 Mandeep, 13 Dec 06:59: "Sab karo" (claude/fit_audit_1213.md, items 4–5). Information only; no logic changes.

@@ -1,652 +1,769 @@
 {
-  "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only. 3.36 seeds: hand-written combos, written down before any result, each with ONE exit and entry delay (from the lists above); atoms by name without the threshold (the threshold comes from the training days); judged once on the unseen days, Bonferroni over the seeds; a seed whose fact is not recorded yet waits. max_day_spread: a recorded day whose median option spread (ask - bid over mid) is above this is left out and listed (normal days are 1-3%; 23 Nov 2026 was 9.4% with 43% of minutes unchanged: broken quotes). 3.37 entries: now, late n min, trail x% off the premium's low within w min, confirm5 (next 5-min close beyond the signal bar), retest tol ATR within w min. level_exits: [stop, target, trail, hold] on the chart (lab/levelplay.py): stop sigbar / swing / vwap / atr1 on 5-min closes; target next level or 2R; trail structure or chand:k ATR; hold min or until 15:15. Ways = entries x (exits + level_exits). Only now / late entries with premium exits can go to the paper account for now. 3.38: entries [\"level\", KIND, bounce | break, tol ATR, wait min] and chart exits with lvl:KIND stops / targets, KIND one of vwap, prev_day, pivot, round, swing, day, orb (lab/levelplay.py LEVEL_KINDS). The AI proposes up to ai_scenarios entry / exit scenarios a night in the same grammar (anything else refused); at most ai_ways new entries and ai_ways new exits join the ways of a run. CORRECTION (5 Dec, 18:40): 23 Nov 2026 was a real sell-off (Nifty -2.2%, 36% of stocks down more than 2%); its most-traded options had normal spreads (0.8%), the wide ones were thinly quoted stock options. So the day is kept (max_day_spread null); each signal's own entry spread is a fact instead (q_spread), so a combo can ask for a tight quote. 3.42 min_premium: a signal whose option costs under Rs 1 at entry is not counted (Rs 0.05-0.10 options turned +5,000% prints into averages). 3.44 ladder_exits (lab/ladder.py): [\"ladder\", stop %, [[start %, keep], ...], hold, options]: once the best gain reaches a slab's start the exit keeps that share of it (the bigger the gain, the less given back); options climax:m (a 1-minute jump over m x the average minute move at a new best lifts the floor to its middle), div:k (the chart's new best with the option under its own best: keep at least k), persist:n, half:p (half sold at +p%), nomove:m (out at m min if the chart has not gone 0.3 ATR our way and the option is red), chart:STOP (the stock's chart stop until the first slab, then the option's ladder). The first one is the control: it is the premium trail +10% keep 55% stop 25% written as a ladder and must equal it. Written 8 Dec 2026 from Mandeep's Gemini discussion, before any result.",
-  "source": "upstox",
-  "strike": "atm",
-  "delays": [
-    0,
-    2
+ "_note": "Fusion Lab (lab/fusionlab.py). Bullets: the strike and entry delays tried, the exits (Multiverse format: [kind, target or trail start, trail keep, stop, hold min]), how facts become yes/no atoms (thresholds from the training days' quantiles), how many atoms are paired, the train share of days, the minimum evidence, how many training winners are judged on the unseen days, the AI's allowance, how many passes go to the paper account. Paper only. 3.36 seeds: hand-written combos, written down before any result, each with ONE exit and entry delay (from the lists above); atoms by name without the threshold (the threshold comes from the training days); judged once on the unseen days, Bonferroni over the seeds; a seed whose fact is not recorded yet waits. max_day_spread: a recorded day whose median option spread (ask - bid over mid) is above this is left out and listed (normal days are 1-3%; 23 Nov 2026 was 9.4% with 43% of minutes unchanged: broken quotes). 3.37 entries: now, late n min, trail x% off the premium's low within w min, confirm5 (next 5-min close beyond the signal bar), retest tol ATR within w min. level_exits: [stop, target, trail, hold] on the chart (lab/levelplay.py): stop sigbar / swing / vwap / atr1 on 5-min closes; target next level or 2R; trail structure or chand:k ATR; hold min or until 15:15. Ways = entries x (exits + level_exits). Only now / late entries with premium exits can go to the paper account for now. 3.38: entries [\"level\", KIND, bounce | break, tol ATR, wait min] and chart exits with lvl:KIND stops / targets, KIND one of vwap, prev_day, pivot, round, swing, day, orb (lab/levelplay.py LEVEL_KINDS). The AI proposes up to ai_scenarios entry / exit scenarios a night in the same grammar (anything else refused); at most ai_ways new entries and ai_ways new exits join the ways of a run. CORRECTION (5 Dec, 18:40): 23 Nov 2026 was a real sell-off (Nifty -2.2%, 36% of stocks down more than 2%); its most-traded options had normal spreads (0.8%), the wide ones were thinly quoted stock options. So the day is kept (max_day_spread null); each signal's own entry spread is a fact instead (q_spread), so a combo can ask for a tight quote. 3.42 min_premium: a signal whose option costs under Rs 1 at entry is not counted (Rs 0.05-0.10 options turned +5,000% prints into averages). 3.44 ladder_exits (lab/ladder.py): [\"ladder\", stop %, [[start %, keep], ...], hold, options]: once the best gain reaches a slab's start the exit keeps that share of it (the bigger the gain, the less given back); options climax:m (a 1-minute jump over m x the average minute move at a new best lifts the floor to its middle), div:k (the chart's new best with the option under its own best: keep at least k), persist:n, half:p (half sold at +p%), nomove:m (out at m min if the chart has not gone 0.3 ATR our way and the option is red), chart:STOP (the stock's chart stop until the first slab, then the option's ladder). The first one is the control: it is the premium trail +10% keep 55% stop 25% written as a ladder and must equal it. Written 8 Dec 2026 from Mandeep's Gemini discussion, before any result. 3.68 (Mandeep, 13 Dec 2026: 'isko bhi fusion lab me daalna hai alag alag nuralinks banake quantam ke tarike se test karne ke liye'): three new fact families, each known at the signal's own minute: d_ day reads (gap with / against the signal, its size, an early big gap per the exit shadow's gap wait; the opening size from the end of the first 15 minutes; the opening door from its 09:45 read; the last finished half hour's regime; VIX/16), g_ the Greek check (pass, expiry day, IV dear, IV falling, theta share), f_ footprint delta with / against. They are appended after the max_atoms cut with late_atoms of their own (the older families' atoms unchanged) and are research-only (not offered live yet). Seven seeds written the same day before any result (greek_pass ... regime_with).",
+ "source": "upstox",
+ "strike": "atm",
+ "delays": [
+  0,
+  2
+ ],
+ "exits": [
+  [
+   "tsh",
+   20,
+   null,
+   20,
+   60
   ],
-  "exits": [
-    [
-      "tsh",
-      20,
-      null,
-      20,
-      60
-    ],
-    [
-      "tsh",
-      30,
-      null,
-      20,
-      60
-    ],
-    [
-      "tsh",
-      50,
-      null,
-      25,
-      120
-    ],
-    [
-      "trail",
-      10,
-      0.55,
-      25,
-      null
-    ],
-    [
-      "trail",
-      20,
-      0.5,
-      30,
-      120
-    ],
-    [
-      "tsh",
-      null,
-      null,
-      null,
-      60
-    ]
+  [
+   "tsh",
+   30,
+   null,
+   20,
+   60
   ],
-  "quantiles": [
-    0.25,
-    0.75
+  [
+   "tsh",
+   50,
+   null,
+   25,
+   120
   ],
-  "min_support": 40,
-  "max_atoms": 400,
-  "pair_atoms": 70,
-  "train_share": 0.6,
-  "min_train_trades": 25,
-  "min_train_days": 4,
-  "top_k": 25,
-  "z": 2.0,
-  "ai_ideas": 10,
-  "live_picks": 3,
-  "min_days": 8,
-  "seeds": [
-    {
-      "id": "model_nifty",
-      "name": "Model haan + Nifty saath",
-      "atoms": [
-        "a_model_p > 50",
-        "nifty_vwap_al high"
-      ],
-      "delay": 0,
-      "exit": [
-        "trail",
-        20,
-        0.5,
-        30,
-        120
-      ],
-      "why": "The 3 Dec lead exactly (model_p above 50: +20% before -20% in 65% of 359 alerts) plus Nifty well beyond its VWAP the trade's way: an index tailwind gives the fast move a buyer needs."
-    },
-    {
-      "id": "vol_cheap",
-      "name": "Volume jaga, option sasta",
-      "atoms": [
-        "rel_vol high",
-        "iv_hv low"
-      ],
-      "delay": 0,
-      "exit": [
-        "tsh",
-        30,
-        null,
-        20,
-        60
-      ],
-      "why": "Heavy volume starts a move while implied vol is low against realised vol: the buyer pays little for time value and gains from both the move and the IV catching up."
-    },
-    {
-      "id": "ghanshyam_morning",
-      "name": "Ghanshyam: subah ki chaal ke saath, lambi daud ke baad nahi",
-      "atoms": [
-        "v_gh_with_morning yes",
-        "v_gh_longrun no"
-      ],
-      "delay": 0,
-      "exit": [
-        "tsh",
-        20,
-        null,
-        20,
-        60
-      ],
-      "why": "Two of Ghanshyam's rules together: trade with the day's move since the open (full size with the trend), and skip after a long run into the level (1.5+ ATR in 3 bars)."
-    },
-    {
-      "id": "breadth_nochase",
-      "name": "Poora market saath, late entry nahi",
-      "atoms": [
-        "breadth_al high",
-        "v_as_vwap2_stretch no"
-      ],
-      "delay": 0,
-      "exit": [
-        "trail",
-        10,
-        0.55,
-        25,
-        null
-      ],
-      "why": "Most stocks move the trade's way (breadth) and the stock is not yet beyond VWAP +/- 2 sigma (Aseem 2.3's late-entry warning): the move is broad and not already spent."
-    },
-    {
-      "id": "room_to_run",
-      "name": "Aage khula raasta, move abhi chhota",
-      "atoms": [
-        "htf_room_atr high",
-        "chg_al low"
-      ],
-      "delay": 0,
-      "exit": [
-        "trail",
-        20,
-        0.5,
-        30,
-        120
-      ],
-      "why": "Lots of room to the next daily / weekly level (in ATRs) and the stock has moved little the trade's way so far today: a fresh move with space, not a spent one."
-    },
-    {
-      "id": "cheap_expiry_week",
-      "name": "Sasta option, expiry ka hafta (5 saal se)",
-      "atoms": [
-        "iv < 23.7",
-        "dte < 7"
-      ],
-      "delay": 0,
-      "exit": [
-        "lvl:round",
-        "lvl:round",
-        null,
-        null
-      ],
-      "why": "From Fusion 5Y (6 Dec 2026): IV under 23.7 and under 7 days to expiry, stop and target at round figures: +7.7% a signal on 2021-12 to 2024-11 (163 days), +3.6% on 2024-11 to 2026-12 (112 days), but most days red (49 of 112) and not proven after the correction; on the 17 recorded days' real bid / ask +7.6% (6 of 15 days green, two big days). Tracked here on real quotes before anything trades. STRESS TEST (6 Dec, 08:00): the 5-year gain came from a few options bought for paise (+5,000% to +7,700% prints): capped at +300% a trade the unseen average is -1.7%; with the premium at least 0.3% of the price -2.5%; the recorded +7.6% came from 23 Nov's Rs 0.05 options. Judged as written, with options under Rs 1 left out."
-    },
-    {
-      "id": "bb_v2_ladder",
-      "name": "Best buy v2: model + reward/risk, exit ladder",
-      "atoms": [
-        "a_model_p > 50",
-        "a_rr > 2"
-      ],
-      "entry": [
-        "now"
-      ],
-      "exit": [
-        "ladder",
-        25,
-        [
-          [
-            15,
-            0.6
-          ],
-          [
-            25,
-            0.75
-          ],
-          [
-            45,
-            0.85
-          ]
-        ],
-        null,
-        []
-      ],
-      "why": "Gemini's best_buy_v2 core, checked our way: the conviction model above 50 and the chart's reward / risk above 2 (both sorted Best buy's 16 days), sold with the ladder that gives back less the more it gains (keep 60% from +15%, 75% from +25%, 85% from +45%)."
-    },
-    {
-      "id": "bb_v2_handoff",
-      "name": "Best buy v2 + chart hand-off",
-      "atoms": [
-        "a_model_p > 50",
-        "a_rr > 2"
-      ],
-      "entry": [
-        "now"
-      ],
-      "exit": [
-        "ladder",
-        30,
-        [
-          [
-            15,
-            0.6
-          ],
-          [
-            40,
-            0.82
-          ]
-        ],
-        null,
-        [
-          "chart:swing",
-          "nomove:20",
-          "climax:2.2",
-          "div:0.9"
-        ]
-      ],
-      "why": "The same entry with the full hand-off: the stock's swing stop and a 20-minute no-move cut until +15%, then the option's own ladder with the climax and divergence rules."
-    },
-    {
-      "id": "rub_armed_break",
-      "name": "Rub-off: leader gone, follower breaks out",
-      "atoms": [
-        "rub_armed > 0.5"
-      ],
-      "entry": [
-        "level",
-        "day",
-        "break",
-        0,
-        30
-      ],
-      "exit": [
-        "ladder",
-        30,
-        [
-          [
-            15,
-            0.6
-          ],
-          [
-            40,
-            0.82
-          ]
-        ],
-        null,
-        [
-          "chart:swing",
-          "nomove:20",
-          "climax:2.2",
-          "div:0.9"
-        ]
-      ],
-      "why": "The sector's big stock is up 1.5%+ and the sector 0.7%+ while this follower is only +0.2% to +0.8%; buy only when the follower itself breaks its day high (low for puts) within 30 minutes. Institutions buy the liquid leader first and the smaller names later."
-    },
-    {
-      "id": "rub_armed_now",
-      "name": "Rub-off: lagging follower at once",
-      "atoms": [
-        "rub_armed > 0.5"
-      ],
-      "entry": [
-        "now"
-      ],
-      "exit": [
-        "trail",
-        20,
-        0.5,
-        30,
-        120
-      ],
-      "why": "The same armed follower bought at the signal, without waiting for its own break: tells whether the wait adds anything."
-    }
+  [
+   "trail",
+   10,
+   0.55,
+   25,
+   null
   ],
-  "max_day_spread": null,
-  "entries": [
-    [
-      "now"
-    ],
-    [
-      "late",
-      2
-    ],
-    [
-      "trail",
-      5,
-      15
-    ],
-    [
-      "confirm5"
-    ],
-    [
-      "retest",
-      0.15,
-      20
-    ],
-    [
-      "level",
-      "vwap",
-      "bounce",
-      0.15,
-      30
-    ],
-    [
-      "level",
-      "prev_day",
-      "bounce",
-      0.15,
-      30
-    ],
-    [
-      "level",
-      "pivot",
-      "bounce",
-      0.15,
-      30
-    ],
-    [
-      "level",
-      "swing",
-      "bounce",
-      0.15,
-      30
-    ],
-    [
-      "level",
-      "orb",
-      "bounce",
-      0.15,
-      30
-    ],
-    [
-      "level",
-      "prev_day",
-      "break",
-      0,
-      30
-    ],
-    [
-      "level",
-      "day",
-      "break",
-      0,
-      30
-    ],
-    [
-      "level",
-      "orb",
-      "break",
-      0,
-      30
-    ],
-    [
-      "level",
-      "round",
-      "break",
-      0,
-      30
-    ]
+  [
+   "trail",
+   20,
+   0.5,
+   30,
+   120
   ],
-  "level_exits": [
-    [
-      "sigbar",
-      "next",
-      null,
-      null
-    ],
-    [
-      "swing",
-      "2R",
-      null,
-      null
-    ],
-    [
-      "swing",
-      "next",
-      "structure",
-      null
-    ],
-    [
-      "vwap",
-      null,
-      "structure",
-      null
-    ],
-    [
-      "atr1",
-      null,
-      "chand:2",
-      null
-    ],
-    [
-      "swing",
-      null,
-      "chand:3",
-      120
-    ],
-    [
-      "swing",
-      "lvl:prev_day",
-      null,
-      null
-    ],
-    [
-      "swing",
-      "lvl:pivot",
-      null,
-      null
-    ],
-    [
-      "swing",
-      "lvl:round",
-      null,
-      null
-    ],
-    [
-      "swing",
-      "lvl:orb",
-      null,
-      null
-    ],
-    [
-      "lvl:pivot",
-      "lvl:pivot",
-      null,
-      null
-    ],
-    [
-      "lvl:prev_day",
-      "lvl:prev_day",
-      null,
-      null
-    ],
-    [
-      "lvl:vwap",
-      "lvl:day",
-      null,
-      null
-    ],
-    [
-      "lvl:round",
-      "lvl:round",
-      null,
-      null
-    ]
-  ],
-  "ai_ways": 5,
-  "ai_scenarios": 5,
-  "min_premium": 1.0,
-  "ladder_exits": [
-    [
-      "ladder",
-      25,
-      [
-        [
-          10,
-          0.55
-        ]
-      ],
-      null,
-      []
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      []
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "climax:2.2"
-      ]
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "div:0.9"
-      ]
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "climax:2.2",
-        "div:0.9",
-        "persist:2"
-      ]
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "half:25"
-      ]
-    ],
-    [
-      "ladder",
-      30,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          40,
-          0.82
-        ]
-      ],
-      null,
-      [
-        "chart:swing",
-        "nomove:20",
-        "climax:2.2",
-        "div:0.9"
-      ]
-    ],
-    [
-      "ladder",
-      20,
-      [
-        [
-          15,
-          0.6
-        ],
-        [
-          25,
-          0.75
-        ],
-        [
-          45,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "chart:sigbar",
-        "nomove:20"
-      ]
-    ],
-    [
-      "ladder",
-      25,
-      [
-        [
-          20,
-          0.6
-        ],
-        [
-          50,
-          0.85
-        ]
-      ],
-      null,
-      [
-        "half:30",
-        "climax:2.2"
-      ]
-    ]
+  [
+   "tsh",
+   null,
+   null,
+   null,
+   60
   ]
+ ],
+ "quantiles": [
+  0.25,
+  0.75
+ ],
+ "min_support": 40,
+ "max_atoms": 400,
+ "pair_atoms": 70,
+ "train_share": 0.6,
+ "min_train_trades": 25,
+ "min_train_days": 4,
+ "top_k": 25,
+ "z": 2.0,
+ "ai_ideas": 10,
+ "live_picks": 3,
+ "min_days": 8,
+ "seeds": [
+  {
+   "id": "model_nifty",
+   "name": "Model haan + Nifty saath",
+   "atoms": [
+    "a_model_p > 50",
+    "nifty_vwap_al high"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "The 3 Dec lead exactly (model_p above 50: +20% before -20% in 65% of 359 alerts) plus Nifty well beyond its VWAP the trade's way: an index tailwind gives the fast move a buyer needs."
+  },
+  {
+   "id": "vol_cheap",
+   "name": "Volume jaga, option sasta",
+   "atoms": [
+    "rel_vol high",
+    "iv_hv low"
+   ],
+   "delay": 0,
+   "exit": [
+    "tsh",
+    30,
+    null,
+    20,
+    60
+   ],
+   "why": "Heavy volume starts a move while implied vol is low against realised vol: the buyer pays little for time value and gains from both the move and the IV catching up."
+  },
+  {
+   "id": "ghanshyam_morning",
+   "name": "Ghanshyam: subah ki chaal ke saath, lambi daud ke baad nahi",
+   "atoms": [
+    "v_gh_with_morning yes",
+    "v_gh_longrun no"
+   ],
+   "delay": 0,
+   "exit": [
+    "tsh",
+    20,
+    null,
+    20,
+    60
+   ],
+   "why": "Two of Ghanshyam's rules together: trade with the day's move since the open (full size with the trend), and skip after a long run into the level (1.5+ ATR in 3 bars)."
+  },
+  {
+   "id": "breadth_nochase",
+   "name": "Poora market saath, late entry nahi",
+   "atoms": [
+    "breadth_al high",
+    "v_as_vwap2_stretch no"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    10,
+    0.55,
+    25,
+    null
+   ],
+   "why": "Most stocks move the trade's way (breadth) and the stock is not yet beyond VWAP +/- 2 sigma (Aseem 2.3's late-entry warning): the move is broad and not already spent."
+  },
+  {
+   "id": "room_to_run",
+   "name": "Aage khula raasta, move abhi chhota",
+   "atoms": [
+    "htf_room_atr high",
+    "chg_al low"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "Lots of room to the next daily / weekly level (in ATRs) and the stock has moved little the trade's way so far today: a fresh move with space, not a spent one."
+  },
+  {
+   "id": "cheap_expiry_week",
+   "name": "Sasta option, expiry ka hafta (5 saal se)",
+   "atoms": [
+    "iv < 23.7",
+    "dte < 7"
+   ],
+   "delay": 0,
+   "exit": [
+    "lvl:round",
+    "lvl:round",
+    null,
+    null
+   ],
+   "why": "From Fusion 5Y (6 Dec 2026): IV under 23.7 and under 7 days to expiry, stop and target at round figures: +7.7% a signal on 2021-12 to 2024-11 (163 days), +3.6% on 2024-11 to 2026-12 (112 days), but most days red (49 of 112) and not proven after the correction; on the 17 recorded days' real bid / ask +7.6% (6 of 15 days green, two big days). Tracked here on real quotes before anything trades. STRESS TEST (6 Dec, 08:00): the 5-year gain came from a few options bought for paise (+5,000% to +7,700% prints): capped at +300% a trade the unseen average is -1.7%; with the premium at least 0.3% of the price -2.5%; the recorded +7.6% came from 23 Nov's Rs 0.05 options. Judged as written, with options under Rs 1 left out."
+  },
+  {
+   "id": "bb_v2_ladder",
+   "name": "Best buy v2: model + reward/risk, exit ladder",
+   "atoms": [
+    "a_model_p > 50",
+    "a_rr > 2"
+   ],
+   "entry": [
+    "now"
+   ],
+   "exit": [
+    "ladder",
+    25,
+    [
+     [
+      15,
+      0.6
+     ],
+     [
+      25,
+      0.75
+     ],
+     [
+      45,
+      0.85
+     ]
+    ],
+    null,
+    []
+   ],
+   "why": "Gemini's best_buy_v2 core, checked our way: the conviction model above 50 and the chart's reward / risk above 2 (both sorted Best buy's 16 days), sold with the ladder that gives back less the more it gains (keep 60% from +15%, 75% from +25%, 85% from +45%)."
+  },
+  {
+   "id": "bb_v2_handoff",
+   "name": "Best buy v2 + chart hand-off",
+   "atoms": [
+    "a_model_p > 50",
+    "a_rr > 2"
+   ],
+   "entry": [
+    "now"
+   ],
+   "exit": [
+    "ladder",
+    30,
+    [
+     [
+      15,
+      0.6
+     ],
+     [
+      40,
+      0.82
+     ]
+    ],
+    null,
+    [
+     "chart:swing",
+     "nomove:20",
+     "climax:2.2",
+     "div:0.9"
+    ]
+   ],
+   "why": "The same entry with the full hand-off: the stock's swing stop and a 20-minute no-move cut until +15%, then the option's own ladder with the climax and divergence rules."
+  },
+  {
+   "id": "rub_armed_break",
+   "name": "Rub-off: leader gone, follower breaks out",
+   "atoms": [
+    "rub_armed > 0.5"
+   ],
+   "entry": [
+    "level",
+    "day",
+    "break",
+    0,
+    30
+   ],
+   "exit": [
+    "ladder",
+    30,
+    [
+     [
+      15,
+      0.6
+     ],
+     [
+      40,
+      0.82
+     ]
+    ],
+    null,
+    [
+     "chart:swing",
+     "nomove:20",
+     "climax:2.2",
+     "div:0.9"
+    ]
+   ],
+   "why": "The sector's big stock is up 1.5%+ and the sector 0.7%+ while this follower is only +0.2% to +0.8%; buy only when the follower itself breaks its day high (low for puts) within 30 minutes. Institutions buy the liquid leader first and the smaller names later."
+  },
+  {
+   "id": "rub_armed_now",
+   "name": "Rub-off: lagging follower at once",
+   "atoms": [
+    "rub_armed > 0.5"
+   ],
+   "entry": [
+    "now"
+   ],
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "The same armed follower bought at the signal, without waiting for its own break: tells whether the wait adds anything."
+  },
+  {
+   "id": "greek_pass",
+   "name": "Greek check pass",
+   "atoms": [
+    "g_pass yes"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68, written 13 Dec 2026 before any result: on the bench (17 days) buys that failed the Greek check lost -1.55% of premium a trade vs -0.39% for a pass; does a pass alone make the buy worth it?"
+  },
+  {
+   "id": "no_early_gap",
+   "name": "No early buy on a big gap",
+   "atoms": [
+    "d_early_gap no"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: the exit shadow's gap wait (no buy before 09:45 on a 0.6%+ gap) saved Rs 9.5K on 11 Dec; as a filter on every signal."
+  },
+  {
+   "id": "gates_stack",
+   "name": "Greek pass + no early big gap",
+   "atoms": [
+    "g_pass yes",
+    "d_early_gap no"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: the two gates caught different bad trades on 11 Dec (23 skipped, 6 by both); together."
+  },
+  {
+   "id": "delta_with",
+   "name": "Footprint delta with the signal",
+   "atoms": [
+    "f_delta_al yes"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: the 3.61 delta gate as a filter: the last closed 5-minute candle's buying / selling the signal's way (footprint days only)."
+  },
+  {
+   "id": "gates_delta",
+   "name": "Greek pass + no early gap + delta with",
+   "atoms": [
+    "g_pass yes",
+    "d_early_gap no",
+    "f_delta_al yes"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: all three gates of the exit shadow at once."
+  },
+  {
+   "id": "big_open_door",
+   "name": "Big opening + door with the signal",
+   "atoms": [
+    "d_open_size high",
+    "d_door_al yes"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: a big first 15 minutes (31% big rest of day vs 21% after a small one) and the opening door reading a trend the signal's way: the hold-vs-quick switch as a filter."
+  },
+  {
+   "id": "regime_with",
+   "name": "Last half hour trending the signal's way",
+   "atoms": [
+    "d_regime_al yes"
+   ],
+   "delay": 0,
+   "exit": [
+    "trail",
+    20,
+    0.5,
+    30,
+    120
+   ],
+   "why": "3.68: the 3.61 regime read (k-means, walk-forward) as a filter."
+  }
+ ],
+ "max_day_spread": null,
+ "entries": [
+  [
+   "now"
+  ],
+  [
+   "late",
+   2
+  ],
+  [
+   "trail",
+   5,
+   15
+  ],
+  [
+   "confirm5"
+  ],
+  [
+   "retest",
+   0.15,
+   20
+  ],
+  [
+   "level",
+   "vwap",
+   "bounce",
+   0.15,
+   30
+  ],
+  [
+   "level",
+   "prev_day",
+   "bounce",
+   0.15,
+   30
+  ],
+  [
+   "level",
+   "pivot",
+   "bounce",
+   0.15,
+   30
+  ],
+  [
+   "level",
+   "swing",
+   "bounce",
+   0.15,
+   30
+  ],
+  [
+   "level",
+   "orb",
+   "bounce",
+   0.15,
+   30
+  ],
+  [
+   "level",
+   "prev_day",
+   "break",
+   0,
+   30
+  ],
+  [
+   "level",
+   "day",
+   "break",
+   0,
+   30
+  ],
+  [
+   "level",
+   "orb",
+   "break",
+   0,
+   30
+  ],
+  [
+   "level",
+   "round",
+   "break",
+   0,
+   30
+  ]
+ ],
+ "level_exits": [
+  [
+   "sigbar",
+   "next",
+   null,
+   null
+  ],
+  [
+   "swing",
+   "2R",
+   null,
+   null
+  ],
+  [
+   "swing",
+   "next",
+   "structure",
+   null
+  ],
+  [
+   "vwap",
+   null,
+   "structure",
+   null
+  ],
+  [
+   "atr1",
+   null,
+   "chand:2",
+   null
+  ],
+  [
+   "swing",
+   null,
+   "chand:3",
+   120
+  ],
+  [
+   "swing",
+   "lvl:prev_day",
+   null,
+   null
+  ],
+  [
+   "swing",
+   "lvl:pivot",
+   null,
+   null
+  ],
+  [
+   "swing",
+   "lvl:round",
+   null,
+   null
+  ],
+  [
+   "swing",
+   "lvl:orb",
+   null,
+   null
+  ],
+  [
+   "lvl:pivot",
+   "lvl:pivot",
+   null,
+   null
+  ],
+  [
+   "lvl:prev_day",
+   "lvl:prev_day",
+   null,
+   null
+  ],
+  [
+   "lvl:vwap",
+   "lvl:day",
+   null,
+   null
+  ],
+  [
+   "lvl:round",
+   "lvl:round",
+   null,
+   null
+  ]
+ ],
+ "ai_ways": 5,
+ "ai_scenarios": 5,
+ "min_premium": 1.0,
+ "ladder_exits": [
+  [
+   "ladder",
+   25,
+   [
+    [
+     10,
+     0.55
+    ]
+   ],
+   null,
+   []
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   []
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "climax:2.2"
+   ]
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "div:0.9"
+   ]
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "climax:2.2",
+    "div:0.9",
+    "persist:2"
+   ]
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "half:25"
+   ]
+  ],
+  [
+   "ladder",
+   30,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     40,
+     0.82
+    ]
+   ],
+   null,
+   [
+    "chart:swing",
+    "nomove:20",
+    "climax:2.2",
+    "div:0.9"
+   ]
+  ],
+  [
+   "ladder",
+   20,
+   [
+    [
+     15,
+     0.6
+    ],
+    [
+     25,
+     0.75
+    ],
+    [
+     45,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "chart:sigbar",
+    "nomove:20"
+   ]
+  ],
+  [
+   "ladder",
+   25,
+   [
+    [
+     20,
+     0.6
+    ],
+    [
+     50,
+     0.85
+    ]
+   ],
+   null,
+   [
+    "half:30",
+    "climax:2.2"
+   ]
+  ]
+ ],
+ "late_atoms": 60
 }

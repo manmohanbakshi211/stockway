@@ -60,7 +60,7 @@ def test_the_five_written_combos_are_well_formed():
     seeds = c["seeds"][:6]
     assert [s["id"] for s in seeds] == ["model_nifty", "vol_cheap", "ghanshyam_morning", "breadth_nochase", "room_to_run", "cheap_expiry_week"]
     from lab import levelplay as LP
-    for s in c["seeds"][6:]:                              # 3.44: written seeds with their own entry and an exit ladder
+    for s in c["seeds"][6:10]:                            # 3.44: written seeds with their own entry and an exit ladder
         assert s["id"] in ("bb_v2_ladder", "bb_v2_handoff", "rub_armed_break", "rub_armed_now") and s["why"] and s["name"]
         assert LP.valid_entry(s["entry"]) and LP.valid_exit(s["exit"]) and 1 <= len(s["atoms"]) <= 2
         assert all(re.match(r"^[a-z0-9_]+ [<>] -?[0-9.]+$", a) for a in s["atoms"])
@@ -106,3 +106,17 @@ def test_written_thresholds_and_broken_quote_days(tmp_path, monkeypatch):
     assert by["w"]["combo"][0] == {"name": "a_model_p > 50", "fact": "a_model_p", "op": ">", "v": 50.0}
     assert by["w"]["pass"] and by["u"]["status"] == "waiting" and "zz_fact > 1" in by["u"]["note"]
     assert FL._day_spread(tmp_path, "2026-11-02", "upstox") < 0.06
+
+
+def test_the_368_seeds_use_the_new_families():
+    """3.68: seven seeds written before any result, on the d_ / g_ / f_ families, each with a premium exit."""
+    c = FL.cfg()
+    exits = [list(e) for e in c["exits"]]
+    new = c["seeds"][10:]
+    assert [s["id"] for s in new] == ["greek_pass", "no_early_gap", "gates_stack", "delta_with", "gates_delta",
+                                      "big_open_door", "regime_with"]
+    for s in new:
+        assert s["exit"] in exits and s["delay"] in c["delays"] and s["why"].startswith("3.68") and 1 <= len(s["atoms"]) <= 3
+        assert all(a.split(" ")[0].startswith(("d_", "g_", "f_")) and a.rsplit(" ", 1)[1] in ("high", "low", "yes", "no")
+                   for a in s["atoms"])
+
