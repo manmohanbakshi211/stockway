@@ -1613,7 +1613,10 @@ async def lab_dhan_auto_on(req: Request):
                                  "Authenticator.")
     except Exception as e:
         raise HTTPException(502, str(e))
-    where = dhan_auto.store(pin, secret)
+    try:
+        where = dhan_auto.store(pin, secret)        # 3.75: the Keychain only; no file fallback
+    except Exception as e:
+        raise HTTPException(500, f"The new Dhan token works, but the PIN and key could not be kept for automatic login: {e}")
     dhan_auto._set_state({"blocked": None, "last_error": None, "where": where,
                           "last_login": dt.datetime.now().strftime("%d %b %H:%M")})
     return {"ok": True, "where": where, "token": dhan_token.status()}
@@ -1931,7 +1934,7 @@ def system_view():
         st, msg = ("warn", "No token yet") if not dhan_token.latest() else ("ok", "Token saved")
     dp = getattr(e, "depth", None)
     intel = getattr(e, "dhan_intel", None)
-    svcs.append(_svc("dhan", "Dhan (Data API Pro)", st, msg, token=tk, auto=au, client_id=lab.get("dhan_client_id"),
+    svcs.append(_svc("dhan", "Dhan (Data API Pro)", st, msg, token=tk, auto=au, client_id=("••••" + str(lab["dhan_client_id"])[-4:]) if lab.get("dhan_client_id") else None,   # 3.75: masked
                      calls_today=dhan_budget.used(), cap=dhan_budget.DAY_LIMIT,
                      depth={k: v for k, v in (dp.status.items() if dp else [])},
                      news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,

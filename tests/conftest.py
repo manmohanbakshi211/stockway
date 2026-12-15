@@ -49,3 +49,16 @@ def _history_window_open(request, monkeypatch):
     monkeypatch.setattr(histwin, "lab_min_days", lambda: 0)          # 3.58: the Lab's minimum, off for the older tests
     monkeypatch.setenv(histwin.TEST_OPEN, "1")                       # 3.58: also in Lab jobs run in a child process
     yield
+
+
+@pytest.fixture(autouse=True)
+def _vault_in_memory(monkeypatch):
+    """3.75: tests never touch the real Keychain or a RADAR_* secret env var: each test gets an empty in-memory keyring
+    (radar/vault.py). A test that needs a secret sets it with vault.set_secret."""
+    from radar import vault
+    for name in vault.NAMES:
+        monkeypatch.delenv(vault.env_name(name), raising=False)
+    monkeypatch.setattr(vault, "_backend", vault.MemoryKeyring())
+    vault.forget_cached()
+    yield
+    vault.forget_cached()

@@ -5,8 +5,8 @@ generate a fresh code every 30 seconds"): POST auth.dhan.co/app/generateAccessTo
 current 6-digit TOTP code.
 
 Safety, because a PIN + TOTP key can make a token for the whole Dhan account:
-  - The PIN and the TOTP key live in the macOS Keychain (encrypted, unlocked with the Mac login), never in the
-    settings file, the logs, the browser or git. Elsewhere (tests / Linux) a file readable only by the user.
+  - The PIN and the TOTP key live in the macOS Keychain (encrypted, unlocked with the Mac login), never in a file,
+    the logs, the browser or git (3.75: through radar/vault.py; no file fallback any more).
   - They are sent only to auth.dhan.co, over HTTPS. Error messages never contain them.
   - A wrong PIN or key stops the automatic login at once (no retry loop that could lock the Dhan account) and says
     so in the app and on Telegram; it starts again only after you save the PIN / key again.
@@ -20,16 +20,14 @@ import datetime as dt
 import hashlib
 import hmac
 import json
-import os
 import struct
-import sys
 import time
 from pathlib import Path
 
 import requests
 
 AUTH = "https://auth.dhan.co/app/generateAccessToken"
-SERVICE = "Stockway Dhan auto-login"
+SERVICE = "Stockway Dhan auto-login"             # before 3.75; radar/vault.py reads it as LEGACY
 MIN_GAP_S = 300
 
 _dir: Path | None = None
@@ -59,61 +57,35 @@ def totp(secret: str, at: float | None = None, step: int = 30, digits: int = 6) 
 
 
 # ---------------------------------------------------------------- where the PIN and key are kept
-def _keyring():
-    if sys.platform != "darwin":
-        return None
-    try:
-        import keyring
-        return keyring
-    except Exception:
-        return None
-
-
 def _file() -> Path:
+    """The private file the PIN and key went to before 3.75 when there was no Keychain: no longer written or read;
+    tools/migrate_secrets.py moves anything left in it to the Keychain."""
     return (_dir or Path("data")) / ".dhan_auto"
 
 
 def store(pin: str, secret: str):
-    kr = _keyring()
-    if kr:
-        kr.set_password(SERVICE, "pin", pin)
-        kr.set_password(SERVICE, "totp_secret", secret)
-        _file().unlink(missing_ok=True)
-        return "macOS Keychain"
-    f = _file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        json.dump({"pin": pin, "secret": secret}, fh)
-    os.chmod(f, 0o600)
-    return "a private file on this computer"
+    """3.75: the PIN and the TOTP key go to the Keychain (radar/vault.py: dhan_pin, dhan_totp_secret), never a file.
+    Raises vault.VaultError when there is no Keychain (nothing is saved then)."""
+    from radar import vault
+    vault.set_secret("dhan_pin", pin)
+    vault.set_secret("dhan_totp_secret", secret)
+    return "macOS Keychain"
 
 
 def load() -> tuple | None:
-    kr = _keyring()
-    if kr:
-        try:
-            pin, sec = kr.get_password(SERVICE, "pin"), kr.get_password(SERVICE, "totp_secret")
-            if pin and sec:
-                return pin, sec
-        except Exception:
-            return None
+    """(PIN, TOTP key) from the Keychain (the entry made before 3.75 is still read), or None."""
+    from radar import vault
     try:
-        j = json.loads(_file().read_text())
-        return (j["pin"], j["secret"]) if j.get("pin") and j.get("secret") else None
+        pin, sec = vault.find_secret("dhan_pin"), vault.find_secret("dhan_totp_secret")
     except Exception:
         return None
+    return (pin, sec) if pin and sec else None
 
 
 def clear():
-    kr = _keyring()
-    if kr:
-        for k in ("pin", "totp_secret"):
-            try:
-                kr.delete_password(SERVICE, k)
-            except Exception:
-                pass
-    _file().unlink(missing_ok=True)
+    from radar import vault
+    for name in ("dhan_pin", "dhan_totp_secret"):
+        vault.delete_secret(name)                 # the new entry and the one from before 3.75
     _set_state({"on": False, "blocked": None})
 
 

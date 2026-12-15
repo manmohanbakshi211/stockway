@@ -37,6 +37,24 @@ me overall. keep making fusions keep checking was the profit came from luck or w
 - 3 Dec baseline: 22 live days, 1,243 unique trades, gross -1.75L, costs -1.11L, net -2.87L; no account or alert kind
   passed the luck test. Lead: alerts with model_p > 0.5 hit +20% before -20% in 65% of 359 cases (16 days).
 
+## Security (Mandeep, 15 Dec 2026: this folder is also opened by other AI sessions)
+
+- **Never read, print or hardcode secrets.** Secrets (broker API keys and secrets, access tokens, the Dhan client ID,
+  PIN and TOTP key, the Telegram bot token and chat ID, AI API keys) live only in the macOS Keychain, service
+  `banknifty_radar`, or an env var `RADAR_<NAME>`. Code gets them with `radar.vault.get_secret(name)` (needed) or
+  `find_secret(name)` (optional feature); the app's own logins save them with `vault.set_secret`. Never a file,
+  a log line, a test fixture with a real value, a page or a chat message. Don't open the Keychain, `keyring` or
+  `security` to look at one.
+- **Files hold settings only.** `user_settings.json` and `config.yaml` never get a secret (radar/config.py sends the
+  secret settings, `vault.CONFIG_KEYS`, to the Keychain); `data/upstox_token.json` / `kite_token.json` keep only the
+  date and expiry. `tools/check_secrets.py` says OK / MISSING per name (never a value); `tools/migrate_secrets.py`
+  moved the old ones (3.75). A new secret gets a name in `vault.NAMES`, nothing else.
+- **Never run the live app, a script in live/ against a broker, anything that places an order, or anything that sends
+  a Telegram message.** Tests run offline with an in-memory keyring (tests/conftest.py) and are fine.
+- To set a secret, the person types it in Terminal: `keyring set banknifty_radar <name>`. Never ask for it in chat.
+- `.claude/settings.local.json` on the Mac denies reading token / secret / .env / .session files and asks before
+  every shell command: don't edit or loosen it.
+
 ## Rules
 
 - **Never open the app's live SQLite files from the Cowork VM / any other machine, not even read-only** (3 Dec 2026:

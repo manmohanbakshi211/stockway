@@ -72,7 +72,10 @@ EDITABLE = {
     "ai.daily_limit": int,
     "ai.language": str,
 }
-SECRET_KEYS = {"telegram.bot_token", "live.upstox_api_secret", "live.kite_api_secret", "ai.api_key", "lab.dhan_token", "lab.dhan_api_secret"}
+# 3.75: every secret setting lives in the Keychain (radar/vault.py), never in user_settings.json; the Settings page
+# shows them masked. Before 3.75 only the six "secret" ones were masked and the API keys / IDs were shown whole.
+from radar.vault import CONFIG_KEYS as _VAULT_KEYS  # noqa: E402
+SECRET_KEYS = set(_VAULT_KEYS)
 
 
 def _set(d: dict, dotted: str, value):
@@ -112,20 +115,38 @@ def _caster(k: str):
 
 
 def save_user_settings(changes: dict) -> dict:
+    """Save settings changed in the app. 3.75: a secret setting (radar/vault.CONFIG_KEYS) goes to the Keychain and is
+    taken out of the file; an empty value deletes it. If the Keychain can't be used, nothing is written and the
+    caller gets a ValueError saying so."""
+    from radar import vault
     current = read_user_settings()
+    secrets = {}
     for k, v in changes.items():
         f = _caster(k)
         if f is None:
             raise ValueError(f"Setting '{k}' can't be changed from the app")
+        if k in vault.CONFIG_KEYS:
+            secrets[k] = "" if v is None else str(v).strip()
+            continue
         current[k] = f(v) if v is not None else v
-    USER_SETTINGS.write_text(json.dumps(current, indent=2))
-    # 3.46: the settings file holds secrets (Telegram bot token, broker API keys, Dhan token) —
-    # keep it owner-only, like live/upstox.py's TokenStore does
+    for k, v in secrets.items():
+        try:
+            vault.set_secret(vault.CONFIG_KEYS[k], v)
+        except vault.VaultError as e:
+            raise ValueError(str(e))
+        current.pop(k, None)
+    _write_private(USER_SETTINGS, json.dumps(current, indent=2))
+    return current
+
+
+def _write_private(p: Path, text: str):
+    """Write a file readable by you only (0600), from the moment it exists (3.46: owner-only; 3.75: no secrets in it,
+    but it still says how the app is set up)."""
+    p.write_text(text)
     try:
-        USER_SETTINGS.chmod(0o600)
+        p.chmod(0o600)
     except Exception:
         pass
-    return current
 
 
 def editable_values(cfg: dict) -> dict:
@@ -169,6 +190,11 @@ def load_config(path: str | None = None) -> dict:
         raise FileNotFoundError(str(cfg_path))
     for k, v in copy.deepcopy(_user_settings_cached()).items():
         if _caster(k) is not None:
+            _set(cfg, k, v)
+    from radar import vault                     # 3.75: the secret settings come from the Keychain (kept in memory)
+    for k, name in vault.CONFIG_KEYS.items():
+        v = vault.find_secret(name)
+        if v:
             _set(cfg, k, v)
     for key in ("cache_dir", "output_dir", "model_dir"):
         p = ROOT / cfg[key]

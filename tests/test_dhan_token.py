@@ -129,7 +129,8 @@ def test_auto_login_replaces_a_dead_token(box, monkeypatch, tmp_path):
     from lab import dhan_auto as A
     monkeypatch.setattr(A, "_last_try", 0.0)
     A.store("1234", base64.b32encode(b"12345678901234567890").decode())
-    assert oct((tmp_path / ".dhan_auto").stat().st_mode)[-3:] == "600"
+    from radar import vault                                           # 3.75: the Keychain (in-memory here), no file
+    assert vault.find_secret("dhan_pin") == "1234" and not (tmp_path / ".dhan_auto").exists()
     new = jwt(time.time() + 86400)
     seen = {}
 

@@ -126,6 +126,38 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.75: secrets only in the macOS Keychain (15 Dec 2026)
+
+Mandeep, 15 Dec 2026: the app folder will also be opened by another AI session (Claude Code in VS Code through a
+third-party gateway), so no credential may be readable or usable from the folder. An audit found them in two plain
+files (user_settings.json: Upstox / Kite / Dhan / Telegram settings; data/upstox_token.json: the daily token); none
+was ever in git history (303 commits checked; only fake test values). Nothing here changes a trade, an alert or a rule.
+
+- **radar/vault.py:** `get_secret(name)` (raises with the exact `keyring set banknifty_radar <name>` command),
+  `find_secret(name)` (None, for optional features: Kite, Telegram, AI), `set_secret` / `delete_secret` for the
+  app's own logins. Keychain service `banknifty_radar`, else env `RADAR_<NAME>`; read values kept in memory 5 min.
+  It never prints or logs a value. 15 names (`vault.NAMES`).
+- **Settings:** radar/config.py fills the secret settings (`vault.CONFIG_KEYS`) from the vault and sends them there
+  when saved; user_settings.json keeps settings only. The Settings and System pages now mask every one of them
+  (before, API keys, the Dhan client ID and the Telegram chat ID were shown whole).
+- **Tokens:** Upstox and Kite daily tokens go to the Keychain; their files keep who / when / expiry only (an old file
+  that still holds a token is moved on first read). Dhan tokens (paste, renew, API-key login, TOTP login) go through
+  the settings, so to the Keychain. The Dhan PIN and TOTP key moved to `banknifty_radar` (the old "Stockway Dhan
+  auto-login" entry is still read); the plain-file fallback `data/.dhan_auto` is gone.
+- **tools/migrate_secrets.py** (run once on the Mac, app stopped; `--dry-run` first): moves every secret out of the
+  files, reads each back before taking it out, and drops the browser-autofill copies (Kite fields = the Upstox key and
+  secret, a Telegram "bot token" and "chat ID" that are not real ones). **tools/check_secrets.py:** OK / MISSING per
+  name, never a value.
+- **Guards:** .gitignore covers `.env*`, `*.session*`, `*token*.json`, `*credential*`, `.dhan_auto`,
+  `.claude/settings.local.json`; CLAUDE.md has a Security section; on the Mac (not in git) `.claude/settings.local.json`
+  denies reading token / secret / .env / .session / settings files and asks before every shell command, and
+  `.git/info/exclude` lists `.vscode/` and that file. Self-check `vault_375` (wiring) and `secrets` (none in files).
+- **Limits, said plainly:** Claude Code's Read deny rules cover its own file tools, not shell commands, and the
+  Keychain gives a value to any program run as you with the same Python. What actually stops another session is
+  approving its shell commands yourself (the "ask" rule; never auto-accept / bypass mode), Claude Code's /sandbox, or
+  giving it a code-only copy of the repo in another folder.
+- tests/test_vault_375.py (in-memory keyring from tests/conftest.py: no Keychain, no broker, no Telegram).
+
 ## 3.74: dates on everything shown; UI fixes from a page-by-page audit (15 Dec 2026)
 
 Mandeep, 15 Dec 16:23: "check what things are missing to show, is every time date heading and decription is good

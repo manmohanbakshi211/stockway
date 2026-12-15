@@ -40,8 +40,10 @@ def test_secret_writers_chmod_600():
     """Both places that write secret material must chmod the file owner-only (idempotent: fixes old files too)."""
     cfg = (ROOT / "radar" / "config.py").read_text()
     upstox = (ROOT / "live" / "upstox.py").read_text()
-    assert "USER_SETTINGS.chmod(0o600)" in cfg, "save_user_settings must lock down user_settings.json"
+    assert "_write_private(USER_SETTINGS" in cfg and "p.chmod(0o600)" in cfg, "save_user_settings must lock down user_settings.json"
     assert "self.path.chmod(0o600)" in upstox, "TokenStore.save must lock down the token JSON"
+    # 3.75: and neither file gets a secret any more (radar/vault.py: the Keychain)
+    assert "vault.set_secret" in cfg and "vault.set_secret(self.secret" in upstox
 
 
 def test_no_plaintext_secrets_committed():

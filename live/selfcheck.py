@@ -663,6 +663,21 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{_h72.cfg().get('silent_notify_min')} min"))
     except Exception as e:
         out.append(_c("trend_confirm_372", "Trend-day call confirmation", False, f"could not load: {e}"))
+    try:                                                  # 3.75: secrets only in the Keychain (the wiring)
+        import inspect as _i75
+        from radar import config as _cf75, vault as _v75
+        from live import upstox as _up75
+        from lab import dhan_auto as _da75
+        ok75 = (_cf75.SECRET_KEYS == set(_v75.CONFIG_KEYS) and set(_v75.CONFIG_KEYS.values()) <= set(_v75.NAMES)
+                and "vault.set_secret" in _i75.getsource(_cf75.save_user_settings)
+                and "vault.find_secret" in _i75.getsource(_cf75.load_config)
+                and "vault.set_secret" in _i75.getsource(_up75.TokenStore.save)
+                and "vault.set_secret" in _i75.getsource(_da75.store))
+        out.append(_c("vault_375", "Secrets go to the Keychain only (radar/vault.py): settings, Upstox / Kite / Dhan "
+                                   "tokens, Dhan PIN and TOTP key; never a file (3.75)", ok75,
+                      f"{len(_v75.NAMES)} secret names, service {_v75.SERVICE}"))
+    except Exception as e:
+        out.append(_c("vault_375", "Secrets go to the Keychain only", False, f"could not load: {e}"))
     try:                                                  # 3.74: dates on everything shown
         from . import session as _s74
         from .record import scorecard_span as _ss74
@@ -1105,6 +1120,17 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
     used = dhan_budget.used()
     out.append(_c("dhan_calls", "Dhan calls today under Dhan's daily limit", used < dhan_budget.DAY_LIMIT,
                   f"{used:,} of {dhan_budget.DAY_LIMIT:,}"))
+    try:                                             # 3.75: no secret left in a file; the needed ones set (names only)
+        from radar import vault as _v75
+        left75 = _v75.file_leftovers(Path(__file__).resolve().parents[1])
+        miss75 = [n for n, (_, need) in _v75.NAMES.items() if need and not _v75.where(n)]
+        ok75 = False if left75 else (None if miss75 or not _v75.keychain_ok() else True)
+        out.append(_c("secrets", "Secrets in the Keychain, none in the app folder's files", ok75,
+                      (f"still in files: {', '.join(f'{f}:{k}' for f, k in left75)} -> run tools/migrate_secrets.py; " if left75 else "")
+                      + (f"not set: {', '.join(miss75)} (tools/check_secrets.py)" if miss75 else
+                         "all needed ones set" if _v75.keychain_ok() else "no Keychain on this computer")))
+    except Exception as e:
+        out.append(_c("secrets", "Secrets in the Keychain", None, f"could not check: {e}"))
     tok = dhan_token.status()
     has_tok = bool(dhan_token.latest())
     out.append(_c("dhan_token", "Dhan token valid", (not tok.get("dead")) if has_tok else None,

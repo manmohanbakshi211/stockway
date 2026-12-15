@@ -61,34 +61,22 @@ def token_expiry(now: dt.datetime | None = None) -> dt.datetime:
 
 
 class KiteTokenStore:
+    """The daily Kite token. 3.75: same as live/upstox.py TokenStore: the token in the Keychain ("kite_access_token"),
+    the file only says who, when and until when."""
+
     def __init__(self, path: Path):
-        self.path = Path(path)
+        from .upstox import TokenStore
+        self._s = TokenStore(path, secret="kite_access_token", expiry=token_expiry)
+        self.path = self._s.path
 
     def save(self, data: dict):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        rec = {"access_token": data["access_token"], "user": data.get("user_name") or data.get("user_id"),
-               "saved_at": dt.datetime.now(IST).isoformat(), "expires_at": token_expiry().isoformat()}
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # readable by you only, from the start
-        with os.fdopen(fd, "w") as f:
-            f.write(json.dumps(rec))
-        try:
-            self.path.chmod(0o600)
-        except Exception:
-            pass
+        self._s.save(data)
 
     def load(self) -> dict | None:
-        if not self.path.exists():
-            return None
-        try:
-            rec = json.loads(self.path.read_text())
-            if dt.datetime.fromisoformat(rec["expires_at"]) <= dt.datetime.now(IST):
-                return None
-            return rec
-        except Exception:
-            return None
+        return self._s.load()
 
     def clear(self):
-        self.path.unlink(missing_ok=True)
+        self._s.clear()
 
 
 # ----------------------------------------------------------------- instruments and the Upstox -> Kite map

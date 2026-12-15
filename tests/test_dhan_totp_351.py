@@ -38,7 +38,6 @@ def test_a_plain_server_error_is_still_retried(monkeypatch):
 def test_background_login_stops_at_once_on_invalid_totp(monkeypatch, tmp_path):
     from lab import dhan_auto as A
     A.setup(tmp_path)
-    monkeypatch.setattr(A, "_keyring", lambda: None)
     monkeypatch.setattr(A, "_last_try", 0.0)
     A.store("123456", KEY)
     calls = []

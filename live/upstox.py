@@ -4,6 +4,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -47,31 +48,57 @@ def token_expiry(now: dt.datetime | None = None) -> dt.datetime:
 
 
 class TokenStore:
-    def __init__(self, path: Path):
+    """The daily Upstox token. 3.75: the token itself lives in the Keychain (radar/vault.py, "upstox_access_token");
+    the file keeps only who logged in, when, and when it expires. A file from before 3.75 that still holds the token
+    is read once and moved into the Keychain."""
+    SECRET = "upstox_access_token"
+
+    def __init__(self, path: Path, secret: str | None = None, expiry=None):
         self.path = Path(path)
+        self.secret = secret or self.SECRET
+        self.expiry = expiry or token_expiry                          # Kite's store passes its own (6:00 AM)
 
     def save(self, body: dict):
+        from radar import vault
+        vault.set_secret(self.secret, body["access_token"])          # raises if there is no Keychain: no file fallback
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        rec = {"access_token": body["access_token"], "user": body.get("user_name") or body.get("user_id"),
-               "saved_at": dt.datetime.now(IST).isoformat(), "expires_at": token_expiry().isoformat()}
-        self.path.write_text(json.dumps(rec))
+        rec = {"user": body.get("user_name") or body.get("user_id"), "token_in": "keychain",
+               "saved_at": dt.datetime.now(IST).isoformat(), "expires_at": self.expiry().isoformat()}
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(rec))
         try:
             self.path.chmod(0o600)
         except Exception:
             pass
 
     def load(self) -> dict | None:
+        from radar import vault
         if not self.path.exists():
             return None
         try:
             rec = json.loads(self.path.read_text())
+            expired = dt.datetime.fromisoformat(rec["expires_at"]) <= dt.datetime.now(IST)
         except Exception:
             return None
-        if dt.datetime.fromisoformat(rec["expires_at"]) <= dt.datetime.now(IST):
+        if rec.get("access_token"):                                  # a file from before 3.75: move the token out
+            try:
+                vault.set_secret(self.secret, rec["access_token"])
+                tok = rec.pop("access_token")
+                rec["token_in"] = "keychain"
+                vault._private_write(self.path, json.dumps(rec))
+                rec["access_token"] = tok
+            except Exception:
+                pass
+        if expired:
             return None
-        return rec
+        if not rec.get("access_token"):
+            rec["access_token"] = vault.find_secret(self.secret)
+        return rec if rec.get("access_token") else None
 
     def clear(self):
+        from radar import vault
+        vault.delete_secret(self.secret)
         self.path.unlink(missing_ok=True)
 
 
