@@ -381,13 +381,89 @@ def set_now(sym: str, day: str, row: dict):
 
 
 def trend_now(sym: str, ts: float | None = None) -> dict | None:
-    """Today's read for this index when it calls a trend day (with its direction), else None."""
+    """Today's read for this index when it calls a trend day (with its direction), else None.
+    3.72 (Mandeep, 15 Dec 2026: "iska kya solutions hai, solve this"): from confirm.valid_from the call also has to be
+    confirmed by the price now (confirm()): a call the index has since walked away from is paused, not kept all day."""
+    r = trend_raw(sym, ts)
+    if r is None:
+        return None
+    ok = confirm(sym, r, ts if ts else time.time())
+    return None if ok.get("ok") is False else r
+
+
+def trend_raw(sym: str, ts: float | None = None) -> dict | None:
+    """The read as it was before 3.72: the last checkpoint's call stands for the rest of the day."""
     import datetime as _dt
     r = NOW.get(sym)
     if not r or not r.get("trend") or not r.get("dir"):
         return None
     day = _dt.datetime.fromtimestamp(ts if ts else time.time(), _dt.timezone(_dt.timedelta(hours=5, minutes=30))).date().isoformat()
     return r if r.get("day") == day else None
+
+
+BARS = None              # 3.72: sym -> today's 1-minute bars [ts, o, h, l, c, ...] (set by the live engine; None elsewhere)
+LOG = None               # 3.72: the engine's log (a paused / resumed call is said once)
+_CONF: dict = {"at": 0.0, "cfg": None, "memo": {}, "said": {}}
+
+
+def _confirm_cfg() -> dict:
+    if time.time() - _CONF["at"] > 60:
+        try:
+            _CONF["cfg"] = dict(cfg().get("confirm") or {})
+        except Exception:
+            _CONF["cfg"] = {}
+        _CONF["at"] = time.time()
+    return _CONF["cfg"] or {}
+
+
+def confirm(sym: str, r: dict, ts: float) -> dict:
+    """3.72: does the price still agree with today's trend call? {"ok": True / False / None, "pos", "why"}.
+    pos = where the index is in today's range so far (0 = the day's low, 1 = its high). A down call holds while the index
+    is in the lower part (pos <= half), an up call while it is in the upper part (pos >= 1 - half). ok None (no price
+    known, a day before valid_from, outside the live app): the call stands exactly as before 3.72."""
+    import datetime as _dt
+    c = _confirm_cfg()
+    ist = _dt.timezone(_dt.timedelta(hours=5, minutes=30))
+    day = _dt.datetime.fromtimestamp(ts, ist).date().isoformat()
+    if not c or not c.get("valid_from") or day < str(c["valid_from"]) or BARS is None:
+        return {"ok": None}
+    key = (sym, day, int(ts // 20))
+    if key in _CONF["memo"]:
+        return _CONF["memo"][key]
+    out = {"ok": None}
+    try:
+        t0 = _dt.datetime.fromisoformat(day).replace(hour=9, minute=15, tzinfo=ist).timestamp()
+        rows = [x for x in (BARS(sym) or []) if x and len(x) >= 5 and t0 <= float(x[0]) <= ts]
+        if rows and ts - float(rows[-1][0]) <= float(c.get("stale_s", 600)):
+            hi, lo, px = max(float(x[2]) for x in rows), min(float(x[3]) for x in rows), float(rows[-1][4])
+            if hi > lo:
+                pos = (px - lo) / (hi - lo)
+                half = float(c.get("half", 0.5))
+                ok = pos <= half if int(r.get("dir") or 0) < 0 else pos >= 1 - half
+                out = {"ok": bool(ok), "pos": round(pos, 2), "px": px, "hi": hi, "lo": lo,
+                       "why": f"{sym} {px:,.2f} in today's range {lo:,.2f}-{hi:,.2f} ({pos:.0%} up from the low)"}
+    except Exception:
+        out = {"ok": None}
+    if len(_CONF["memo"]) > 500:
+        _CONF["memo"].clear()
+    _CONF["memo"][key] = out
+    said = _CONF["said"].get((sym, day, r.get("at")))
+    if out.get("ok") is not None and said != out["ok"] and LOG is not None:
+        _CONF["said"][(sym, day, r.get("at"))] = out["ok"]
+        side = "down" if int(r.get("dir") or 0) < 0 else "up"
+        try:
+            if out["ok"] and said is None:
+                pass                                     # the first look agrees: nothing new to say
+            elif out["ok"]:
+                LOG(f"Day type {sym}: the {r.get('at')} trend call ({side}) holds again: {out['why']}")
+            else:
+                LOG(f"Day type {sym}: the {r.get('at')} trend call ({side}) is paused: the price no longer agrees, "
+                    f"{out['why']}. Accounts and exits treat it as no call until it does.")
+        except Exception:
+            pass
+    elif out.get("ok") is not None:
+        _CONF["said"][(sym, day, r.get("at"))] = out["ok"]
+    return out
 
 
 def ctx_index(sym: str) -> str:

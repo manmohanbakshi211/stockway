@@ -126,6 +126,30 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.72: a stale trend-day call is paused; a feed silence is said (15 Dec 2026)
+
+Mandeep, 15 Dec 13:55, on the day's review ("iska kya solutions hai ... solve this"):
+
+- **What went wrong on 15 Dec:** the day-type model's last checkpoint is 12:15. Its 12:15 read called a down trend day
+  (p 42%), and that call stood for the rest of the day while Nifty climbed back from its 10:15 low (~25,834) to
+  ~25,980. Account B skipped A's LT CE (13:13, +3,026 in A) and JUBLFOOD CE (13:36, +6,991 in A) as "against today's
+  trend day". The same stale call also kept the profit-lock exit off for trades "with the trend".
+- **Fix (lab/daytype.py `confirm`, dated from 16 Dec in rules/daytype.json `confirm`):** a trend call holds only while
+  the index agrees: a down call while it is in the lower half of today's range so far, an up call in the upper half.
+  Otherwise the call is **paused** (accounts and the profit-lock exit treat it as no call) until the price agrees
+  again; a pause and a resume are logged once. The read itself, the checkpoints and the models are unchanged
+  (`trend_raw` gives the old read). Days before 16 Dec, the Lab and anything without live bars behave exactly as before.
+  On 15 Dec's prices: the 10:40 call holds (lower half), the 13:13 call is paused (near the high).
+- **Judged apart:** a trade an account takes only because the call is paused is logged and kept per day (kv
+  `trendgate:<day>`), so its result can be compared with what the old rule would have done.
+- **The internet went down 11:56-12:23 on 15 Dec** (27 min without prices; the scanner restarted itself at 12:24 and
+  refilled the missing 1-minute candles). The app recorded the silence but said nothing. Now (live/health.py): after
+  2 minutes without prices a notice (System page, Telegram once set up) says since when and how many paper trades are
+  open; when prices are back, a second one says for how long, and the day's silence record keeps the trades that were
+  open (their exits were not checked in the gap).
+  A replay or simulation (its own clock) is never counted as a silent feed and never sends these notices.
+- Nothing else changes; promoting or removing B's no-trade zones stays Mandeep's call after the 5-day luck test.
+
 ## 3.71: Fibonacci golden pocket (Mandeep's PDF, 14 Dec 2026)
 
 Mandeep, 14 Dec 02:37: "Kya humare paas Fibonacci indicators hain haan toh theek nahi toh ek baar ye pdf dekho"

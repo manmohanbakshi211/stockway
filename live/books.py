@@ -312,12 +312,37 @@ class Books:
                         tid = bk.try_open(a2, state, now)
                         new = [k for k, v in bk.skipped.items() if v > before.get(k, 0)]
                         why = None if tid else (new[0] if new else "account rules (open trades, trades a day, time)")
+                        if tid and (sp.get("pick") or {}).get("skip_against_trend_day"):
+                            self._note_paused(bid, a, now, tid)
                 self._count(bid, now, why)
                 out[bid] = "taken" if why is None else why
             except Exception as e:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an alert: {e}")
         return out
+
+    def _note_paused(self, bid: str, a: dict, now: dt.datetime, tid):
+        """3.72: a trade taken only because today's trend call is paused (the price no longer agrees with it); before 3.72
+        the call would have blocked it. Kept per day (kv trendgate:<day>) so its result can be judged apart."""
+        try:
+            from lab.daytype import confirm, ctx_index, trend_raw
+            ix = ctx_index(a.get("sym"))
+            raw = trend_raw(ix, now.timestamp())
+            d = 1 if a.get("direction") == "up" else -1
+            if not raw or not raw.get("dir") or raw["dir"] == d:
+                return
+            cf = confirm(ix, raw, now.timestamp())
+            if cf.get("ok") is not False:
+                return
+            k = f"trendgate:{now.date().isoformat()}"
+            rows = list(self.store.get(k, []) or [])
+            rows.append({"ts": now.timestamp(), "book": bid, "trade": tid, "sym": a.get("sym"), "dir": d, "index": ix,
+                         "read_at": raw.get("at"), "read_dir": raw.get("dir"), "pos": cf.get("pos")})
+            self.store.put(k, rows[-200:])
+            self.log(f"Paper account {bid}: {a.get('sym')} taken against the {raw.get('at')} trend call, which is paused "
+                     f"({cf.get('why')})")
+        except Exception:
+            pass
 
     def _zone_why(self, p: dict, a: dict, now: dt.datetime, bk) -> str | None:
         """3.52 (Mandeep, 11 Dec 2026: "kab entry leni hai kaha no trade zone hai"): for accounts that take alerts, the
@@ -519,6 +544,8 @@ class Books:
                         tid = bk.try_open(a2, state, now)
                         new = [k for k, v in bk.skipped.items() if v > before.get(k, 0)]
                         why = None if tid else (new[0] if new else "account rules (open trades, trades a day, time)")
+                        if tid and (sp.get("pick") or {}).get("skip_against_trend_day"):
+                            self._note_paused(bid, a, now, tid)
                 self._count(bid, now, why)
                 out[bid] = "taken" if why is None else why
             except Exception as e:

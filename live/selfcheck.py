@@ -649,6 +649,20 @@ def static_checks(cfg: dict | None = None) -> list:
                       + (f"; missing facts {', '.join(miss71)}" if miss71 else "") + (f"; not ok: {', '.join(bad71)}" if bad71 else "")))
     except Exception as e:
         out.append(_c("fib_371", "Fibonacci golden pocket", False, f"could not load: {e}"))
+    try:                                                  # 3.72: a trend-day call must agree with the price; feed silence said
+        from lab import daytype as _dt72
+        from . import engine as _en72, health as _h72
+        c72 = _dt72.cfg().get("confirm") or {}
+        src72 = inspect.getsource(_en72)
+        ok72 = bool(c72.get("valid_from")) and "_dt72.BARS = " in src72 and hasattr(_dt72, "trend_raw") \
+            and "silent_notify_min" in _h72.DEFAULTS
+        out.append(_c("trend_confirm_372", "Trend-day call paused when the price no longer agrees (a down call needs the "
+                                           "index in the lower half of today's range, an up call the upper half); a feed "
+                                           "silence of 2+ min is said, with the paper trades left open (3.72)", ok72,
+                      f"from {c72.get('valid_from')}, half {c72.get('half')}; silence notice after "
+                      f"{_h72.cfg().get('silent_notify_min')} min"))
+    except Exception as e:
+        out.append(_c("trend_confirm_372", "Trend-day call confirmation", False, f"could not load: {e}"))
     try:                                                  # 3.68: the Fusion Lab's new fact families
         from lab import fusionlab as _fl68
         c68 = _fl68.cfg()

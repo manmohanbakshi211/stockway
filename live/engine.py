@@ -459,6 +459,12 @@ class LiveEngine:
             self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
             self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
             self.books.zones = self._zones_of                      # 3.29: first-hour range / last hour's box gates
+            try:                                                   # 3.72: a trend-day call must still agree with the price
+                from lab import daytype as _dt72
+                _dt72.BARS = lambda s: self.charts.today_bars(s) if getattr(self, "charts", None) is not None else None
+                _dt72.LOG = self.log
+            except Exception:
+                pass
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")

@@ -24,7 +24,7 @@ from .clock import CLOSE, IST, OPEN
 FILE = Path(__file__).resolve().parents[1] / "rules" / "health.json"
 DEFAULTS = {"gap_alert_s": 150, "scanner_down_min": 3, "recording_stall_min": 4, "errors_10min": 12, "disk_warn_gb": 10,
             "battery_warn": True, "keep_awake": True, "keep_awake_from": "08:50", "keep_awake_to": "15:45",
-            "daily_summary_at": "15:40", "repeat_min": 30, "holidays": {}, "feed_silent_s": 60}
+            "daily_summary_at": "15:40", "repeat_min": 30, "holidays": {}, "feed_silent_s": 60, "silent_notify_min": 2}
 ERR = re.compile(r"fail|error|rejected|refused|stopped|disconnected|skipped", re.I)
 _C: dict = {}
 
@@ -85,6 +85,7 @@ class Health:
         self.summary_day = None
         self.battery_at = 0.0
         self.silent_from = None                    # 3.21: market time with no price from the feed (internet / feed down)
+        self.silent_open: list = []                # 3.72: paper trades open when the feed went silent
         self.state: dict = {}
         self.saved_at = 0.0
         try:                                       # when the app was last seen alive: a restart after a closed app
@@ -261,18 +262,56 @@ class Health:
         or the feed down). Saved per day (health:silent:<day>) for the Trials scoreboard and the day's verdicts."""
         e = self.e
         last = getattr(getattr(e, "state", None), "last_tick", None) if getattr(e, "running", False) else None
+        try:                                              # 3.72: a replay / simulation runs on its own clock: its prices
+            from .practice import is_practice            # say nothing about the live feed (and never reach Telegram)
+            if is_practice(getattr(e, "source", None)):
+                last = None
+        except Exception:
+            pass
         silent = bool(in_mkt and last and t - float(last) > float(c.get("feed_silent_s") or 60))
         if silent and self.silent_from is None:
             self.silent_from = float(last)
+            self.silent_open = self._open_trades()        # 3.72
         elif not silent and self.silent_from is not None:
-            g = {"from": self.silent_from, "to": t, "mins": round((t - self.silent_from) / 60, 1)}
-            self.silent_from = None
+            g = {"from": self.silent_from, "to": t, "mins": round((t - self.silent_from) / 60, 1),
+                 "open_trades": getattr(self, "silent_open", None) or []}       # 3.72: trades whose exits waited
             try:
                 k = f"health:silent:{dt.datetime.fromtimestamp(t, IST).date().isoformat()}"
                 e.store.put(k, (e.store.get(k, []) or []) + [g])
             except Exception:
                 pass
+            if g["mins"] >= float(c.get("silent_notify_min") or 2):          # 3.72: say it when it is back
+                n = len(g["open_trades"])
+                self._say(f"silent_back:{int(self.silent_from)}",
+                            f"✅ Stockway: prices are back at {_hm(t)} after {g['mins']:.0f} min without the feed (from "
+                            f"{_hm(self.silent_from)}). Missing 1-minute candles are refilled from the recording and Upstox; "
+                            + (f"{n} paper trade{'s were' if n != 1 else ' was'} open in the gap: their exits were not "
+                               "checked until now (marked on the day)." if n else "no paper trade was open in the gap."),
+                            force=True)
+            self.silent_from = None
+        if self.silent_from is not None and t - self.silent_from >= 60 * float(c.get("silent_notify_min") or 2):
+            n = len(getattr(self, "silent_open", None) or [])
+            self._say(f"silent:{int(self.silent_from)}",                    # 3.72 (15 Dec: 27 min without internet)
+                        f"⚠️ Stockway: no prices from the feed since {_hm(self.silent_from)} "
+                        f"({(t - self.silent_from) / 60:.0f} min): the internet or Upstox is down. No alerts and no paper "
+                        f"exits until it is back" + (f"; {n} paper trade{'s are' if n != 1 else ' is'} open." if n else ".")
+                        + " Check the Mac's Wi-Fi and charger.", every_min=15)
         self.state["feed"] = f"silent since {_hm(self.silent_from)}" if self.silent_from else "ok"
+
+    def _say(self, key: str, text: str, **kw):
+        """3.72: a notice that can never break the bookkeeping around it."""
+        try:
+            self.notify(key, text, **kw)
+        except Exception:
+            pass
+
+    def _open_trades(self) -> list:
+        """3.72: the paper trades open right now (every account): [{"id", "source", "sym"}]."""
+        try:
+            return [{"id": x.get("id"), "source": x.get("source"), "sym": x.get("sym")}
+                    for x in self.e.store.trades(status="open", limit=500) or []]
+        except Exception:
+            return []
 
     def _keep_awake(self, now, t, c, trading, in_mkt):
         want = (sys.platform == "darwin" and c.get("keep_awake") and trading
