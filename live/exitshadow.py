@@ -160,6 +160,94 @@ def _facts(r: dict, d: int, rd: dict, chk_ts: float, deltas: dict, regwin: dict,
             "size": (sizes.get(r["sym"]) or {}).get("size") if ets >= size_ts else None, "greek": gf}
 
 
+def _entry_at(kind: str, spec: dict, bars, ask, d: int, lvl: float, entry: float, entry_ts: float, end_ts: float):
+    """3.73: when and at what price this entry way would have bought: (time, price, underlying then) or None (no trade).
+    Only what was known by then: a 1-minute candle counts once it has closed; the option is bought at the recorded ask."""
+    t, h, l, c = bars
+    at, ap = ask
+    if not len(t) or not len(at):
+        return None
+
+    def ask_at(ts):
+        i = int(np.searchsorted(at, ts, side="right")) - 1
+        return float(ap[i]) if i >= 0 and ap[i] > 0 else None
+
+    def und_at(ts):
+        i = int(np.searchsorted(t + 60, ts, side="right")) - 1
+        return float(c[i]) if i >= 0 else None
+    win = entry_ts + 60 * float(spec.get("within_min") or spec.get("min") or 5)
+    first = math.floor(entry_ts / 60) * 60                 # the minute the alert came in (closes at first + 60)
+    idx = np.nonzero((t >= first) & (t + 60 <= min(win, end_ts) + 1e-6))[0]
+    if kind == "late":
+        te = entry_ts + 60 * float(spec.get("min") or 2)
+        px = ask_at(te) if te < end_ts else None
+        return (te, px, und_at(te)) if px else None
+    if kind == "confirm":                                  # the first 1-minute close beyond the level, its way
+        for i in idx:
+            if d * (float(c[i]) - lvl) > 0:
+                te = float(t[i]) + 60
+                px = ask_at(te)
+                return (te, px, float(c[i])) if px else None
+        return None
+    if kind == "retest":                                   # back to the level, then a close beyond it, its way;
+        tp = lvl * float(spec.get("touch_pct", 0.05)) / 100   # a close back through it (by fail_pct) = failed: no trade
+        fail = lvl * float(spec.get("fail_pct", 0.1)) / 100
+        away = lvl * float(spec.get("away_pct", 0.15)) / 100  # it has to have moved away first (a close that far past)
+        touched = gone = False
+        for i in idx:
+            if float(t[i]) < first + 60:                  # the alert's own minute is the break itself, not a retest
+                gone = gone or d * (float(c[i]) - lvl) >= away
+                continue
+            if not gone:
+                gone = d * (float(c[i]) - lvl) >= away
+                continue
+            if not touched and ((d > 0 and float(l[i]) <= lvl + tp) or (d < 0 and float(h[i]) >= lvl - tp)):
+                touched = True
+            if touched:
+                if d * (float(c[i]) - lvl) < -fail:
+                    return None
+                if d * (float(c[i]) - lvl) > 0:
+                    te = float(t[i]) + 60
+                    px = ask_at(te)
+                    return (te, px, float(c[i])) if px else None
+        return None
+    if kind == "dip":                                      # a limit pct below the price paid, for within_min minutes
+        lim = entry * (1 - float(spec.get("pct", 5)) / 100)
+        sel = np.nonzero((at > entry_ts) & (at <= min(win, end_ts)) & (ap > 0) & (ap <= lim))[0]
+        if not len(sel):
+            return None
+        te = float(at[sel[0]])
+        return (te, lim, und_at(te))
+    return None
+
+
+def _entries(ents: dict, r: dict, d: int, bars, bid, ask, lvl: float, atr: float, end_ts: float, style: str,
+             real: float, lots: int, lot: int) -> dict:
+    """3.73 entry shadow: each entry way on the same trade. own = the trade's real result when the way would have taken
+    it, else 0 (what the way filters); trail = bought where the way buys, then the main account's trail exit (the same
+    exit for every way, so only the entry differs). {"name": {"in", "own", "trail", "at", "px"}}."""
+    from lab import exits
+    from .paper import costs
+    out = {}
+    q = lots * lot
+    for name, spec in ents.items():
+        try:
+            got = _entry_at(str(spec.get("kind") or "late"), spec, bars, ask, d, lvl, float(r["entry"]),
+                            float(r["entry_ts"]), end_ts)
+        except Exception:
+            got = None
+        if not got or not got[1] or not got[2]:
+            out[name] = {"in": False, "own": 0.0, "trail": 0.0}
+            continue
+        te, px, s_v = got
+        R = exits.risk_pts(style, s_v, d, atr, s_v - atr, s_v + atr)
+        leg = trail_leg(bars, bid, s_v, d, R, px, te, end_ts, style)
+        tv = (float(leg["exit"]) - px) * q - costs(px, float(leg["exit"]), q) if leg and leg.get("exit") else 0.0
+        out[name] = {"in": True, "own": round(real, 2), "trail": round(tv, 2),
+                     "at": dt.datetime.fromtimestamp(te, IST).strftime("%H:%M"), "px": round(px, 2)}
+    return out
+
+
 def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, rec_source: str | None = None,
              with_facts: bool = False) -> list:
     """Every closed trade of the listed accounts on `day`, with each challenger's result next to its real one.
@@ -208,12 +296,17 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, re
     import pyarrow.parquet as pq
     keys = sorted({r["opt_key"] for r in rows if r.get("opt_key")})
     syms = sorted({r["sym"] for r in rows})
-    tm = pq.read_table(fm, columns=["ts", "key", "ltp", "bid"], filters=[("key", "in", keys)]).to_pandas()
+    ents = dict(c.get("entries") or {})                  # 3.73: the entry shadow needs the ask the option was offered at
+    mcols = ["ts", "key", "ltp", "bid"] + (["ask"] if ents and "ask" in pq.read_schema(fm).names else [])
+    tm = pq.read_table(fm, columns=mcols, filters=[("key", "in", keys)]).to_pandas()
     tb = pq.read_table(fb, columns=["sym", "t", "h", "l", "c"], filters=[("sym", "in", syms)]).to_pandas()
-    O = {}
+    O, A = {}, {}
     for k, g in tm.sort_values("ts").groupby("key"):
         g = g[g.ltp > 0]
         O[k] = (g.ts.to_numpy(float), np.where(g.bid.to_numpy(float) > 0, g.bid.to_numpy(float), g.ltp.to_numpy(float) * 0.99))
+        if ents:
+            ak = g.ask.to_numpy(float) if "ask" in g else np.zeros(len(g))
+            A[k] = (g.ts.to_numpy(float), np.where(ak > 0, ak, g.ltp.to_numpy(float) * 1.01))
     B = {s: (g.t.to_numpy(float), g.h.to_numpy(float), g.l.to_numpy(float), g.c.to_numpy(float))
          for s, g in tb.sort_values("t").groupby("sym")}
     hh, mm = (int(x) for x in str(c.get("exit_hhmm") or "15:15").split(":"))
@@ -334,6 +427,14 @@ def day_rows(db_path, data_dir, source: str, day: str, c: dict | None = None, re
             q = tr * lot
             trail = (x - e) * q - costs(e, x, q) if q else 0.0
             res[name] = round(real * bk / lots + trail, 2)
+        if ents and r.get("opt_key") in A:                # 3.73: the same trade bought another way
+            lvl = (adata.get(r.get("alert_id")) or {}).get("level")
+            try:
+                lvl = float(lvl) if lvl else float(r["und_entry"])
+            except Exception:
+                lvl = float(r["und_entry"])
+            res["en"] = _entries(ents, r, d, B[r["sym"]], O[r["opt_key"]], A[r["opt_key"]], lvl, atr, end_ts, style,
+                                 real, lots, lot)
         if with_facts:                                    # 3.70: the facts as known at the entry, for live/stacks.py
             res["f"] = _facts(r, d, rd, chk_ts, deltas, regwin, sizes, size_ts, gk, gkM, aopt.get(r.get("alert_id")) or {},
                               real, all_trail, lots, lot, e, x)
@@ -374,6 +475,52 @@ def aggregate(rows: list, c: dict | None = None) -> dict:
     return {"accounts": out, "total": tot, "challengers": names}
 
 
+def aggregate_entries(rows: list, c: dict | None = None) -> dict:
+    """3.73: the entry ways per account: trades each would have taken, their real result (own), and bought its way then
+    trailed (trail), next to the real entry trailed (all_trail) and the real result (actual); better days for both."""
+    c = c or cfg()
+    names = list((c.get("entries") or {}).keys())
+    if not names:
+        return {}
+    acc = {}
+    for r in rows:
+        if r.get("skipped") or not r.get("en"):
+            continue
+        a = acc.setdefault(r["acct"], {"acct": r["acct"], "trades": 0, "days": set(), "actual": 0.0, "all_trail": 0.0,
+                                       "ways": {n: {"taken": 0, "own": 0.0, "trail": 0.0} for n in names}, "by_day": {}})
+        a["trades"] += 1
+        a["days"].add(r["day"])
+        a["actual"] += r["actual"]
+        a["all_trail"] += r.get("all_trail", 0.0)
+        bd = a["by_day"].setdefault(r["day"], {"actual": 0.0, "all_trail": 0.0, **{n: [0.0, 0.0] for n in names}})
+        bd["actual"] += r["actual"]
+        bd["all_trail"] += r.get("all_trail", 0.0)
+        for n in names:
+            w = (r["en"] or {}).get(n) or {}
+            a["ways"][n]["taken"] += 1 if w.get("in") else 0
+            a["ways"][n]["own"] += float(w.get("own") or 0)
+            a["ways"][n]["trail"] += float(w.get("trail") or 0)
+            bd[n][0] += float(w.get("own") or 0)
+            bd[n][1] += float(w.get("trail") or 0)
+    out = []
+    for a in acc.values():
+        bd = a.pop("by_day")
+        a["days"] = len(a["days"])
+        for n in names:
+            w = a["ways"][n]
+            w["own"], w["trail"] = round(w["own"], 2), round(w["trail"], 2)
+            w["better_own"] = sum(1 for v in bd.values() if v[n][0] > v["actual"])
+            w["better_trail"] = sum(1 for v in bd.values() if v[n][1] > v["all_trail"])
+        a["actual"], a["all_trail"] = round(a["actual"], 2), round(a["all_trail"], 2)
+        out.append(a)
+    order = list(c.get("accounts") or [])
+    out.sort(key=lambda x: order.index(x["acct"]) if x["acct"] in order else 99)
+    tot = {"trades": sum(a["trades"] for a in out), "actual": round(sum(a["actual"] for a in out), 2),
+           "all_trail": round(sum(a["all_trail"] for a in out), 2),
+           "ways": {n: {k: round(sum(a["ways"][n][k] for a in out), 2) for k in ("taken", "own", "trail")} for n in names}}
+    return {"accounts": out, "total": tot, "ways": names}
+
+
 def _days(db_path, source: str, c: dict) -> list:
     from . import store as _store
     srcs = [f"{source}#{a}" for a in (c.get("accounts") or [])]
@@ -403,8 +550,10 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
             fp = cache / f"{source}_{day}.json"
             if fp.exists() and day != today:
                 try:
-                    rows += json.loads(fp.read_text())
-                    continue
+                    old = json.loads(fp.read_text())
+                    if not c.get("entries") or any(r.get("en") for r in old) or all(r.get("skipped") for r in old):
+                        rows += old                       # 3.73: a day made before the entry shadow is made again
+                        continue
                 except Exception:
                     pass
             try:
@@ -416,7 +565,8 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
                 fp.write_text(json.dumps(rr))
                 made += 1
             rows += rr
-        out = {"made": time.time(), "source": source, "style": c.get("style"), **aggregate(rows, c)}
+        out = {"made": time.time(), "source": source, "style": c.get("style"), **aggregate(rows, c),
+               "entries": aggregate_entries(rows, c)}           # 3.73
         (data_dir / FILE).write_text(json.dumps(out))
     if made:
         t = out["total"]

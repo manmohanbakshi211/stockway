@@ -126,6 +126,29 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.73: entry shadow (15 Dec 2026)
+
+Mandeep, 15 Dec 14:32, on the shadow tests table: "or entry ?". The shadow tests changed only exits and a few skip
+gates; how and when to buy was tested only on the test bench's signals (Multiverse delays), never on the five
+accounts' own trades.
+
+- **live/exitshadow.py (gun):** each of the five accounts' closed trades is also bought another way on the day's
+  recording (the option's recorded ask; a 1-minute candle counts once closed): **2 / 5 min later**; **1-min close
+  past the level** (the alert's level, else the stock's own price at the alert; no trade if none within 5 minutes);
+  **retest** (after a close 0.15% past the level, the price comes back to it and a 1-minute candle closes past it its
+  way within 15 minutes; a close back through it or no retest = no trade); **limit 5% lower** (filled if the ask
+  reaches it within 10 minutes).
+- **Two numbers per way:** *trail* = bought that way, then the main account's trail exit, next to "real entry,
+  trailed" (the same exit, so only the entry differs); for the two filters, *keeps* = the real result (own exit) of
+  the trades they would have taken. Better days for both.
+- **Bullets:** rules/exit_shadow.json `entries`. Days already made are made again once with the entry ways.
+- **Page:** Paper > Shadow tests > Entry tests.
+- **11 Dec (one day, in-sample, cloud copy, 50 trades):** own exits −₹42,421. The retest filter would have kept 16
+  trades worth +₹7,057 (it skipped the failed breaks), but it never fired on the index account's trend-day trades
+  (their trail was +₹92,765). Bought 5 minutes later and trailed: +₹35,490 vs −₹699 for the real entry trailed (mostly
+  the index account). The 5% limit filled 16 times, on trades that went on to lose (−₹71,036 real): a lower limit fills
+  mostly on losers. One day proves nothing; the table grows each day.
+
 ## 3.72: a stale trend-day call is paused; a feed silence is said (15 Dec 2026)
 
 Mandeep, 15 Dec 13:55, on the day's review ("iska kya solutions hai ... solve this"):

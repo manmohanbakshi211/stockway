@@ -1482,7 +1482,29 @@ function exitShadow(x) {
   return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
     ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
     <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
+    ${entryShadow(x, bk)}
     <p class="small">The day reads (opening doors, regime, opening size, effort vs result) are on <a href="#/dayread">Day read &gt; Today</a>.</p></details>`;
+}
+
+/* 3.73 entry shadow (Mandeep, 15 Dec: "or entry ?"): the same trades bought another way, recorded only */
+function entryShadow(x, bk) {
+  const E = x.entries || {}, W = x.entry_ways || {}, ways = E.ways || Object.keys(W);
+  const accts = (E.accounts || []).filter((a) => a.trades);
+  if (!ways.length) return "";
+  if (!accts.length) return `<h3>Entry tests</h3><p class="small muted">The same trades bought another way (later, on a 1-minute close past the level, on a retest, with a lower limit): made after the close from the first day the five accounts trade with it.</p>`;
+  const rs = (v) => v == null ? "–" : `<span class="nw ${v >= 0 ? "up" : "down"}">${sgnR(v)}</span>`;
+  const filt = (k) => ["confirm", "retest"].includes((W[k] || {}).kind);
+  const cell = (a, k) => {
+    const w = (a.ways || {})[k] || {};
+    const keep = filt(k) ? `<br><small class="muted nw">keeps ${w.taken} of ${a.trades}: ${rs(w.own)}</small><br><small class="muted nw">better ${w.better_own || 0} of ${a.days} (own exit)</small>`
+      : `<br><small class="muted nw">${(W[k] || {}).kind === "dip" ? `fills ${w.taken} of ${a.trades}` : `takes ${w.taken}`}</small>`;
+    return `<td class="r">${rs(w.trail)}<br><small class="muted nw">better ${w.better_trail || 0} of ${a.days} (trail)</small>${keep}</td>`;
+  };
+  const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td><td class="r">${rs(a.all_trail)}</td>${ways.map((k) => cell(a, k)).join("")}</tr>`).join("");
+  const T = E.total || {};
+  return `<h3>Entry tests: ${T.trades} trades bought another way</h3>
+    <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th><th class="r">Real entry, trailed</th>${ways.map((k) => `<th class="r">${esc((W[k] || {}).name || k)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Same trades, nothing traded. Each way's top number: bought where that way buys (the option's recorded ask), then the main account's trail exit, to compare with "Real entry, trailed": only the entry differs. 2 / 5 min later: the ask that many minutes after the real buy. 1-min close past the level: the first 1-minute candle of the stock / index that closes past the alert's level its way within 5 minutes, else no trade. Retest: after a 1-minute close at least 0.15% past the level, the price comes back to it and a 1-minute candle closes past it its way, within 15 minutes; a close back through it, or no retest, means no trade. Limit 5% lower: a buy 5% below the price paid, filled if the ask reaches it within 10 minutes. For the two filters, "keeps" is the real result (own exit) of the trades they would have taken. Rules: rules/exit_shadow.json (entries).</p>`;
 }
 
 

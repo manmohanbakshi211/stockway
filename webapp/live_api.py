@@ -461,8 +461,9 @@ def exit_shadow_view():
     from live import doors as DR, effort as EF, exitshadow as XS, greekcheck as GK, openfacts as OF, regime as RG
     c = XS.cfg()
     names = {k: (v or {}).get("name") or k for k, v in (c.get("challengers") or {}).items()}
+    ents = {k: {"name": (v or {}).get("name") or k, "kind": (v or {}).get("kind")} for k, v in (c.get("entries") or {}).items()}
     dd = engine().data_dir
-    return clean({**(XS.summary(dd) or {"made": None}), "names": names, "after": c.get("after"),
+    return clean({**(XS.summary(dd) or {"made": None}), "names": names, "after": c.get("after"), "entry_ways": ents,   # 3.73
                   "doors": DR.summary(dd) or None, "effort": EF.summary(dd) or None,   # 3.60
                   "regime": RG.summary(dd) or None,                                     # 3.61
                   "open": OF.summary(dd) or None, "greek": GK.summary(dd) or None})     # 3.63

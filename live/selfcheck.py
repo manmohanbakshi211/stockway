@@ -663,6 +663,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{_h72.cfg().get('silent_notify_min')} min"))
     except Exception as e:
         out.append(_c("trend_confirm_372", "Trend-day call confirmation", False, f"could not load: {e}"))
+    try:                                                  # 3.73: the entry shadow
+        from . import exitshadow as _xs73
+        e73 = _xs73.cfg().get("entries") or {}
+        bad73 = [k for k, v in e73.items() if (v or {}).get("kind") not in ("late", "confirm", "retest", "dip")]
+        out.append(_c("entry_shadow_373", "Entry shadow: the five accounts' trades bought another way (later, on a 1-minute "
+                                          "close past the level, on a retest, with a lower limit), recorded after the close "
+                                          "next to the exit shadow (3.73)", bool(e73) and not bad73
+                      and hasattr(_xs73, "aggregate_entries"),
+                      f"{len(e73)} ways: {', '.join((v or {}).get('name', k) for k, v in e73.items())}"
+                      + (f"; unknown kind: {', '.join(bad73)}" if bad73 else "")))
+    except Exception as e:
+        out.append(_c("entry_shadow_373", "Entry shadow", False, f"could not load: {e}"))
     try:                                                  # 3.68: the Fusion Lab's new fact families
         from lab import fusionlab as _fl68
         c68 = _fl68.cfg()
