@@ -4349,7 +4349,8 @@ class LiveEngine:
                 "market": self.market or ({} if self.running else self._last_session().get("market") or {}),
                 "last_session": None if self._indices() else {"asof": self._last_session().get("asof"), "day": self._last_session().get("day")},
                 "context": {"fii_dii": cv["fii_dii"], "global": cv["global"], "ban": cv["ban"],
-                            "fii": next((r for r in ((cv["participants"] or {}).get("rows") or []) if r["who"] == "FII"), None)},
+                            "fii": next((r for r in ((cv["participants"] or {}).get("rows") or []) if r["who"] == "FII"), None),
+                            "fii_date": (cv["participants"] or {}).get("date")},          # 3.74: which day's report
                 "paper": {"open": len(ps["open"]), "net": ps["net"], "unreal": ps["unreal"], "n": ps["n"],
                           "win_rate": ps["win_rate"], "guard": ps.get("guard")} if ps else None,
                 "news": self.news.items[:12], "ai": {"enabled": self.ai.enabled(), "used": self.ai.used,
@@ -4680,7 +4681,14 @@ class LiveEngine:
             mn = int(md.get("min_n", 20))
             r_["money_rule"] = None if (r_.get("money_n") or 0) < mn else \
                 ("would demote" if (r_.get("money") or 0) < float(md.get("below", 0)) else "keep")
+        try:                                         # 3.74: the days the table and the recent list cover
+            from .record import scorecard_span as _sspan
+            span = _sspan(self.store, src)
+        except Exception:
+            span = {}
+        rdays = sorted({str(r.get("day")) for r in graded if r.get("day")})
         return {"source": src, "rows": rows, "recent": recent[:120], "graded": len(graded), "honest": bool(honest),
+                "span": span, "recent_span": {"first": rdays[0], "last": rdays[-1], "days": len(rdays)} if rdays else {},
                 "overall": round(sum(r["result"] == "hit" for r in graded) / len(graded) * 100) if graded else None,
                 "model": ranker.info, "recordings_mb": size_mb(self.data_dir), "exits": self._shadow_board(src),
                 "rule": "With an option idea: hit = option +20% before −20% within 60 minutes. Without: price moves "

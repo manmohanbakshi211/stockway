@@ -217,7 +217,7 @@ def summarise(rows: list) -> dict:
     eff = [x for x in rows if x["setup"] == "effort"]          # not an alert kind: shadow rows only
     return {"effort": st(eff), "touch": st([x for x in rows if x["setup"] == "touch"]),
             "effort_long": st([x for x in eff if x["dir"] == 1]), "effort_short": st([x for x in eff if x["dir"] == -1]),
-            "days": len({x["day"] for x in rows})}
+            "days": len({x["day"] for x in rows}), "dates": sorted({str(x["day"]) for x in rows})}      # 3.74
 
 
 def build(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:

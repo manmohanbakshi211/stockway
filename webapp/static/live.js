@@ -246,7 +246,7 @@ async function openReplayPick(bar) {
     <p class="small">Plays a day the scanner recorded through the same scanner, alerts, risk check and paper trades, faster than real time.
       Its alerts and paper trades are kept apart from the real ones (shown as "replay") and cleared at the next replay. No orders, no Telegram, no AI notes.</p>
     ${days.length ? `<div class="replay-row">
-      <label class="field">Day<select id="rp-day">${days.map((x) => `<option value="${esc(x.day)}">${esc(x.label)}${x.news ? "" : " (no headlines)"}</option>`).join("")}</select></label>
+      <label class="field">Day<select id="rp-day">${days.map((x) => `<option value="${esc(dayLabel(x.day))}">${esc(x.label)}${x.news ? "" : " (no headlines)"}</option>`).join("")}</select></label>
       <label class="field">Speed<select id="rp-speed">${sp.map((v) => `<option value="${v}" ${v === d.default_speed ? "selected" : ""}>${v}× (about ${Math.round(375 / v)} min)</option>`).join("")}</select></label>
       <div class="btn-row"><button class="btn primary" id="rp-go">Start replay</button><button class="btn" id="rp-close">Close</button></div></div>`
       : `<p class="muted">No finished recording yet. A day is ready to replay after the live scanner has recorded it and the market has closed.</p>
@@ -494,7 +494,7 @@ function eventLine(r) {
 
 function bigLine(b) {
   if (!b || !(b.line || b.event || b.index_event || b.corp)) return "";
-  const ev = b.event ? `${b.event.results ? "Results" : esc(b.event.purpose || "Board meeting")} ${b.event.days === 0 ? "today" : b.event.days === 1 ? "tomorrow" : `in ${b.event.days} trading days`} (${esc(b.event.date.slice(5))})` : "";
+  const ev = b.event ? `${b.event.results ? "Results" : esc(b.event.purpose || "Board meeting")} ${b.event.days === 0 ? "today" : b.event.days === 1 ? "tomorrow" : `in ${b.event.days} trading days`} (${esc(dayLabel(b.event.date))})` : "";
   const ca = b.corp ? `<span class="${b.corp.days <= 1 && b.corp.level !== "low" ? "amber" : ""}" title="${esc(b.corp.purpose || "")}">${esc(b.corp.what || "")}</span>` : "";   // 3.06
   const parts = [b.line ? esc(b.line) : "", ev ? `<span class="${b.event.days <= 1 ? "amber" : ""}">${ev}</span>` : "", ca, b.index_event ? `<span class="amber">${esc(b.index_event)} today</span>` : ""].filter(Boolean);
   return `<p class="small muted" style="margin:2px 0 6px" title="Information only: recorded with every alert and tested by a challenger model before it can change scores or Focus">🔭 ${parts.join(" · ")}</p>`;
@@ -771,7 +771,7 @@ async function loadGapMini() {
     <p style="margin:2px 0"><b>${esc(e.word)}</b>: Nifty around <b>${Number(e.open).toLocaleString("en-IN")}</b> <span class="${cls}">(${e.pts >= 0 ? "+" : ""}${e.pts} points, ${e.gap_pct >= 0 ? "+" : ""}${e.gap_pct}%)</span> <small class="muted">± ${e.band_pts} usually · yesterday ${Number(e.prev).toLocaleString("en-IN")}</small></p>
     ${e.gift_now ? `<p class="small muted" style="margin:2px 0">GIFT Nifty ${Number(e.gift_now).toLocaleString("en-IN")}${e.gift_at ? ` (last trade ${esc(e.gift_at)})` : " now"} vs ${Number(e.gift_ref).toLocaleString("en-IN")} at Nifty's close (${e.gift_gap_pct >= 0 ? "+" : ""}${e.gift_gap_pct}%)${d.pressure && d.pressure.implied_pct != null ? ` · global markets ${d.pressure.implied_pct >= 0 ? "+" : ""}${d.pressure.implied_pct}% (weak read)` : ""}</p>` : ""}
     ${a ? `<p class="small" style="margin:2px 0">A ${esc(d.bucket)} gap, ${a.days} days since ${esc((d.stats_span || [])[0] || "")}: filled by 10:00 on <b>${a.fill_by_10}%</b>, by noon ${a.fill_by_12}%, by the close ${a.fill_by_close}%; the day closed beyond its open the gap's way ${a.closed_gap_way}% (the gap doesn't tell the day's direction).</p>` : ""}
-    ${(d.gapfill || []).length ? `<p class="small muted" style="margin:2px 0">Every F&amp;O stock and index on the recorded days, gap filled the same day: ${d.gapfill.map((g_) => `${esc(g_.bin)} <b>${g_.filled_pct}%</b>`).join(" · ")}.</p>` : ""}
+    ${(d.gapfill || []).length ? `<p class="small muted" style="margin:2px 0">Every F&amp;O stock and index on ${esc(daySpan(d.gapfill_dates) || "the recorded days")}, gap filled the same day: ${d.gapfill.map((g_) => `${esc(g_.bin)} <b>${g_.filled_pct}%</b>`).join(" · ")}.</p>` : ""}
     ${emLine(d.expmove)}
     ${vix16Line(d.vix16)}
     ${rec.days ? `<p class="small muted" style="margin:2px 0">Record: ${rec.days} morning${rec.days === 1 ? "" : "s"}: the last estimate before 9:15 missed ${rec.avg_miss_pts} points on average${rec.gift_days ? `; GIFT alone (before 9:05) ${rec.gift_avg_miss_pts}, direction right ${rec.gift_sign_right} of ${rec.gift_sign_n}` : ""}.</p>` : ""}`;
@@ -849,7 +849,7 @@ function indTile(v) {
   return `<div class="ms-item ms-ind"><span>India market ${tag}</span>
     ${x ? `<b class="ind-word ${col(x.word)}">${esc(x.word)}</b><small class="ind-line">${esc(x.line)}</small>
       ${x.insiders && x.insiders.n ? `<small class="ind-ins" title="Promoters, directors and key managers trading in the market (SEBI disclosures, ₹50 lakh+), last ${x.insiders.days} days. Background only."><a href="#/insiders">Insiders ${x.insiders.days}d</a>: bought ₹${x.insiders.buy_cr} cr · sold ₹${x.insiders.sell_cr} cr${(x.insiders.top || []).length ? ` · ${x.insiders.top.slice(0, 2).map((t) => `${esc(t.sym)} ${t.net_cr >= 0 ? "+" : ""}${t.net_cr}`).join(", ")}` : ""}</small>` : ""}
-      <small>${esc(ph)} · ${esc(x.day === new Date().toLocaleDateString("en-CA") ? x.at : `${x.day.slice(5)} ${x.at}`)}${v.busy ? " · updating…" : nextTxt ? ` · next ${esc(nextTxt)}` : ""}${rec.open_n ? ` · open call right ${rec.open_right} of ${rec.open_n} days` : ""}</small>`
+      <small>${esc(ph)} · ${esc(x.day === todayIso() ? x.at : `${dayShort(x.day)} ${x.at}`)}${v.busy ? " · updating…" : nextTxt ? ` · next ${esc(nextTxt)}` : ""}${rec.open_n ? ` · open call right ${rec.open_right} of ${rec.open_n} days` : ""}</small>`
       : `<b class="ind-word">–</b><small>${v.busy ? "Reading the market…" : `First reading at ${esc(nextTxt || "8:30")}.`}</small>`}</div>`;
 }
 
@@ -917,8 +917,8 @@ function renderLive(force = false) {
     ${br ? `<div class="ms-item"><span>Breadth</span><b><span class="up">${br.adv}</span> / <span class="down">${br.dec}</span></b>
       <div class="adbar"><i style="width:${(br.adv / Math.max(1, br.adv + br.dec)) * 100}%"></i></div><small>${br.above_vwap} of ${br.n} above VWAP</small></div>
       <div class="ms-item"><span>F&amp;O buildups</span><b><span class="up">${br.long_buildup}</span> long · <span class="down">${br.short_buildup}</span> short</b><small>${br.short_covering} covering · ${br.long_unwinding} unwinding</small></div>` : ""}
-    ${fii ? `<div class="ms-item"><span>FII index futures</span><b class="${fii.fut_long_pct >= 50 ? "up" : "down"}">${fii.fut_long_pct}% long</b><small>${fii.fut_net_chg != null ? `${fii.fut_net_chg > 0 ? "+" : ""}${fk(fii.fut_net_chg)} contracts yesterday` : ""}</small></div>` : ""}
-    ${fd.FII ? `<div class="ms-item"><span>Cash (${esc(fd.FII.date)})</span><b>FII <span class="${fd.FII.net >= 0 ? "up" : "down"}">${fd.FII.net >= 0 ? "+" : ""}${fk(Math.round(fd.FII.net))}</span> · DII <span class="${(fd.DII || {}).net >= 0 ? "up" : "down"}">${(fd.DII || {}).net >= 0 ? "+" : ""}${fk(Math.round((fd.DII || {}).net || 0))}</span></b><small>₹ crore</small></div>` : ""}
+    ${fii ? `<div class="ms-item"><span>FII index futures</span><b class="${fii.fut_long_pct >= 50 ? "up" : "down"}">${fii.fut_long_pct}% long</b><small>${fii.fut_net_chg != null ? `${fii.fut_net_chg > 0 ? "+" : ""}${fk(fii.fut_net_chg)} contracts ${cx.fii_date ? `on ${esc(dayLabel(cx.fii_date))}` : "in the last report"}` : ""}</small></div>` : ""}
+    ${fd.FII ? `<div class="ms-item"><span>Cash (${esc(dayLabel(fd.FII.date))})</span><b>FII <span class="${fd.FII.net >= 0 ? "up" : "down"}">${fd.FII.net >= 0 ? "+" : ""}${fk(Math.round(fd.FII.net))}</span> · DII <span class="${(fd.DII || {}).net >= 0 ? "up" : "down"}">${(fd.DII || {}).net >= 0 ? "+" : ""}${fk(Math.round((fd.DII || {}).net || 0))}</span></b><small>₹ crore</small></div>` : ""}
     ${g["US S&P 500 fut"] ? `<div class="ms-item"><span>Global</span><b>US ${fpc(g["US S&P 500 fut"].chg_pct, 1)} · Crude ${fpc((g["Brent crude"] || {}).chg_pct, 1)}</b><small>USD/INR ${g["USD/INR"] ? g["USD/INR"].last.toFixed(2) : "–"}</small></div>` : ""}
     ${cx.ban && cx.ban.length ? `<div class="ms-item"><span>F&amp;O ban</span><b class="down">${cx.ban.slice(0, 4).map(esc).join(", ")}${cx.ban.length > 4 ? "…" : ""}</b><small><a href="#/context">Market context →</a></small></div>` : ""}
     ${indTile(s.indication)}
@@ -1425,7 +1425,7 @@ function bookReview() {
   const B_ = L.books || {}, rows = B_.review || [], ret = (B_.retired || {}).retired || {}, need = (B_.review_rules || {}).min_days || 20;
   if (!rows.length) return "";
   const tr = rows.map((r) => { const v = REV_V[r.verdict] || ["", r.verdict], off = ret[r.id];
-    return `<tr><td><b>${esc(r.name)}</b>${r.mode === "show" ? ` <small class="muted">your call</small>` : ""}${off ? `<br><small class="down">Switched off ${esc(off.since)}</small>` : ""}</td>
+    return `<tr><td><b>${esc(r.name)}</b>${r.mode === "show" ? ` <small class="muted">your call</small>` : ""}${off ? `<br><small class="down">Switched off ${esc(dayLabel(off.since))}</small>` : ""}</td>
       <td class="r">${r.days ? `${r.days}<small class="muted"> / ${need}</small>` : "–"}</td>
       <td class="r nw ${!r.days ? "muted" : (r.net || 0) >= 0 ? "up" : "down"}">${r.days ? rupees(r.net) : "–"}</td>
       <td class="r nw">${r.days ? rupees(r.main_net) : "–"}</td>
@@ -1475,10 +1475,12 @@ function exitShadow(x) {
   const bk = ((L.books || {}).books || []).reduce((o, b) => { o[b.id] = b.name; return o; }, {});
   const t = x.total || {};
   const days = Math.max(0, ...accts.map((a) => a.days || 0));
+  /* 3.74: which days, and when it was made (it is made once a day after the close) */
+  const when = `${esc(daySpan(t.dates, days))}${x.made ? ` · made ${esc(madeAt(x.made))}` : ""}`;
   const head = !accts.length ? `made once a day after the close (${esc(x.after || "15:50")}); the first table comes after the five accounts' next closed trades`
-    : `${days} day${days === 1 ? "" : "s"}, ${t.trades} trades: own exit ${rs(t.actual)} · ${ch.map((c) => `${esc(nm[c] || c)} ${rs(t[c])}`).join(" · ")}`;
+    : `${when}, ${t.trades} trades: own exit ${rs(t.actual)} · ${ch.map((c) => `${esc(nm[c] || c)} ${rs(t[c])}`).join(" · ")}`;
   const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td>
-      ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days}</small></td>`).join("")}</tr>`).join("");
+      ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days} day${a.days === 1 ? "" : "s"}</small></td>`).join("")}</tr>`).join("");
   return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
     ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
     <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
@@ -1502,7 +1504,7 @@ function entryShadow(x, bk) {
   };
   const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td><td class="r">${rs(a.all_trail)}</td>${ways.map((k) => cell(a, k)).join("")}</tr>`).join("");
   const T = E.total || {};
-  return `<h3>Entry tests: ${T.trades} trades bought another way</h3>
+  return `<h3>Entry tests: ${T.trades} trades bought another way <span class="muted small">· ${esc(daySpan(T.dates) || `${T.days || "?"} days`)}${x.made ? ` · made ${esc(madeAt(x.made))}` : ""}</span></h3>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th><th class="r">Real entry, trailed</th>${ways.map((k) => `<th class="r">${esc((W[k] || {}).name || k)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="note">Same trades, nothing traded. Each way's top number: bought where that way buys (the option's recorded ask), then the main account's trail exit, to compare with "Real entry, trailed": only the entry differs. 2 / 5 min later: the ask that many minutes after the real buy. 1-min close past the level: the first 1-minute candle of the stock / index that closes past the alert's level its way within 5 minutes, else no trade. Retest: after a 1-minute close at least 0.15% past the level, the price comes back to it and a 1-minute candle closes past it its way, within 15 minutes; a close back through it, or no retest, means no trade. Limit 5% lower: a buy 5% below the price paid, filled if the ask reaches it within 10 minutes. For the two filters, "keeps" is the real result (own exit) of the trades they would have taken. Rules: rules/exit_shadow.json (entries).</p>`;
 }
@@ -1517,11 +1519,12 @@ function dayReadSections(x) {
   const D = x.doors || {}, DN = { balance: "Inside value (balance)", lean_up: "Above value, inside range", lean_dn: "Below value, inside range", gap_up: "Gap up (above the range)", gap_dn: "Gap down (below the range)" };
   const drows = Object.entries(D.by_door || {}).map(([k, v]) => `<tr><td>${esc(DN[k] || k)}</td><td class="r">${v.n}</td><td class="r">${pc(v.trend_day_pct)}</td>
       <td class="r">${v.trend_reads ? `${v.trend_reads} · ${pc(v.trend_right_pct)}` : "–"}</td><td class="r">${v.trend_reads ? `${pc(v.follow_pct)} <small class="muted">${v.after_avg_pct >= 0 ? "+" : ""}${v.after_avg_pct}%</small>` : "–"}</td></tr>`).join("");
-  const doorsSect = D.n ? `<h3>Opening doors (where each symbol opened against yesterday's value area and range)</h3>
-    <p class="small">${D.n} symbol-days on ${D.days} recorded days; trend days (close − open at least half the day's range) ${pc(D.base_trend_day_pct)} of all. A trend read at ${esc(D.check || "09:45")} is worth something only if its symbols trend in that direction more often and keep going after the read.</p>
+  const when = (o) => `<span class="muted small">${esc(daySpan(o.dates, o.days))}${o.made ? ` · made ${esc(madeAt(o.made))}` : ""}</span>`;   // 3.74
+  const doorsSect = D.n ? `<h3>Opening doors (where each symbol opened against yesterday's value area and range) ${when(D)}</h3>
+    <p class="small">${D.n} symbol-days on ${D.days} recorded days (a day counts only with the day before it recorded too: the door is read against yesterday's value area); trend days (close − open at least half the day's range) ${pc(D.base_trend_day_pct)} of all. A trend read at ${esc(D.check || "09:45")} is worth something only if its symbols trend in that direction more often and keep going after the read.</p>
     <div class="table-wrap"><table><thead><tr><th>Door</th><th class="r">Symbol-days</th><th class="r">Trend days</th><th class="r">Trend reads · right</th><th class="r">Kept going after the read</th></tr></thead><tbody>${drows}</tbody></table></div>` : "";
   const E = x.effort || {}, ee = E.effort || {}, et = E.touch || {};
-  const effSect = (ee.n || et.n) ? `<h3>Effort vs result at a level (footprint)</h3>
+  const effSect = (ee.n || et.n) ? `<h3>Effort vs result at a level (footprint) ${when(E)}</h3>
     <p class="small">Heavy selling at support (or buying at resistance) that does not move price, then the other side takes over: <b>${ee.n || 0}</b> signals on ${E.days || 0} day${E.days === 1 ? "" : "s"}, +${esc(String((E.rules || {}).target_r || 1.5))}R first ${pc(ee.target_pct)}, stop first ${pc(ee.stop_pct)}, average ${ee.avg_r != null ? ee.avg_r + "R" : "–"}. The same setup without the footprint (a plain level touch and takeover): ${et.n || 0} signals, +${esc(String((E.rules || {}).target_r || 1.5))}R first ${pc(et.target_pct)}, average ${et.avg_r != null ? et.avg_r + "R" : "–"}. The footprint is worth something only if the first beats the second over many days.</p>` : "";
   /* 3.61: the clustering regime of the last half hour, and whether the rest of the day followed it */
   const RG = x.regime || {}, RN = { trending: "Trending", choppy: "Choppy", dead: "Dead (quiet)" };
@@ -1529,12 +1532,12 @@ function dayReadSections(x) {
     const b = v.by[k];
     return `<tr><td class="nw">${esc(chk)}</td><td>${esc(RN[k])}</td><td class="r">${b.n}</td><td class="r">${pc(b.follow_pct)}</td><td class="r">${b.move_avg_pct >= 0 ? "+" : ""}${b.move_avg_pct}%</td><td class="r">${b.rest_eff}</td></tr>`;
   }).join("")).join("");
-  const regSect = rrows ? `<h3>Market regime of the last half hour (clusters found from the data)</h3>
+  const regSect = rrows ? `<h3>Market regime of the last half hour (clusters found from the data) ${when(RG)}</h3>
     <p class="small">${RG.n} symbol-days on ${RG.days} recorded days, each read with clusters fitted only on the days before it. Worth something only if a trending half hour goes on in its direction after the check more than half the time.</p>
     <div class="table-wrap"><table><thead><tr><th>Check</th><th>Regime</th><th class="r">Reads</th><th class="r">Went on after</th><th class="r">Move after</th><th class="r">Rest of day efficiency</th></tr></thead><tbody>${rrows}</tbody></table></div>` : "";
   /* 3.63: opening size, gap fill by size, VIX/16 and the Greek check, recorded only */
   const OP = x.open || {}, sz = OP.size || [], SN = { big: "Big", normal: "Normal", small: "Small" };
-  const sizeSect = sz.length ? `<h3>Opening size: the first 15 minutes against each symbol's usual</h3>
+  const sizeSect = sz.length ? `<h3>Opening size: the first 15 minutes against each symbol's usual ${when(OP)}</h3>
     <p class="small">${OP.size_n} symbol-days on ${OP.days} recorded days, each compared only with the days before it. Big = ${esc(String(OP.big_ratio))}× usual or more, small = ${esc(String(OP.small_ratio))}× or less. Worth something only if a big opening is followed by a big rest of the day more often (rank link ${OP.size_link != null ? OP.size_link : "–"}; 1 = always, 0 = no link).</p>
     <div class="table-wrap"><table><thead><tr><th>Opening</th><th class="r">Symbol-days</th><th class="r">Rest of day vs usual (median)</th><th class="r">Rest ${esc(String(OP.big_rest))}× usual or more</th></tr></thead><tbody>
     ${sz.map((r) => `<tr><td>${esc(SN[r.size] || r.size)}</td><td class="r">${r.n}</td><td class="r">${r.rest_median}×</td><td class="r">${pc(r.big_rest_pct)}</td></tr>`).join("")}</tbody></table></div>` : "";
@@ -1546,17 +1549,18 @@ async function pageReplayLab() {
   const v = await api("/api/replay_lab");
   const N = v.names || {}, nm = (k) => esc(N[k] || k);
   const rs = (x) => x == null ? "–" : `<span class="nw ${x >= 0 ? "up" : "down"}">${rupees(x)}</span>`;
-  const sc = (S, title) => {
+  const sc = (S, title, unseen) => {
     if (!S || !S.days) return `<p class="small muted">${title}: no day yet.</p>`;
     const fixed = Object.entries(S.fixed || {}).sort((a, b) => b[1] - a[1]);
-    return `<h3>${title} <span class="muted small">${S.days} day${S.days === 1 ? "" : "s"}</span></h3>
+    const ds = (v.rows || []).filter((r) => !!r.unseen === unseen).map((r) => r.day);   // 3.74: which days, not only how many
+    return `<h3>${title} <span class="muted small">${esc(daySpan(ds.length === S.days ? ds : null, S.days))}</span></h3>
       <div class="kpis"><div class="kpi"><b>${rs(S.actual)}</b><span>own exits, as traded</span></div>
         <div class="kpi"><b>${rs(S.picker)}</b><span>the picker (pattern, walk-forward): beat own exits on ${S.picker_beat_actual} days, lost on ${S.picker_lost_to_actual}</span></div>
         <div class="kpi"><b>${rs(S.hindsight)}</b><span>best branch each day in hindsight (no one could trade this)</span></div></div>
       <div class="table-wrap"><table><thead><tr><th>Every day the same branch</th><th class="r">Five accounts</th></tr></thead><tbody>
       ${fixed.map(([k, x]) => `<tr><td>${nm(k)}</td><td class="r">${rs(x)}</td></tr>`).join("")}</tbody></table></div>`;
   };
-  const rows = (v.rows || []).map((r) => `<tr><td class="nw">${esc(r.day)}<br><small class="${r.unseen ? "up" : "muted"}">${r.unseen ? "unseen" : "rehearsal"}</small></td>
+  const rows = (v.rows || []).map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}<br><small class="${r.unseen ? "up" : "muted"}">${r.unseen ? "unseen" : "rehearsal"}</small></td>
       <td class="small">${esc((r.pattern || {}).key || "–")}<br><small class="muted">gap ${r.pattern && r.pattern.gap_pct != null ? r.pattern.gap_pct + "%" : "–"} · VIX ${r.pattern && r.pattern.vix_open != null ? r.pattern.vix_open : "–"} · door ${esc((r.pattern || {}).door || "–")}</small></td>
       <td class="r">${r.alerts ?? "–"}<br><small class="muted">${r.trades ?? 0} trades</small></td><td class="r">${rs(r.actual)}</td>
       <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td></tr>`).join("");
@@ -1565,20 +1569,20 @@ async function pageReplayLab() {
   /* 3.70: every way (exit shadow branches, written stacks, the AI's stacks) against the own exits, fair days apart */
   const byChip = (b) => `<span class="chip static">${b === "AI" ? "AI" : b === "written" ? "written" : "exit shadow"}</span>`;
   const lk = (L) => L && L.days ? `p ${L.p_adj < 0.001 ? "<0.001" : L.p_adj}<br><small class="muted">${L.days} day${L.days === 1 ? "" : "s"}</small>` : "–";
-  const ideaRows = (v.ideas || []).map((r) => `<tr><td>${byChip(r.by)} <b>${esc(r.name || r.id)}</b>${r.words ? `<br><small class="muted">${esc(r.words)}</small>` : ""}${r.why ? `<br><small>${esc(r.why)}</small>` : ""}${r.born_day ? `<br><small class="muted">proposed ${esc(r.born_day)}</small>` : ""}</td>
+  const ideaRows = (v.ideas || []).map((r) => `<tr><td>${byChip(r.by)} <b>${esc(r.name || r.id)}</b>${r.words ? `<br><small class="muted">${esc(r.words)}</small>` : ""}${r.why ? `<br><small>${esc(r.why)}</small>` : ""}${r.born_day ? `<br><small class="muted">proposed ${esc(dayLabel(r.born_day))}</small>` : ""}</td>
       <td class="r">${r.fair_days}${r.fair_days ? `<br><small class="muted">better ${r.fair_better} · worse ${r.fair_worse}</small>` : ""}</td>
       <td class="r">${r.fair_days ? `${rs(r.fair)}<br><small class="muted">own ${rupees(r.fair_own)}</small>` : "–"}</td><td class="r">${lk(r.luck)}</td>
       <td class="small">${esc(r.verdict)}</td>
       <td class="r">${r.insample_days ? `${rs(r.insample)}<br><small class="muted">own ${rupees(r.insample_own)} · ${r.insample_days} day${r.insample_days === 1 ? "" : "s"}</small>` : "–"}</td></tr>`).join("");
   const AIx = v.ai || {}, asks = AIx.asks || [];
-  const askLine = asks.length ? `Last asked ${esc(asks[0].day || "")}: ${asks[0].queued} new${(asks[0].rejected || []).length ? `, ${asks[0].rejected.length} refused (${esc(asks[0].rejected.slice(0, 3).map((x) => `${x.name || "?"}: ${x.why}`).join("; "))})` : ""}${asks[0].error ? ` (${esc(asks[0].error)})` : ""}.` : "Not asked yet: the first call comes the night after a day is replayed.";
+  const askLine = asks.length ? `Last asked ${esc(dayLabel(asks[0].day))}: ${asks[0].queued} new${(asks[0].rejected || []).length ? `, ${asks[0].rejected.length} refused (${esc(asks[0].rejected.slice(0, 3).map((x) => `${x.name || "?"}: ${x.why}`).join("; "))})` : ""}${asks[0].error ? ` (${esc(asks[0].error)})` : ""}.` : "Not asked yet: the first call comes the night after a day is replayed.";
   const errs = (v.stack_errors || []).length ? `<p class="small amber">Not scored (outside the grammar): ${esc(v.stack_errors.map((x) => `${x.id}: ${x.why}`).join("; "))}</p>` : "";
   main.innerHTML = `<h1 class="page-title">Replay Lab</h1>
     <p class="lede">Each recorded day runs again through the whole system, from analysis to alerts to the five paper accounts, in its own folder. It uses the models and Lab rules the app had that morning, so the day is unseen. One analysis, many decisions: every exit and gate branch of the exit shadow on the same trades. Then a picker chooses, from earlier days only, the branch that did best on days with the same opening pattern. Paper only.</p>
-    <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} replayed · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(v.snapshots[v.snapshots.length - 1])})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
+    <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} replayed · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).map(dayShort).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(dayLabel(v.snapshots[v.snapshots.length - 1]))})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
     <p class="small muted">A day needs its full recording (minutes, bars and option chains) to be replayed. A day replayed with today's models is a rehearsal: shown, but not counted as a fair test. Morning snapshots start on 14 Dec 2026, so fair tests start then.</p>
-    ${sc(v.unseen, "Unseen days (fair test)")}
-    ${sc(v.rehearsal, "Rehearsals (today's models)")}
+    ${sc(v.unseen, "Unseen days (fair test)", true)}
+    ${sc(v.rehearsal, "Rehearsals (today's models)", false)}
     <h2>Every way against the own exits: branches, stacks and the AI's ideas</h2>
     <p class="small">A stack mixes gates (skip a trade) and exits (own, trail, half), and can be limited to some accounts or some kinds of day. Each is scored on every replayed day's trades, without replaying. <b>Fair days</b> are unseen days the way was not written after: the written stacks count only after ${esc(String(((v.ideas || []).find((r) => r.by === "written") || {}).seen_through || "the day they were written"))}, each AI stack only on days it did not see. The luck test flips the sign of each day's difference at random; p is after the best-of-${(v.ideas || []).length} correction, so a lead under ${esc(String(R.luck_p ?? 0.05))} is hard to get by chance.</p>
     <p class="small">The AI (deep tier) reads only the replayed days and proposes up to ${esc(String(R.ai_ideas ?? 5))} new stacks a night, one call, only after a new replayed day. ${AIx.ideas || 0} AI stack${AIx.ideas === 1 ? "" : "s"} so far. ${askLine}</p>${errs}
@@ -1609,7 +1613,7 @@ async function pageDayRead() {
   const trend = (chk) => (((RGc[chk] || {}).by || {}).trending || {});
   const board = [
     ["Expected move (model)", "the index day's size, before 09:15", eml.graded ? `${eml.inside} of ${eml.graded} days inside its band` : "no graded day yet"],
-    ["VIX/16", "Nifty's one-day move (one standard deviation)", V.days ? `close inside it ${pc(V.inside_pct)} of ${V.days} days (about 68% if right); range ${V.ratio_median}× it` : "no recorded day yet"],
+    ["VIX/16", "Nifty's one-day move (one standard deviation)", V.days ? `close inside it ${pc(V.inside_pct)} of ${esc(daySpan(V.dates, V.days))} (about 68% if right); range ${V.ratio_median}× it` : "no recorded day yet"],
     ["Opening size", "the rest of the day's size, from the first 15 minutes", OP.size_n ? `rank link ${OP.size_link ?? "–"}; big opening → big rest ${pc(((OP.size || []).find((x) => x.size === "big") || {}).big_rest_pct)}, small ${pc(((OP.size || []).find((x) => x.size === "small") || {}).big_rest_pct)}` : "no read yet"],
     ["Opening doors", "a trend day, from where it opened (read 09:45)", D.trend_reads ? `trend reads right ${pc(D.trend_right_pct)}; kept going after the read ${pc(D.follow_pct)} (${D.trend_reads} reads)` : "no read yet"],
     ["Regime (last half hour)", "does a trending half hour go on", Object.keys(RGc).length ? Object.keys(RGc).map((k) => `${esc(k)}: ${pc(trend(k).follow_pct)} of ${trend(k).n || 0}`).join(" · ") : "no read yet"],
@@ -1617,12 +1621,12 @@ async function pageDayRead() {
   ].map(([a, b, c]) => `<tr><td><b>${a}</b></td><td class="small">${b}</td><td class="small">${c}</td></tr>`).join("");
   main.innerHTML = `<h1 class="page-title">Day read</h1>
     <p class="lede">How today's day may go: its size, how it opened, and the regime. Each reading shows its own record on the recorded days, so you can see which ones are worth a look. Size can be read; direction mostly can't. Information only: nothing here alerts or trades.</p>
-    <h2>Today</h2>
-    ${emRow ? `<div class="kpis">${emRow}</div>` : `<p class="muted small">The expected move appears before the open.</p>`}
+    <h2>Today <span class="muted small">${esc(dayLabel((v.phase || {}).day || todayIso()))}${(v.phase || {}).words ? ` · ${esc(v.phase.words)}` : ""}</span></h2>
+    ${emRow ? `<div class="kpis">${emRow}</div>` : `<p class="muted small">The expected move appears before the open${(v.phase || {}).phase === "after_close" || (v.phase || {}).phase === "no_session" ? `; the next one before ${esc(dayLabel(v.phase.next_session))} 09:15` : ""}.</p>`}
     ${vix16Line(v.vix16)}${sizeNow}
     <h2>Which forecaster has been right</h2>
     <div class="table-wrap"><table><thead><tr><th>Reading</th><th>What it says</th><th>Its record on the recorded days</th></tr></thead><tbody>${board}</tbody></table></div>
-    ${S.sizeSect}${(OP.gaps || []).length ? `<h3>Gap fill by gap size (every F&amp;O stock and index)</h3>${gapFillTable(OP.gaps, OP.fill_within)}` : ""}${S.doorsSect}${S.regSect}${S.effSect}
+    ${S.sizeSect}${(OP.gaps || []).length ? `<h3>Gap fill by gap size (every F&amp;O stock and index) <span class="muted small">${esc(daySpan(OP.dates, OP.days))}</span></h3>${gapFillTable(OP.gaps, OP.fill_within)}` : ""}${S.doorsSect}${S.regSect}${S.effSect}
     <p class="note">Rules: rules/open_facts.json, rules/doors.json, rules/regime.json, rules/effort.json. Built after each close from the day's recording.</p>`;
 }
 
@@ -1643,7 +1647,7 @@ function vix16Table(v) {
   const rows = (v && v.rows) || [];
   if (!rows.length) return "";
   return `<div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">VIX</th><th class="r">Implied</th><th class="r">Close move</th><th class="r">Range</th><th class="r">VIX range forecast</th><th class="r">Model forecast</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td class="nw">${esc(r.day.slice(5))}</td><td class="r">${r.vix}</td><td class="r">${r.implied}</td><td class="r ${r.inside ? "" : "amber"}">${r.move}</td><td class="r">${r.range}</td><td class="r">${r.vix_fc != null ? r.vix_fc : "–"}</td><td class="r">${r.em_fc != null ? r.em_fc : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+    ${rows.map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}</td><td class="r">${r.vix}</td><td class="r">${r.implied}</td><td class="r ${r.inside ? "" : "amber"}">${r.move}</td><td class="r">${r.range}</td><td class="r">${r.vix_fc != null ? r.vix_fc : "–"}</td><td class="r">${r.em_fc != null ? r.em_fc : "–"}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function greekSection(G) {
   G = G || {};
@@ -1665,17 +1669,22 @@ function greekSection(G) {
 function paperTotal(t) {
   if (!t || !t.total) return "";
   const T = t.total, cls = (v) => (v || 0) >= 0 ? "up" : "down";
-  const acc = (t.accounts || []).filter((a) => !a.error).map((a) => ({ ...a, v: (a.booked || 0) + (a.open_pnl || 0) }));
+  /* 3.74: "Best today" ranked the accounts by their whole record (since the fresh start), not by today: today's money now,
+     and the record's own total is named with the day it starts */
+  const acc = (t.accounts || []).filter((a) => !a.error).map((a) => ({ ...a, v: a.today || 0, all: (a.booked || 0) + (a.open_pnl || 0) }));
   const one = (a) => `${esc(a.name)} <b class="${cls(a.v)}">${rupees(a.v)}</b>`;
+  const oneAll = (a) => `${esc(a.name)} <b class="${cls(a.all)}">${rupees(a.all)}</b>`;
   const ranked = [...acc].sort((a, b) => b.v - a.v), moved = ranked.filter((a) => a.v);
-  const per = moved.length ? `Best today: ${moved.slice(0, 3).map(one).join(" · ")}${moved.length > 3 ? ` &nbsp; Worst: ${moved.slice(-3).reverse().map(one).join(" · ")}` : ""}
-      <details class="fold" style="margin:6px 0 0;padding:4px 10px"><summary>Every account (${acc.length})</summary><p class="small muted" style="margin:4px 0">${ranked.map(one).join(" · ")}</p></details>` : "No account has moved today.";
+  const since = T.since ? `since ${dayLabel(T.since)}` : "since the record began";
+  const today = T.day ? dayLabel(T.day) : "today";
+  const per = (moved.length ? `Best on ${today}: ${moved.slice(0, 3).map(one).join(" · ")}${moved.length > 3 ? ` &nbsp; Worst: ${moved.slice(-3).reverse().map(one).join(" · ")}` : ""}` : `No account has moved on ${today}.`)
+    + `<details class="fold" style="margin:6px 0 0;padding:4px 10px"><summary>Every account, ${since} (${acc.length})</summary><p class="small muted" style="margin:4px 0">${[...acc].sort((a, b) => b.all - a.all).map(oneAll).join(" · ")}</p></details>`;
   return `<div class="panel tight pp-total" style="margin:10px 0"><div class="kpis kpi4" style="margin:0">
-      <div class="kpi"><b class="${cls(T.net)}">${rupees(T.net)}</b><span>All accounts together: net (booked + open)</span></div>
-      <div class="kpi"><b class="${cls(T.today)}">${rupees(T.today)}</b><span>Today, all accounts</span></div>
-      <div class="kpi"><b>${(T.trades || 0).toLocaleString("en-IN")}</b><span>Closed trades${T.won_pct != null ? ` · ${T.won_pct}% won` : ""}</span></div>
+      <div class="kpi"><b class="${cls(T.net)}">${rupees(T.net)}</b><span>All accounts, ${esc(since)}: net (booked + open)</span></div>
+      <div class="kpi"><b class="${cls(T.today)}">${rupees(T.today)}</b><span>${esc(today)}, all accounts (booked + open)</span></div>
+      <div class="kpi"><b>${(T.trades || 0).toLocaleString("en-IN")}</b><span>Closed trades ${esc(since)}${T.won_pct != null ? ` · ${T.won_pct}% won` : ""}</span></div>
       <div class="kpi"><b>${T.open || 0}</b><span>Open now · ${rupees(T.open_pnl)}</span></div></div>
-    ${T.today_once != null && T.today_all_n ? `<p class="small" style="margin:8px 0 0">Today, each option once (the first account that took it, 1 lot): <b class="${cls(T.today_once)}">${rupees(T.today_once)}</b> on ${T.today_once_n} options. The accounts took ${T.today_all_n} trades between them: many copy the same option, so "Today, all accounts" counts one idea several times.</p>` : ""}
+    ${T.today_once != null && T.today_all_n ? `<p class="small" style="margin:8px 0 0">${esc(T.day ? dayLabel(T.day) : "Today")}, each option once (the first account that took it, 1 lot): <b class="${cls(T.today_once)}">${rupees(T.today_once)}</b> on ${T.today_once_n} options. The accounts took ${T.today_all_n} trades between them: many copy the same option, so "Today, all accounts" counts one idea several times.</p>` : ""}
     <div class="small muted" style="margin:8px 0 0">${per}</div></div>`;
 }
 
@@ -1751,10 +1760,10 @@ function drawPaper(p, first) {
     ${p.guard ? `<div class="${p.guard.blocked ? "banner" : "note"}" style="${p.guard.blocked ? "margin-top:14px" : ""}">${p.guard.blocked ? "⛔ " + esc(p.guard.why) + (p.aggressive ? " (aggressive mode keeps trading)" : "") : `Risk guard: ₹${fk(p.guard.risk_per_trade)} at risk per trade, stops new trades after a ₹${fk(Math.abs(p.guard.loss_limit))} loss or ${s.max_trades_day} trades in a day. Today: ${p.guard.trades_today} trades.`}</div>` : ""}
     <h2>Open positions</h2>
     <div class="table-wrap"><table><thead><tr><th>Option</th><th>Stock</th><th>In at</th><th class="r">Entry</th><th class="r">Now</th><th class="r">Target / stop</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody>${open || `<tr><td colspan="8" class="muted">No open paper trades. Buy from an alert, the option chain or the chart.</td></tr>`}</tbody></table></div>
-    <div class="split" style="margin-top:28px"><div><h2 style="margin-top:0">Which alerts make money</h2>
+    <div class="split" style="margin-top:28px"><div><h2 style="margin-top:0">Which alerts make money${p.first_day ? ` <span class="muted small">closed trades since ${esc(dayLabel(p.first_day))}</span>` : ""}</h2>
       <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Trades</th><th class="r">Win</th><th class="r">Avg</th><th class="r">Total</th></tr></thead><tbody>${kinds || `<tr><td colspan="5" class="muted">Fills in as trades close.</td></tr>`}</tbody></table></div></div>
       <div><h2 style="margin-top:0">Equity</h2><div class="chart" id="eq-chart" style="height:240px"></div></div></div>
-    <h2>Closed trades <span class="muted small">${p.closed.length.toLocaleString("en-IN")}</span></h2>
+    <h2>Closed trades <span class="muted small">${(p.n != null ? p.n : p.closed.length).toLocaleString("en-IN")}${p.first_day ? ` since ${esc(dayLabel(p.first_day))}` : ""}${p.n > p.closed.length ? ` · latest ${p.closed.length} shown` : ""}</span></h2>
     <div class="table-wrap"><table class="pp-closed"><thead><tr><th>Option</th><th>Stock</th><th>When</th><th class="r">Price</th><th>Exit</th><th class="r">Charges</th><th class="r">Net</th></tr></thead><tbody>${closed || `<tr><td colspan="7" class="muted">None yet.</td></tr>`}</tbody></table></div>
     ${p.closed.length > nShow ? `<p style="margin:8px 0 0"><button class="btn" id="pp-all">${allClosed ? `Show the latest ${nShow} only` : `Show all ${p.closed.length.toLocaleString("en-IN")} closed trades`}</button></p>` : ""}
     ${isMain ? bookCompare() + bookReview() : ""}
@@ -1977,7 +1986,7 @@ function corpBox(v) {
   const K = v.kinds || {};
   const what = (r) => r.kind === "split" || r.kind === "bonus" ? "Option strikes and lot size adjusted; chart jump is not a real move"
     : r.kind === "dividend" ? `Opens about ${r.amount ? "₹" + r.amount : "the dividend"} lower (calls lose, puts gain)` : r.kind === "rights" || r.kind === "demerger" ? "Price can jump on the ex-date" : "";
-  const row = (r, up) => `<tr><td class="nw">${esc(r.ex_date.slice(5))}${up && r.days != null ? `<br><small class="muted">${r.days === 0 ? "today" : r.days === 1 ? "tomorrow" : `in ${r.days} days`}</small>` : ""}</td>
+  const row = (r, up) => `<tr><td class="nw">${esc(dayLabel(r.ex_date))}${up && r.days != null ? `<br><small class="muted">${r.days === 0 ? "today" : r.days === 1 ? "tomorrow" : `in ${r.days} days`}</small>` : ""}</td>
     <td><a href="#/sym?s=${encodeURIComponent(r.sym)}"><b>${esc(r.sym)}</b></a></td>
     <td><span class="pill ${r.kind === "split" || r.kind === "bonus" ? "p-amber" : ""}">${esc(K[r.kind] || r.kind)}</span> ${r.ratio ? esc(r.ratio) : r.amount ? "₹" + esc(String(r.amount)) : ""}<div class="small muted">${esc((r.purpose || "").slice(0, 70))}</div></td>
     <td class="small">${esc(what(r))}</td></tr>`;
@@ -2008,7 +2017,7 @@ async function pageContext(auto = false) {
       <div style="text-align:right"><button class="btn" id="ctx-refresh">Refresh now</button><p class="small muted" style="margin:6px 0 0"><span class="dot-live"></span> Auto-refresh every 30s · ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</p></div></div>
     ${errs.length ? `<div class="banner">Some sources didn't answer: ${errs.map(([k, v]) => `${esc(k)} (${esc(v)})`).join("; ")}. They retry every 30 minutes.</div>` : ""}
     <div class="panel tight" id="ctx-radar" style="margin-top:14px"></div>
-    <h2>Positioning in index derivatives <span class="muted small">${c.participants ? "NSE, " + esc(c.participants.date) : ""}</span></h2>
+    <h2>Positioning in index derivatives <span class="muted small">${c.participants ? "NSE, " + esc(dayLabel(c.participants.date)) : ""}</span></h2>
     <div class="table-wrap"><table><thead><tr><th>Who</th><th class="r">Index futures long %</th><th class="r">Futures net</th><th class="r">Change</th><th class="r">Calls net</th><th class="r">Change</th><th class="r">Puts net</th><th class="r">Change</th><th class="r">Stock futures net</th></tr></thead>
       <tbody>${P.map((r) => `<tr><td><b>${esc(r.who)}</b></td><td class="r"><b class="${r.fut_long_pct >= 50 ? "up" : "down"}">${r.fut_long_pct}%</b></td><td class="r ${cls(r.fut_net)}">${nm(r.fut_net)}</td><td class="r ${cls(r.fut_net_chg)}">${nm(r.fut_net_chg)}</td><td class="r ${cls(r.call_net)}">${nm(r.call_net)}</td><td class="r ${cls(r.call_net_chg)}">${nm(r.call_net_chg)}</td><td class="r ${cls(r.put_net)}">${nm(r.put_net)}</td><td class="r ${cls(r.put_net_chg)}">${nm(r.put_net_chg)}</td><td class="r ${cls(r.stock_fut_net)}">${nm(r.stock_fut_net)}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Not loaded yet.</td></tr>`}</tbody></table></div>
     <p class="note">Contracts, end of day. FIIs are the "smart money" to watch: a low long % means they are betting on a fall. Calls/puts net = bought minus sold, so negative calls means they are selling calls (capping the upside).</p>
@@ -2070,7 +2079,7 @@ async function credBox(src) {
   const facts = (P.rows || []).slice(0, 24).map((x) => `<tr${x.candle ? ` class="hl"` : ""}><td class="small">${esc(x.name)}${x.candle ? ` <span class="pill">candle</span>` : ""}</td>
       <td class="r small">${esc(x.a_label)}<br>${x.a.n.toLocaleString("en-IN")} · ${rupees(x.a.avg_net)}</td><td class="r small">${esc(x.b_label)}<br>${x.b.n.toLocaleString("en-IN")} · ${rupees(x.b.avg_net)}</td>
       <td class="r small"><b class="${x.gap >= 0 ? "up" : "down"}">${rupees(x.gap)}</b></td><td class="small ${vcls(x.verdict)}">${esc(x.verdict)}</td></tr>`).join("");
-  el.innerHTML = `<h3 style="margin-top:0">Credibility check <span class="muted small">${A.n ? `${A.decided.toLocaleString("en-IN")} decided alerts, ${A.first} → ${A.last}` : ""}</span></h3>
+  el.innerHTML = `<h3 style="margin-top:0">Credibility check <span class="muted small">${A.n ? `${A.decided.toLocaleString("en-IN")} decided alerts, ${esc(dayLabel(A.first))} → ${esc(dayLabel(A.last))}` : ""}</span></h3>
     <ul class="small">${(A.verdicts || []).map((v) => `<li><b>${esc(v.what)}:</b> ${esc(v.verdict)}</li>`).join("")}
       ${P.candles ? `<li><b>Candles as chart reading:</b> ${esc(P.candles)}</li>` : ""}</ul>
     <details><summary class="small">Alerts by what the app said about them</summary>
@@ -2092,7 +2101,7 @@ async function pageScorecard() {
     <td class="r">${fpc(r.avg_o15, 1)}</td><td class="r">${fpc(r.avg_o60, 1)}</td><td class="r">${fpc(r.avg_r15, 2)}</td>
     <td class="r" title="${esc(sc.yardstick || "")}">${r.honest ? `<b class="${r.honest.avg >= 0 ? "up" : "down"}">${rupees(r.honest.avg)}</b> <small class="muted">× ${r.honest.n}, ${r.honest.win_pct}% won</small>${r.honest.verdict ? `<br><small class="${r.honest.verdict === "pass" ? "up" : "muted"}">strict: ${esc(r.honest.verdict)}</small>` : ""}` : `<span class="muted small">–</span>`}</td>
     <td>${(r.decided ?? 0) >= 20 && r.hit_rate < 45 || (r.n >= 40 && (r.avg_o60 ?? 0) < -2) ? `<span class="pill p-down">Demoted</span>` : (r.decided ?? 0) < 10 ? `<span class="muted small">too few yet</span>` : r.hit_rate >= 60 ? `<span class="pill p-up">Reliable</span>` : ""}${r.money_rule ? `<br><small class="${r.money_rule === "keep" ? "muted" : "amber"} nw">money rule: ${esc(r.money_rule)}</small>` : ""}</td></tr>`).join("");
-  const recent = sc.recent.slice(0, 80).map((o) => `<tr><td>${o.day.slice(5)} ${hm(o.ts)}</td><td>${arrow(o.direction)} ${esc(o.title || o.sym)}</td>
+  const recent = sc.recent.slice(0, 80).map((o) => `<tr><td class="nw">${esc(o.day === todayIso() ? "today" : dayShort(o.day))} ${hm(o.ts)}</td><td>${arrow(o.direction)} ${esc(o.title || o.sym)}</td>
     <td>${o.result ? `<span class="pill ${o.result === "hit" ? "p-up" : o.result === "miss" ? "p-down" : ""}">${o.result === "hit" ? "Worked" : o.result === "miss" ? "Failed" : "Flat"}</span>` : `<span class="muted small">tracking…</span>`}</td>
     <td class="r">${fpc(o.r5, 2)}</td><td class="r">${fpc(o.r15, 2)}</td><td class="r">${fpc(o.r60, 2)}</td><td class="r">${o.o0 ? fpc(o.omax, 0) + " / " + fpc(o.omin, 0) : "–"}</td></tr>`).join("");
   main.innerHTML = `<h1 class="page-title">Signal scorecard</h1>
@@ -2101,7 +2110,7 @@ async function pageScorecard() {
     ${scoreBuckets(sc)}
     <div class="panel tight" id="cred-box" style="margin-top:14px"><p class="small muted">Credibility check: loading…</p></div>
     ${aiReviewBox("scorecard", "Claude's read on your alerts")}
-    <div class="kpis"><div class="kpi"><b>${sc.graded}</b><span>Alerts graded (recent)</span></div>
+    <div class="kpis"><div class="kpi"><b>${sc.graded}</b><span>Alerts graded of the latest 200${sc.recent_span && sc.recent_span.first ? `, ${esc(sc.recent_span.first === sc.recent_span.last ? dayLabel(sc.recent_span.first) : `${dayShort(sc.recent_span.first)} – ${dayShort(sc.recent_span.last)}`)}` : ""}</span></div>
       <div class="kpi"><b>${sc.overall != null ? sc.overall + "%" : "–"}</b><span>Worked overall</span></div>
       <div class="kpi"><b class="${m.trained ? "up" : ""}">${m.auc != null ? m.auc : "–"}</b><span>Conviction model: holdout AUC (0.5 = coin toss, trusted at 0.60+ with 5+ days)</span></div>
       <div class="kpi"><b>${sc.recordings_mb} MB</b><span>Market data recorded on this Mac</span></div></div>
@@ -2116,7 +2125,7 @@ async function pageScorecard() {
     <div id="trials-box"></div>
     <div id="focus-shadow-box"></div>
     <p class="note">${esc(sc.rule)} Alert types under 45% of decided cases (20+) are demoted automatically: out of Focus, no Telegram, no auto paper trade. ${esc(sc.money_rule || "")} The money rule (an average money grade below 0 over 20+ alerts) is shown next to it, recorded only: the hit rule still decides. ${esc(sc.yardstick || "")}</p>
-    <h2>By alert type</h2>
+    <h2>By alert type${sc.span && sc.span.first ? ` <span class="muted small">${esc(daySpan(null, sc.span.days))}, ${esc(dayLabel(sc.span.first))} – ${esc(dayLabel(sc.span.last))}</span>` : ""}</h2>
     <div class="table-wrap"><table><thead><tr><th>Alert</th><th class="r">Graded</th><th class="r">Worked</th><th class="r" title="+20 when +20% came first, −20 when −20% came first, else the option's change at 60 minutes">Money grade</th><th class="r">Recently</th><th class="r">Option 15 min</th><th class="r">Option 60 min</th><th class="r" title="Price move in the alert's favour">Price 15 min</th><th class="r">Money ₹ a trade<br><small class="muted">bench, 1 lot, after costs</small></th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="9" class="muted">Nothing graded yet. Run the scanner for a session.</td></tr>`}</tbody></table></div>
     <p class="note">"Worked" is the old grade (option +20% before −20% within an hour, flat hours not counted). <b>Honest ₹ a trade</b> is what a 1-lot paper trade made after the bid-ask spread and every charge, with the paper account's own exits: the number that decides money. Demotion, Focus and the conviction model still use the old grade until you switch.</p>
@@ -2148,7 +2157,7 @@ function gradeBox(g) {
   const rows = g.rows || [], top = rows.slice(0, 20), rest = rows.slice(20);
   const head = `<thead><tr><th>Alert</th><th class="r">Trades</th><th class="r">Won</th><th class="r" title="What the middle trade made: half did better, half worse">Median ₹</th><th class="r" title="The plain average: a few big winners or one bad price can pull it far from what a trade usually does">Average ₹</th><th class="r" title="Average % of the premium, each trade counted at most ±${esc(String((g.rules || {}).cap_pct || 100))}%">Capped avg</th><th class="r">${esc(st.buy_trail || "Trailing")}</th><th class="r" title="The option's move an hour after the alert: median / average">1 h option</th><th>Verdict</th></tr></thead>`;
   return `<div class="panel tight" style="margin-top:14px"><h3>Honest grade <span class="pill">on trial</span>${g.computing ? ` <small class="muted">updating…</small>` : ""}</h3>
-    <p class="small">Last ${(g.days || []).length} market days (${esc(g.from || "")} to ${esc(g.to || "")}), every alert paper-traded 1 lot on the test bench: ask in, bid out, every charge. <b>${s.edge || 0} of ${s.types || 0}</b> alert types have an edge (the median trade made money and ${esc(String(((g.rules || {}).edge || {}).min_win_pct ?? 50))}%+ won): <b>${s.edge_index || 0}</b> on indices, <b>${s.edge_stock || 0}</b> on stocks. "${esc(st.buy || "Main exit")}" is the main account's exit; "${esc(st.buy_trail || "Trailing")}" trails the premium (from 25 Nov). Recorded only: Focus, Pro, the paper accounts and Telegram do not use it yet.</p>
+    <p class="small">Last ${(g.days || []).length} market days (${esc(dayLabel(g.from))} to ${esc(dayLabel(g.to))}), every alert paper-traded 1 lot on the test bench: ask in, bid out, every charge. <b>${s.edge || 0} of ${s.types || 0}</b> alert types have an edge (the median trade made money and ${esc(String(((g.rules || {}).edge || {}).min_win_pct ?? 50))}%+ won): <b>${s.edge_index || 0}</b> on indices, <b>${s.edge_stock || 0}</b> on stocks. "${esc(st.buy || "Main exit")}" is the main account's exit; "${esc(st.buy_trail || "Trailing")}" trails the premium (from 25 Nov). Recorded only: Focus, Pro, the paper accounts and Telegram do not use it yet.</p>
     <div class="table-wrap"><table class="mini">${head}<tbody>${top.map(row).join("")}</tbody></table></div>
     ${rest.length ? `<details style="margin-top:6px"><summary class="small">The other ${rest.length} alert types</summary><div class="table-wrap"><table class="mini">${head}<tbody>${rest.map(row).join("")}</tbody></table></div></details>` : ""}</div>`;
 }
@@ -2175,10 +2184,10 @@ function focusShadowBox(f) {
   const nNew = (f.verdicts || []).filter((v) => v.verdict === "new").length;
   const ids = f.selectors.map((s) => s.id);
   const short = { focus: "Focus", all: "All" };
-  const dayRows = (f.per_day || []).slice().reverse().map((d) => `<tr><td>${esc(d.day.slice(5))}${d.from ? ` <small class="muted">from ${hm(d.from)}</small>` : ""}</td>
+  const dayRows = (f.per_day || []).slice().reverse().map((d) => `<tr><td>${esc(dayLabel(d.day))}${d.from ? ` <small class="muted">from ${hm(d.from)}</small>` : ""}</td>
     ${ids.map((k) => { const x = d.sel[k] || {}; return `<td class="r">${x.n ?? 0}${x.top_pct != null ? ` <small class="muted">${x.top_pct}% ${esc(((x.top || [])[0] || {}).label || "")}</small>` : ""}${x.bn ? `<br><small class="${x.net >= 0 ? "up" : "down"}">${rupees(x.net)}</small>` : ""}</td>`; }).join("")}</tr>`).join("");
   return `<div class="panel tight" style="margin-top:14px"><h3>Focus: current vs challengers <span class="pill">shadow</span></h3>
-    <p class="small">Is Focus leaning on one or two alert types? Each challenger judges the same alerts at the same moment; only the current Focus reaches you, Telegram and the paper account. Last ${f.days.length} day${f.days.length === 1 ? "" : "s"}, ${(f.bench_trades || 0).toLocaleString("en-IN")} honest bench trades on these alerts. <a href="#/alerts?view=shadow">See the shadow Focus alerts →</a></p>
+    <p class="small">Is Focus leaning on one or two alert types? Each challenger judges the same alerts at the same moment; only the current Focus reaches you, Telegram and the paper account. ${esc(daySpan(f.days.map((d) => (d && d.day) || d)))}, ${(f.bench_trades || 0).toLocaleString("en-IN")} honest bench trades on these alerts. <a href="#/alerts?view=shadow">See the shadow Focus alerts →</a></p>
     <div class="table-wrap"><table class="mini"><thead><tr><th>Way of choosing</th><th class="r">Picks</th><th>Mix</th><th class="r">Honest ₹/trade<br><small class="muted">bench</small></th><th class="r">Old grade</th></tr></thead><tbody>${rows}</tbody></table></div>
     <ul class="plain small muted" style="margin:6px 0 0">${f.selectors.filter((s) => s.rule).map((s) => `<li><b>${esc(s.label)}:</b> ${esc(s.rule)}.</li>`).join("")}</ul>
     <p class="small" style="margin:8px 0 0"><b>Honest record the challengers use today</b> <span class="muted">(earlier days, ${esc(f.style)} style)</span>: ${ver || `<span class="muted">no alert type has enough bench trades yet, so they use the current Focus bar</span>`}${nNew ? ` <span class="muted">· ${nNew} type${nNew === 1 ? "" : "s"} still collecting</span>` : ""}</p>
@@ -2195,7 +2204,7 @@ function trialsBox(t) {
   const rows = (t.kinds || []).map((k) => `<tr><td><b>${esc(k.label.replace(/^Candle: /, ""))}</b></td><td class="r">${k.n} <small class="muted">${k.days} day${k.days === 1 ? "" : "s"}</small></td>
     <td class="r">${k.hits} / ${k.misses} / ${k.timed}</td><td class="r"><b class="${k.hit_rate >= 40 ? "up" : k.hit_rate != null && k.hit_rate < 30 ? "down" : ""}">${k.hit_rate != null ? k.hit_rate + "%" : "–"}</b></td>
     <td class="r"><b class="${(k.avg_r ?? 0) > 0 ? "up" : (k.avg_r ?? 0) < 0 ? "down" : ""}">${k.avg_r != null ? (k.avg_r >= 0 ? "+" : "") + k.avg_r + "R" : "–"}</b></td></tr>`).join("");
-  const last = (t.recent || []).slice(0, 15).map((x) => `<tr><td>${esc((x.day || "").slice(5))} ${hm(x.ts)}</td><td>${arrow(x.direction)} ${esc(x.title || x.sym)}</td><td>${res(x)}</td></tr>`).join("");
+  const last = (t.recent || []).slice(0, 15).map((x) => `<tr><td class="nw">${esc(x.day === todayIso() ? "today" : dayShort(x.day))} ${hm(x.ts)}</td><td>${arrow(x.direction)} ${esc(x.title || x.sym)}</td><td>${res(x)}</td></tr>`).join("");
   return `<div class="panel tight" style="margin-top:14px"><h3>On trial <span class="pill">shadow</span></h3>
     <p class="small">New ideas being tested live before you ever see them: ${t.on_trial.map((k) => esc(k.label.replace(/^Candle: /, ""))).join(", ")}. ${esc(t.note)}</p>
     <div class="table-wrap"><table class="mini"><thead><tr><th>Idea</th><th class="r">Fired</th><th class="r">Target / stop / time</th><th class="r">Target first</th><th class="r">Average</th></tr></thead>
@@ -2242,7 +2251,7 @@ function dayReportCard(r) {
   const tr = (t) => `<tr><td>${esc(t.time)}</td><td>${esc(t.label)}<div class="muted small">${esc(KIND[t.kind] || t.kind)} · ${esc(t.exit)}${t.gate !== "pass" ? ` · <span class="down">${t.gate === "override" ? "override" : "against risk check"}</span>` : ""}</div></td><td class="r">${rs(t.net)}</td></tr>`;
   const kinds = (list) => list.map((k) => `<li>${esc(KIND[k.kind] || k.kind)} <b>${k.win_pct}%</b> <span class="muted small">of ${k.hits + k.misses} decided · option ${fpc(k.avg_o60, 1)} after 1h</span></li>`).join("") || `<li class="muted">Not enough decided alerts yet.</li>`;
   const fg = a.focus_graded || {}, gg = a.graded || {};
-  return `<div class="panel" style="margin-top:18px"><div class="toolbar" style="margin:0 0 8px"><h2 style="margin:0">📋 Day report <span class="muted small">${esc(r.day)}${r.source === "sim" ? " · simulator" : r.source === "replay" ? " · replay" : ""}</span></h2>
+  return `<div class="panel" style="margin-top:18px"><div class="toolbar" style="margin:0 0 8px"><h2 style="margin:0">📋 Day report <span class="muted small">${esc(dayLabel(r.day))}${r.source === "sim" ? " · simulator" : r.source === "replay" ? " · replay" : ""}</span></h2>
       <button class="btn" id="rep-rebuild">Rebuild</button></div>
     <div class="kpis kpi6">
       <div class="kpi">${kb(p.net)}<span>Paper net after ₹${Math.round(p.costs || 0).toLocaleString("en-IN")} charges</span></div>
@@ -2275,7 +2284,7 @@ async function pageDesk() {
   let res = null;
   if (st.results) { try { res = await api("/api/lab/results"); } catch (_) {} }
   const q = (v) => (v == null ? "" : esc(v));
-  const dataRows = Object.entries(st.data).map(([k, v]) => `<tr><td>${k === "BANKNIFTY" ? "Bank Nifty" : "Nifty"}</td><td class="r">${v.months}</td><td>${v.first || "–"} → ${v.last || "–"}</td><td class="r">${v.mb} MB</td></tr>`).join("");
+  const dataRows = Object.entries(st.data).map(([k, v]) => `<tr><td>${k === "BANKNIFTY" ? "Bank Nifty" : "Nifty"}</td><td class="r">${v.months}</td><td>${esc(dayLabel(v.first))} → ${esc(dayLabel(v.last))}</td><td class="r">${v.mb} MB</td></tr>`).join("");
   const S = res && res.summary;
   main.innerHTML = `<h1 class="page-title">Strategy desk</h1>
     <p class="lede">Test strategies on real option prices; only what passes on data it never saw gets paper-traded. Since 11 Dec 2026 new tests read only the live recorded days (results from the old history are kept as learnings). Follow the steps below in order. Everything here is paper: no real orders, ever.</p>
@@ -2435,13 +2444,13 @@ function deskGuide(st, res, es, er, ex) {
   const step = (state, title, detail, btn) => `<li class="gstep ${state}"><span class="gmark" aria-hidden="true">${state === "done" ? "✓" : state === "part" ? "◐" : "○"}</span>
     <div><b>${title}</b><br><span class="small muted">${detail}</span></div><div>${btn || ""}</div></li>`;
   const steps = [
-    step(es.days ? "done" : "todo", "End-of-day option prices (NSE, free)", es.days ? `${es.days.toLocaleString("en-IN")} days, ${esc(es.first)} → ${esc(es.last)}` : "Every Nifty and Bank Nifty option's daily close for the recorded days (downloads start at the research window since 11 Dec 2026).",
+    step(es.days ? "done" : "todo", "End-of-day option prices (NSE, free)", es.days ? `${es.days.toLocaleString("en-IN")} days, ${esc(dayLabel(es.first))} → ${esc(dayLabel(es.last))}` : "Every Nifty and Bank Nifty option's daily close for the recorded days (downloads start at the research window since 11 Dec 2026).",
       `<button class="btn ${es.days ? "" : "primary"}" data-gjob="/api/lab/eod/download">${es.days ? "Update" : "Download"}</button>`),
     step(er ? "done" : "todo", "10-year test (premium selling held to expiry, straddles)", er ? `Run ${day(er.generated)} · walk-forward by year, 2015 → today` : "Needs step 1. Takes a few minutes.",
       es.days ? `<button class="btn ${er ? "" : "primary"}" data-gjob="/api/lab/eod/run">${er ? "Run again" : "Run"}</button>` : ""),
     step(haveMin ? (st.synthetic ? "todo" : "part") : "todo", "1-minute option history (Upstox Plus)", haveMin && !st.synthetic ? `${months}. Keeps adding where it stopped.` : "Needs your Upstox Plus login. About an hour per year.",
       `<button class="btn" data-gscroll="desk-data">${haveMin ? "Continue" : "Set up"}</button>`),
-    step(res && !st.synthetic ? "done" : "todo", "Intraday backtest (Nifty / Bank Nifty strategies)", res ? `Run ${day(res.generated)} · ${esc(res.period.test_from || "")} → ${esc(res.period.to)}` : "Needs step 3. Re-run once a month.",
+    step(res && !st.synthetic ? "done" : "todo", "Intraday backtest (Nifty / Bank Nifty strategies)", res ? `Run ${day(res.generated)} · ${esc(dayLabel(res.period.test_from))} → ${esc(dayLabel(res.period.to))}` : "Needs step 3. Re-run once a month.",
       haveMin ? `<button class="btn ${res ? "" : "primary"}" data-gjob="/api/lab/backtest">${res ? "Run again" : "Run"}</button>` : ""),
   ];
   // what passed, in plain words
@@ -2486,7 +2495,7 @@ function likeTodayCard(x) {
   const rs = (v) => v == null ? "–" : `<span class="nw ${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "−"}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}</span>`;
   const idx = (s) => s === "BANKNIFTY" ? "Bank Nifty" : s === "NIFTY" ? "Nifty" : esc(s);
   const pill = { good: "p-up", bad: "p-down", weak: "p-down", maybe: "", few: "" };
-  const today = Object.entries(x.today || {}).map(([s, t]) => `<div class="scen-today"><b>${idx(s)} ${fk(t.spot)}</b> <span class="muted small">close ${esc(t.date)} · next expiry ${esc(t.next_expiry)}</span>
+  const today = Object.entries(x.today || {}).map(([s, t]) => `<div class="scen-today"><b>${idx(s)} ${fk(t.spot)}</b> <span class="muted small">close ${esc(dayLabel(t.date))} · next expiry ${esc(t.next_expiry)}</span>
     <ul class="small">${(t.conditions || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul><span class="muted small">${t.similar_days} similar past days found</span></div>`).join("");
   const b = x.best;
   const best = b ? `<div class="scen-best"><div class="small muted">Best match for these conditions</div>
@@ -2510,7 +2519,7 @@ function likeTodayCard(x) {
 
 function eodCard(st, r) {
   const rs = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : "−"}₹${Math.abs(Math.round(x)).toLocaleString("en-IN")}</span>`;
-  const head = `<div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">10+ years, end of day <span class="muted small">NSE bhavcopy · ${st.days ? `${st.days.toLocaleString("en-IN")} days, ${esc(st.first)} → ${esc(st.last)}` : "not downloaded"}</span></h3>
+  const head = `<div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">10+ years, end of day <span class="muted small">NSE bhavcopy · ${st.days ? `${st.days.toLocaleString("en-IN")} days, ${esc(dayLabel(st.first))} → ${esc(dayLabel(st.last))}` : "not downloaded"}</span></h3>
     <div class="btn-row" style="margin:0"><button class="btn" id="eod-dl">${st.days ? "Update data" : "Download (free, ~45 min)"}</button>${st.days ? `<button class="btn primary" id="eod-run">Run 10-year test</button>` : ""}</div></div>`;
   if (!r) return `<div class="panel">${head}<p class="muted small">Every Nifty and Bank Nifty option contract's daily close since 2015, free from NSE. Tests hedged premium selling (iron condor / iron fly held to expiry) and buying straddles over 10+ years, walk-forward by year.</p></div>`;
   const fams = Object.values(r.results || {});
@@ -2550,7 +2559,7 @@ function deskResults(r) {
     <td class="r">${b.pf >= 99 ? "∞" : b.pf.toFixed(2)}</td><td class="r">${rupees(b.mean)}</td><td class="r">${b.avg_lots.toFixed(1)}</td><td class="r muted">${rupees(b.costs)}</td><td class="r"><b class="${b.sum >= 0 ? "up" : "down"}">${rupees(b.sum)}</b></td></tr>`).join("");
   const reg = r.regimes.map((g) => `<tr><td>${esc(g.bucket)}</td><td class="r">${g.trades}</td><td class="r">${pct(g.win)}</td><td class="r">${rupees(g.avg)}</td><td class="r"><b class="${g.pnl >= 0 ? "up" : "down"}">${rupees(g.pnl)}</b></td></tr>`).join("");
   const ins = r.insample.filter((x) => x.hindsight_best || x.walk_forward).map((x) => `<tr><td>${esc(SNAME[x.family] || x.family)} <span class="muted small">${esc(x.sym)}</span></td><td class="r">${rupees(x.hindsight_best)}</td><td class="r"><b class="${x.walk_forward >= 0 ? "up" : "down"}">${rupees(x.walk_forward)}</b></td></tr>`).join("");
-  return `<h2>Backtest: out-of-sample results <span class="muted small">${esc(r.period.test_from || "")} to ${esc(r.period.to)} · ${r.variants} strategy variants tested · capital ₹${fk(Math.round(cfgc.capital))}</span></h2>
+  return `<h2>Backtest: out-of-sample results <span class="muted small">${esc(r.period.test_from || "")} to ${esc(dayLabel(r.period.to))} · ${r.variants} strategy variants tested · capital ₹${fk(Math.round(cfgc.capital))}</span></h2>
     <div class="kpis kpi6">
       <div class="kpi"><b class="${S.avg_day >= 0 ? "up" : "down"}">${rupees(S.avg_day)}</b><span>Average per day (all ${S.days} days)</span></div>
       <div class="kpi"><b>${pct(S.green_pct)}</b><span>Green days (of ${S.trade_days} days with trades)</span></div>
@@ -2965,7 +2974,7 @@ function fortuneInit(tf) {
    lighter one at the right edge is the candle forming now. No real candles on this chart (they are on the chart above). */
 function nextCandleSide(d, nx) {
   if (!nx || !nx.cascade) return `<p class="muted">Fortune draws its own 5m, 15m, 1H and 1D market: pick one above.</p>`;
-  const sub = esc(nx.from), tf = esc(d.tf);
+  const sub = esc(dayLabel(nx.from)), tf = esc(d.tf);
   if (nx.status === "building") return `<p style="margin:0"><b>Fortune ${tf}</b>: learning from ${esc(d.sym)}'s past ${tf} candles… (a few seconds)</p>`;
   if (nx.status === "error") return `<p class="muted" style="margin:0">Fortune ${tf}: ${esc(nx.error || "not available")}</p>`;
   const p = nx.now, b = nx.backtest || {};
@@ -2990,12 +2999,12 @@ function nextCandleReport(nx) {
     return `<tr><td>${new Date((r.time - 19800) * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</td>
       <td class="r">${r.k}/${p.n_sub}</td><td class="r">${fx(p.close)} <small class="muted">${p.p_green}% green</small></td><td class="r">${fx(a.close)} <small class="${a.close > a.open ? "up" : "down"}">${a.close > a.open ? "green" : "red"}</small></td>
       <td>${r.right == null ? `<span class="muted small">no call</span>` : r.right ? `<span class="pill p-up">Right</span>` : `<span class="pill p-down">Wrong</span>`} ${r.in68 ? `<small class="muted">in box</small>` : `<small class="down">outside box</small>`}</td></tr>`; }).join("");
-  return `<div class="fo-report"><h3 style="margin:10px 0 4px">Smart report <span class="muted small">next ${esc(nx.tf)} candle after ${nx.after} × ${esc(nx.from)}</span></h3>
+  return `<div class="fo-report"><h3 style="margin:10px 0 4px">Smart report <span class="muted small">next ${esc(nx.tf)} candle after ${nx.after} × ${esc(dayLabel(nx.from))}</span></h3>
     <ul class="plain small" style="margin:0 0 8px">${(nx.report || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     <div class="table-wrap"><table class="mini"><thead><tr><th></th><th class="r">Colour right</th><th class="r">"Keeps its colour"</th><th class="r">Close vs "stays put"</th><th class="r">Close in 68% box</th></tr></thead><tbody>
       <tr><td>Days it never saw <small class="muted">(${b.test_days || 0})</small></td>${col(b)}</tr><tr><td>Live, all days</td>${col(lv)}</tr><tr><td>Live, today</td>${col(td)}</tr></tbody></table></div>
     ${rec ? `<details><summary class="small muted">Latest graded predictions</summary><div class="table-wrap"><table class="mini"><thead><tr><th>Candle</th><th class="r">At</th><th class="r">Predicted</th><th class="r">Real</th><th></th></tr></thead><tbody>${rec}</tbody></table></div></details>` : ""}
-    <p class="small muted" style="margin:4px 0 0">"Keeps its colour" = the plain rule that the candle ends the colour it has so far: the bar the model must beat. Pool: ${(nx.pool || 0).toLocaleString("en-IN")} past moments from ${(nx.history_rows || 0).toLocaleString("en-IN")} ${esc(nx.from)} bars. Information only: never a signal.</p></div>`;
+    <p class="small muted" style="margin:4px 0 0">"Keeps its colour" = the plain rule that the candle ends the colour it has so far: the bar the model must beat. Pool: ${(nx.pool || 0).toLocaleString("en-IN")} past moments from ${(nx.history_rows || 0).toLocaleString("en-IN")} ${esc(dayLabel(nx.from))} bars. Information only: never a signal.</p></div>`;
 }
 /* 2.41 candle forecast (live/candlecast.py): for the candle forming now, its colour with a strength (PAKKA = the strength
    from which calls were 90% right on validation days; the numbers shown are from holdout days it never saw), its shape,
@@ -3666,7 +3675,7 @@ function smartPanel(sm, spot) {
     ${below.length ? `<h4 class="smart-h">Below (support)</h4><ul class="plain smart-ul">${below.map(line).join("")}</ul>` : ""}
     ${(sm.trendlines || []).length ? `<h4 class="smart-h">Trendlines</h4><ul class="plain smart-ul">${sm.trendlines.map((t) => `<li class="smart-li"><span class="smart-dot" style="background:${t.color}"></span><div><b>${fx(t.price_now)}</b> now · ${esc(t.label)}<br><small class="muted">${t.slope_per_hour > 0 ? "rising" : "falling"} ${Math.abs(t.slope_per_hour)} points an hour; not in the line book yet, graded live from today</small></div></li>`).join("")}</ul>` : ""}
     ${liveRecord(sm.live)}
-    <p class="note" style="margin-top:6px">Tested on ${(bk.touches || 0).toLocaleString("en-IN")} line touches (${esc(Object.keys(bk.syms || {}).join(" + ") || "Nifty + Bank Nifty")}, ${bk.syms && bk.syms.NIFTY ? esc(bk.syms.NIFTY.from) + " → " + esc(bk.syms.NIFTY.to) : ""}; ${bk._file === "yours" ? "rebuilt from your Mac's history" : "book shipped with the app"}). Plain lines held about as often as random lines; how price comes to a line decides more. Words only: nothing is traded from these lines.</p>`;
+    <p class="note" style="margin-top:6px">Tested on ${(bk.touches || 0).toLocaleString("en-IN")} line touches (${esc(Object.keys(bk.syms || {}).join(" + ") || "Nifty + Bank Nifty")}, ${bk.syms && bk.syms.NIFTY ? esc(dayLabel(bk.syms.NIFTY.from)) + " → " + esc(dayLabel(bk.syms.NIFTY.to)) : ""}; ${bk._file === "yours" ? "rebuilt from your Mac's history" : "book shipped with the app"}). Plain lines held about as often as random lines; how price comes to a line decides more. Words only: nothing is traded from these lines.</p>`;
 }
 
 
@@ -3754,7 +3763,7 @@ async function pageInsiders() {
   const all = LS.get("ins_all", false);
   const v = await api(`/api/insiders?days=${days}&all=${all ? 1 : 0}`);
   const net = v.net.map((b) => `<tr class="click" data-sym="${esc(b.sym)}"><td><b>${esc(b.sym)}</b> <span class="muted small">${esc(b.company || "")}</span></td><td class="r up">${b.buy ? cr(b.buy) : "–"}</td><td class="r down">${b.sell ? cr(b.sell) : "–"}</td><td class="r"><b class="${b.net >= 0 ? "up" : "down"}">${b.net >= 0 ? "+" : "−"}${cr(Math.abs(b.net))}</b></td><td class="r">${b.n}</td><td class="r">${b.people}</td></tr>`).join("");
-  const rows = v.rows.map((x) => `<tr><td>${esc((x.filed || "").slice(0, 10))}</td><td><a href="#/chart?s=${encodeURIComponent(x.sym)}"><b>${esc(x.sym)}</b></a></td><td>${esc(x.person)}<br><small class="muted">${esc(x.category)}</small></td>
+  const rows = v.rows.map((x) => `<tr><td class="nw">${esc(dayLabel((x.filed || "").slice(0, 10)))}</td><td><a href="#/chart?s=${encodeURIComponent(x.sym)}"><b>${esc(x.sym)}</b></a></td><td>${esc(x.person)}<br><small class="muted">${esc(x.category)}</small></td>
     <td class="${x.side === "Buy" ? "up" : "down"}"><b>${esc(x.side)}</b><br><small class="muted">${esc(x.mode)}</small></td><td class="r">${cr(x.value)}</td><td class="r small">${x.before_pct?.toFixed(2)}% → ${x.after_pct?.toFixed(2)}%</td><td class="r small">${esc(x.traded || "")}${x.days_to_file != null ? `<br><span class="muted">+${x.days_to_file}d to file</span>` : ""}</td></tr>`).join("");
   main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Insider trades</h1><p class="lede" style="margin-bottom:0">Promoters, directors and key managers buying or selling their own company's shares in the market (F&amp;O stocks, ₹50 lakh+). ${esc(v.note)}</p></div>
       <div style="text-align:right"><button class="btn" id="ins-refresh">Refresh now</button><p class="small muted" style="margin:6px 0 0">${v.running ? esc(v.progress || "Reading NSE disclosures") + "…" : v.updated ? "Updated " + hm(v.updated) + " · every 3 hours" : "First read: about 10 minutes (one year of filings)"}</p></div></div>
@@ -3811,7 +3820,7 @@ async function pageMoves() {
     : `<p class="muted">${esc((em.model || {}).why || "Shows from 08:30 once the model has learnt (it learns by itself the first time the app starts).")}</p>`;
   const mt = (em.model || {}).test || {};
   const live = em.live || {};
-  const liveRows = (live.rows || []).slice(0, 12).map((r) => `<tr><td>${esc(r.day)}</td><td>${nameOf(r.sym)}</td><td class="r">${r.pct}%</td><td class="r small">${r.lo_pct}–${r.hi_pct}%</td><td class="r">${r.actual_pct != null ? `<b>${r.actual_pct}%</b>` : "–"}</td><td class="r">${r.actual_pct == null ? "–" : (r.actual_pct >= r.lo_pct && r.actual_pct <= r.hi_pct ? "inside" : `<span class="down">outside</span>`)}</td></tr>`).join("");
+  const liveRows = (live.rows || []).slice(0, 12).map((r) => `<tr><td>${esc(dayLabel(r.day))}</td><td>${nameOf(r.sym)}</td><td class="r">${r.pct}%</td><td class="r small">${r.lo_pct}–${r.hi_pct}%</td><td class="r">${r.actual_pct != null ? `<b>${r.actual_pct}%</b>` : "–"}</td><td class="r">${r.actual_pct == null ? "–" : (r.actual_pct >= r.lo_pct && r.actual_pct <= r.hi_pct ? "inside" : `<span class="down">outside</span>`)}</td></tr>`).join("");
   const bt = bm.test || {}, fifths = ((bt.y_any || {}).fifths) || [];
   const bmTable = fifths.length ? `<div class="table-wrap"><table><thead><tr><th>Score group (of every 5-minute moment)</th><th class="r">Score</th><th class="r">Option moved 20% within the hour</th><th class="r">Stayed flat</th></tr></thead><tbody>
       ${fifths.map((f, i) => `<tr><td>${["Lowest fifth", "Second", "Middle", "Fourth", "Highest fifth"][i] || i + 1}</td><td class="r">${p100(f.p)}</td><td class="r"><b>${p100(f.move)}</b></td><td class="r">${p100(f.flat)}</td></tr>`).join("")}</tbody></table></div>` : "";
@@ -3844,7 +3853,7 @@ async function pageMoves() {
       <form id="map-form" style="display:flex;gap:6px"><input id="map-sym" placeholder="Any F&amp;O stock" value="${["NIFTY", "BANKNIFTY"].includes(mapSym) ? "" : esc(mapSym)}" style="width:150px" aria-label="Symbol"><button class="btn">Show</button></form></div>
     <div id="map-body"><p class="muted">Loading…</p></div>
     <h2>Next opening map</h2>${noHtml}
-    ${(v.gapfill || []).length ? `<h3>Gap fill by gap size <span class="muted small">every F&amp;O stock and index, recorded days, against the official close</span></h3>${gapFillTable(v.gapfill, v.fill_within)}` : ""}
+    ${(v.gapfill || []).length ? `<h3>Gap fill by gap size <span class="muted small">every F&amp;O stock and index, ${esc(daySpan(v.gapfill_dates) || "recorded days")}, against the official close</span></h3>${gapFillTable(v.gapfill, v.fill_within)}` : ""}
     <h2>Today's expected move</h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${emCards}</div>
     ${vix16Line(v.vix16)}${vix16Table(v.vix16)}
@@ -3901,13 +3910,13 @@ async function pageFusion() {
       <td class="r">${pc(x.train.avg)}<br><small class="muted">${x.train.trades} trades · ${x.train.green_days}/${x.train.days} days green</small></td>
       <td class="r">${x.test ? `${pc(x.test.avg)}<br><small class="muted">${x.test.trades} trades · ${x.test.green_days}/${x.test.days} green · ${x.test.p < 0.001 ? "p < 0.001" : "p " + x.test.p}</small>` : "–"}</td></tr>`;
   const ideas = (v.ideas || []).map((x) => `<li>${x.scenario ? `<span class="pill p-amber">scenario</span> ` : ""}<b>${esc([(x.atoms || []).join(" + "), x.entry_words ? "entry: " + x.entry_words : "", x.exit_words ? "exit: " + x.exit_words : ""].filter(Boolean).join(" · "))}</b> <small class="muted">${esc(x.why || "")}</small></li>`).join("");
-  const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td>${new Date(x.as_of * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
+  const runs = (v.runs || []).slice(0, 12).map((x) => `<tr><td class="nw">${esc(madeAt(x.as_of))}</td><td class="r">${x.days}</td><td class="r">${fk(x.signals)}</td><td class="r">${fk(x.setups)}</td><td class="r">${x.passes}</td><td class="small">${esc(x.best || "")}</td></tr>`).join("");
   main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Fusion Lab</h1><p class="lede" style="margin-bottom:0">Every combination of what the app knows, tested on every recorded day's real bid / ask. Picked on the first ${r.train_days.length} days only, judged on the ${r.test_days.length} later days it never saw. Paper only.</p></div></div>
     <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b>${r.days.length}</b><span>recorded days · ${fk(r.signals)} signals</span></div>
       <div class="kpi"><b>${fk(r.setups)}</b><span>setups tried (${fk(r.combos)} combos × ${r.ways} entries / exits)</span></div>
       <div class="kpi"><b class="${r.passes ? "up" : ""}">${r.passes}</b><span>passed on the unseen days · ${(r.live_picks || []).length} in the paper account</span></div>
       <div class="kpi"><b>${r.ai_combos}</b><span>AI combos this run · ${ai.passed || 0} passed vs ${ai.grid_passed || 0} from the grid</span></div></div>
-    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(v.moments_first)}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(b.day.slice(5))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
+    <p class="small">Facts used: ${fam}. Moment record kept for ${v.moments_days} day${v.moments_days === 1 ? "" : "s"}${v.moments_first ? ` since ${esc(dayLabel(v.moments_first))}` : ""}. Last run ${dateTime(new Date(r.as_of * 1000).toISOString())} (${r.secs} s).${(r.bad_days || []).length ? ` Left out: ${r.bad_days.map((b) => `${esc(dayLabel(b.day))} (option quotes look broken: median spread ${(b.spread * 100).toFixed(1)}%)`).join(", ")}.` : ""}</p>
     ${seedsHtml}
     ${waysHtml(r, pc)}
     <h2>Best setups on the training days, judged on the unseen days</h2>
@@ -3918,12 +3927,12 @@ async function pageFusion() {
     <p class="note">${esc(r.note || "")} With few recorded days most setups fail; each new day is added every night, so the test gets stronger month by month.</p>`;
   main.querySelectorAll("tr[data-fi]").forEach((t) => t.onclick = () => {
     const x = r.top[Number(t.dataset.fi)];
-    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(dayShort(d))} ${pc(a)} <small class="muted">×${n}${r.test_days.includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
     $("#fu-detail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.words)}</b><br><small class="muted">${esc(x.how)}${x.live_ready ? "" : " · uses facts the live account cannot see yet (news)"}</small><p class="small" style="margin:6px 0 0">Average net a trade, day by day: ${days}</p></div>`;
   });
   main.querySelectorAll("tr[data-si]").forEach((t) => t.onclick = () => {
     const x = seedRows[Number(t.dataset.si)];
-    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(d.slice(5))} ${pc(a)} <small class="muted">×${n}${(r.test_days || []).includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
+    const days = Object.entries(x.by_day || {}).map(([d, [a, n]]) => `<span class="nw" style="display:inline-block;margin:2px 12px 2px 0">${esc(dayShort(d))} ${pc(a)} <small class="muted">×${n}${(r.test_days || []).includes(d) ? " · unseen" : ""}</small></span>`).join(" ");
     $("#fu-sdetail").innerHTML = `<div class="panel tight" style="margin:10px 0"><b>${esc(x.name || x.id)}</b><br><small class="muted">${esc(x.words || (x.atoms || []).join(" + "))} · ${esc(x.how || "")}</small><p class="small" style="margin:6px 0 0">${days ? `Average net a trade, day by day: ${days}` : esc(x.note || "No trades yet.")}</p></div>`;
   });
 }
@@ -4015,7 +4024,7 @@ function companyCard(c) {
   const qt = q.length ? `<table class="mini"><thead><tr><th>Quarter</th><th class="r">Revenue</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">EPS</th></tr></thead><tbody>${q.map((x) => `<tr><td>${new Date(x.quarter_end + "T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</td><td class="r">${x.revenue_cr != null ? fk(Math.round(x.revenue_cr)) : "–"}</td><td class="r">${x.profit_cr != null ? fk(Math.round(x.profit_cr)) : "–"}</td><td class="r">${x.margin_pct ?? "–"}%</td><td class="r">${x.eps ?? "–"}</td></tr>`).join("")}</tbody></table>
     <p class="small muted" style="margin:4px 0">₹ crore, ${esc(q[0].basis)}${r.yoy ? ` · latest vs a year ago: revenue ${fpc(r.yoy.revenue_pct)}, profit ${r.yoy.profit_pct != null ? fpc(r.yoy.profit_pct) : "–"}` : ""}</p>` : `<p class="muted small">No results found.</p>`;
   const ins = (c.insiders || []).filter((x) => x.market).slice(0, 4);
-  const it = ins.length ? `<h4 style="margin:10px 0 4px">Insider trades</h4><ul class="plain small">${ins.map((x) => `<li>${esc((x.filed || "").slice(0, 10))} <b class="${x.side === "Buy" ? "up" : "down"}">${esc(x.side)}</b> ${cr(x.value)} · ${esc(x.person)} <span class="muted">(${esc(x.category)})</span></li>`).join("")}</ul>` : "";
+  const it = ins.length ? `<h4 style="margin:10px 0 4px">Insider trades</h4><ul class="plain small">${ins.map((x) => `<li>${esc(dayLabel((x.filed || "").slice(0, 10)))} <b class="${x.side === "Buy" ? "up" : "down"}">${esc(x.side)}</b> ${cr(x.value)} · ${esc(x.person)} <span class="muted">(${esc(x.category)})</span></li>`).join("")}</ul>` : "";
   return qt + it;
 }
 
@@ -4399,7 +4408,7 @@ async function labSituation() {
       <div class="kpi"><b>${rs(a.total)} → ${rs(p.total)}</b><span>Holdout total ₹</span></div>
       <div class="kpi"><b>${rs(a.avg)} → ${rs(p.avg)}</b><span>Per trade</span></div>
       <div class="kpi"><b>${a.green_pct ?? "–"}% → ${p.green_pct ?? "–"}%</b><span>Green days</span></div></div>
-    <p class="small" style="margin:0 0 8px">${v.beats_holdout ? `<b class="up">Picking by situation beat taking every signal on the holdout days</b> (${esc(v.hold_from)} → ${esc(v.hold_to)}). Next: ${v.trust.min_live_days} live days on the Auto pick account.` : `<b class="down">On the holdout days picking did not beat taking every signal</b> (${esc(v.hold_from)} → ${esc(v.hold_to)}): it stays on trial and the account shows if live days say otherwise.`}</p>`;
+    <p class="small" style="margin:0 0 8px">${v.beats_holdout ? `<b class="up">Picking by situation beat taking every signal on the holdout days</b> (${esc(dayLabel(v.hold_from))} → ${esc(dayLabel(v.hold_to))})${oldStudy(v.first) ? ` <span class="pill p-amber" title="${esc(oldStudy(v.first, v.last))}">older study</span>` : ""}. Next: ${v.trust.min_live_days} live days on the Auto pick account.` : `<b class="down">On the holdout days picking did not beat taking every signal</b> (${esc(dayLabel(v.hold_from))} → ${esc(dayLabel(v.hold_to))})${oldStudy(v.first) ? ` <span class="pill p-amber" title="${esc(oldStudy(v.first, v.last))}">older study</span>` : ""}: it stays on trial and the account shows if live days say otherwise.`}</p>`;
   const now = Object.entries(v.words || {}).map(([s, w]) => `<b>${esc(s)}</b>: ${esc(w || "not read yet")}`).join("<br>");
   const rows = (v.rules || []).slice(0, 40).map((r) => {
     if (r.error) return `<tr><td>${esc(r.id)}</td><td colspan="4" class="small down">${esc(r.error)}</td></tr>`;
@@ -4411,7 +4420,7 @@ async function labSituation() {
       <td class="small">${nowv || `<span class="muted">at its signal</span>`}</td></tr>`; }).join("");
   el.innerHTML = head + proof + (now ? `<p class="small" style="margin:0 0 8px"><b>Today's situation now</b><br>${now}</p>` : "")
     + `<div class="table-wrap"><table class="small"><thead><tr><th>Live rule</th><th>Best situations (₹ a trade, trades)</th><th>Worst situations</th><th>Holdout: every signal → picked</th><th>Now</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="small muted" style="margin:6px 0 0">Learned ${v.made ? new Date(v.made * 1000).toLocaleString("en-IN") : "–"} · again every night after the Lab. <button class="btn" id="sit-learn" ${v.busy ? "disabled" : ""}>${v.busy ? "Learning…" : "Learn now"}</button></p>`;
+    <p class="small muted" style="margin:6px 0 0">Learned ${v.made ? esc(madeAt(v.made)) : "–"} · again every night after the Lab. <button class="btn" id="sit-learn" ${v.busy ? "disabled" : ""}>${v.busy ? "Learning…" : "Learn now"}</button></p>`;
   sitBtn();
 }
 function confBlock(c) {
@@ -4445,14 +4454,14 @@ async function labRider() {
     const vs = r.variants || {}, w = r.walk || {}, best = r.best_on_train;
     const keys = ["w15_nm3_em35", "fixed", best, "ema:w15_nm3_em35", "trig:w15_nm3_em35", "w15_nm3_em35_t10"].filter((k, i, a) => k && vs[k] && a.indexOf(k) === i);
     return `<p class="small" style="margin:0 0 6px"><b>${esc(r.verdict || "")}</b></p>
-      <div class="table-wrap"><table class="small"><thead><tr><th>Way</th><th class="r">Trades</th><th class="r">Won</th><th>All days</th><th>Holdout (from ${esc(r.holdout_from || "–")})</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="small"><thead><tr><th>Way</th><th class="r">Trades</th><th class="r">Won</th><th>All days</th><th>Holdout (from ${esc(dayLabel(r.holdout_from))})</th></tr></thead><tbody>
       ${keys.map((k) => `<tr><td>${esc(NAME(k))}${k === best && k !== "w15_nm3_em35" ? ` <span class="pill p-amber">best on train</span>` : ""}</td><td class="r">${vs[k].trades}</td><td class="r">${vs[k].won == null ? "–" : Math.round(vs[k].won * 100) + "%"}</td><td>${day(vs[k])}</td><td><b>${day(vs[k].holdout)}</b></td></tr>`).join("")}</tbody></table></div>
       <p class="small" style="margin:6px 0 0">Walk-forward (each month by the way that was best before it): ${day(w.walk)}; as live on the same months ${day(w.as_live)}; bench exit ${day(w.bench_exit)}.</p>
-      <p class="small muted" style="margin:4px 0 0">${r.sym_days} symbol-days · ${r.syms} symbols · ran ${esc((r.ran_at || "").replace("T", " "))} in ${r.secs}s. ${esc(r.note || "")}</p>`;
+      <p class="small muted" style="margin:4px 0 0">${r.sym_days} symbol-days · ${r.syms} symbols · ran ${esc(madeAt(r.ran_at))} in ${r.secs}s. ${esc(r.note || "")}</p>`;
   };
   el.innerHTML = `<h3 style="margin-top:0">Trend Rider on the Lab's history <span class="pill p-amber">on trial</span></h3>
     <p class="small" style="margin:0 0 8px">The option-buying setup and its exit replayed on every day of option history, 1 lot of each signal, real charges, judged by days (a day's trades are not independent). Reports only: no rule changes until you say so.</p>
-    <h4 style="margin:8px 0 4px">Stocks and indices, 1 year</h4>${block("1y", v["1y"])}
+    <h4 style="margin:8px 0 4px">Stocks and indices, recorded days${v["1y"] && v["1y"].first ? ` <span class="muted small">${esc(dayRange(v["1y"].first, v["1y"].last))}</span>` : ""}</h4>${block("1y", v["1y"])}
     <h4 style="margin:12px 0 4px">Live record by confidence (every factor at once, incl. Ghanshyam)</h4>${confBlock(v.live_by_conf)}
     <p style="margin:8px 0 0"><button class="btn" id="rider-run" ${v.busy ? "disabled" : ""}>${v.busy ? "Running…" : "Run now"}</button>${v.error ? ` <span class="small down">${esc(v.error)}</span>` : ""}</p>`;
   const b = $("#rider-run"); if (!b) return;
@@ -4468,7 +4477,7 @@ async function labIxflow() {
   const when = rf.running ? "refreshing now" : rf.result_day ? `last complete day ${esc(rf.result_day)}` : "once a day outside market hours, after the Dhan login";
   el.innerHTML = `<h3 style="margin-top:0">Index volume from its stocks <span class="pill p-amber">on trial</span></h3>
     <p class="small" style="margin:0 0 8px">An index has no volume of its own; its stocks do. Nifty's ${(v.indexes || {}).NIFTY ? v.indexes.NIFTY.members : 50} and Bank Nifty's ${(v.indexes || {}).BANKNIFTY ? v.indexes.BANKNIFTY.members : 14} stocks give its volume, breadth and up / down volume (live: also buyers vs sellers). Shown on the Live page and the chart. Nothing trades on it.</p>
-    <p class="small" style="margin:0">Member stocks on your Mac: <b>${mb.on_disk || 0} of ${mb.stocks || 0}</b>${mb.first ? `, ${esc(mb.first)} to ${esc(mb.last)}` : ""}${(mb.missing || []).length ? ` · still to fetch: ${esc(mb.missing.join(", "))}` : ""}. Their recent 5-minute bars give the usual volume; refresh: ${when}.</p>`;
+    <p class="small" style="margin:0">Member stocks on your Mac: <b>${mb.on_disk || 0} of ${mb.stocks || 0}</b>${mb.first ? `, ${esc(dayLabel(mb.first))} to ${esc(dayLabel(mb.last))}` : ""}${(mb.missing || []).length ? ` · still to fetch: ${esc(mb.missing.join(", "))}` : ""}. Their recent 5-minute bars give the usual volume; refresh: ${when}.</p>`;
 }
 async function labPatterns() {
   // 2.93: pattern learning (lab/pattern_learn.py): which candle patterns pay, in which situation; shadow only
@@ -4497,9 +4506,9 @@ async function labPatterns() {
   };
   const fw = v.forward || {};
   const fwd = !fw.n ? `<p class="small muted" style="margin:0">${esc(fw.note || fw.error || "Fills from the next market day: every candle pattern the test bench takes is scored by the model first.")}</p>`
-    : `<p class="small" style="margin:0">${fw.n.toLocaleString("en-IN")} scored patterns on ${fw.days} day(s) after ${esc(fw.since)}: all ${R(fw.all.avg)}, quality ${Math.round(fw.pick_q)}+ ${R(fw.picked.avg)} (${fw.picked.n}) ${fw.lift != null ? `· difference ${R(fw.lift)}` : ""}</p>
+    : `<p class="small" style="margin:0">${fw.n.toLocaleString("en-IN")} scored patterns on ${fw.days} day(s) after ${esc(dayLabel(fw.since))}: all ${R(fw.all.avg)}, quality ${Math.round(fw.pick_q)}+ ${R(fw.picked.avg)} (${fw.picked.n}) ${fw.lift != null ? `· difference ${R(fw.lift)}` : ""}</p>
        <p class="small muted" style="margin:2px 0 0">${(fw.buckets || []).map((b) => `quality ${esc(b.q)}: ${b.n ? R(b.avg) + ` (${b.n})` : "–"}`).join(" · ")}</p>`;
-  const runs = (v.runs || []).slice(-12).reverse().map((r) => `<tr><td>${esc((r.at || "").slice(0, 16).replace("T", " "))}</td><td>${r.src === "bench" ? "Test bench" : "History"}</td><td class="r">${r.days}</td><td class="r">${r.src === "bench" ? R(r.hold_all) : P(r.hold_all)}</td><td class="r">${r.src === "bench" ? R(r.hold_pick) : P(r.hold_pick)}</td><td>${pill({ code: r.verdict })}</td></tr>`).join("");
+  const runs = (v.runs || []).slice(-12).reverse().map((r) => `<tr><td class="nw">${esc(madeAt(r.at))}</td><td>${r.src === "bench" ? "Test bench" : "History"}</td><td class="r">${r.days}</td><td class="r">${r.src === "bench" ? R(r.hold_all) : P(r.hold_all)}</td><td class="r">${r.src === "bench" ? R(r.hold_pick) : P(r.hold_pick)}</td><td>${pill({ code: r.verdict })}</td></tr>`).join("");
   el.innerHTML = `<h3 style="margin-top:0">Pattern learning: which candle patterns pay, and where <span class="pill p-amber">on trial</span></h3>
     <p class="small" style="margin:0 0 8px">Every candle pattern is tagged with its situation (daily trend with or against it, time of day, key levels, volume, VWAP, Nifty, other timeframes' candles, expiry ...). The system learns, pattern by pattern, which situations make it pay after every cost, then is judged on later days it never learned from. Live, each pattern the test bench takes gets a quality 0-100; nothing alerts or trades on it until it beats taking every pattern.</p>
     <h4 style="margin:8px 0 4px">Live test bench (15-min to weekly candles, honest 1-lot fills, R after costs)</h4>${block(v.bench, R, "Bought its way, 1 lot")}
@@ -4521,6 +4530,15 @@ function sitBtn() {
     setTimeout(poll, 3000); };
 }
 
+/* 3.74 (Mandeep, 15 Dec: "there should not be confusion about the dates of things showing"): the Lab's results are
+   from its last run; say which run and which days, and when they are from before the 11 Dec 2026 fresh start */
+function labAgeBanner(f) {
+  const P = f.period || {}, rng = (x) => x && x.length === 2 ? dayRange(x[0], x[1]) : "–";
+  if (!f.updated || !P.hold) return "";
+  const old = String(P.hold[1] || "") < "2026-12-11";
+  return `<div class="${old ? "banner" : "note"}"><b>Results from the Lab run of ${esc(madeAt(f.updated))}</b>: train ${esc(rng(P.train))}, validation ${esc(rng(P.valid))}, holdout ${esc(rng(P.hold))}${f.n_days ? ` (${f.n_days} days)` : ""}.
+    ${old ? ` That run used the old history, before the fresh start of 11 Dec 2026. Its results stay for reference and the rules it promoted still raise their alerts, until a run on ${esc(String((f.window || {}).min_days || 60))} recorded days (from ${esc(dayShort((f.window || {}).from))}) replaces them.` : ""}</div>`;
+}
 async function pageLab() {
   stopPageTimer();
   const draw = async () => {
@@ -4542,10 +4560,11 @@ async function pageLab() {
     const books = (f.books || []).map((b) => `<tr><td>📕 ${esc(b.name)} <small class="muted">${b.mb} MB</small></td>
         <td class="small">${b.error ? `<span class="down">${esc(b.error)}</span>` : b.done ? `${b.rules} rules found (${esc(b.at)})${b.cannot.length ? `<br><span class="muted">Can't test yet: ${b.cannot.slice(0, 4).map((c) => esc(c.idea || "") + (c.needs ? ` (needs ${esc(c.needs)})` : "")).join("; ")}</span>` : ""}` : `<span class="muted">not read yet</span>`}</td>
         <td><button class="btn" data-read="${esc(b.name)}" ${f.ai ? "" : "disabled title='Connect Claude in Live setup first'"}>${b.done ? "Read again" : "Read with Claude"}</button></td></tr>`).join("");
-    const runs = (f.runs || []).slice().reverse().map((r) => `<tr><td>${esc((r.at || "").replace("T", " "))}</td><td class="r">${r.tried.toLocaleString("en-IN")}</td><td class="r">${r.train_pass}</td><td class="r"><b>${r.promoted}</b></td><td class="r">${r.luck_expected}</td><td class="r">${r.secs}s</td></tr>`).join("");
+    const runs = (f.runs || []).slice().reverse().map((r) => `<tr><td class="nw">${esc(madeAt(r.at))}</td><td class="r">${r.tried.toLocaleString("en-IN")}</td><td class="r">${r.train_pass}</td><td class="r"><b>${r.promoted}</b></td><td class="r">${r.luck_expected}</td><td class="r">${r.secs}s</td></tr>`).join("");
     main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Strategy Lab</h1><p class="lede" style="margin-bottom:0">Thousands of intraday option rules tested at once on the recorded days' real 1-minute option prices${f.window ? ` (from ${esc(shortDate(f.window.from))}; a run needs ${f.window.min_days} recorded days, until then the earlier results stay as they are)` : ""}, from a search, your ebooks and Claude. A rule must win on three separate periods before it trades live (on paper). Every evening it runs again by itself.</p></div>
         <div class="btn-row" style="margin:0"><button class="btn primary" id="lab-run" ${f.has_history ? "" : "disabled"}>Run research now</button><button class="btn" id="lab-lib">Test the strategy library</button><button class="btn" id="lab-ideas" ${f.ai ? "" : "disabled title='Connect Claude in Live setup first'"}>Ask Claude for new ideas</button></div></div>
       ${f.has_history ? "" : `<div class="banner">Download the 1-minute option history first: Strategy desk → Download history (Upstox Plus).</div>`}
+      ${labAgeBanner(f)}
       <div class="panel tight lab-guide" style="margin-top:14px"><h3 style="margin-top:0">Start here</h3>
         <ol class="small">
           <li><b>What it does:</b> tests trading rules on real 1-minute option prices, with real charges: since 11 Dec 2026 on the live recorded days only (a job waits for enough of them; earlier results stay). Nothing here trades real money.</li>
@@ -4574,7 +4593,7 @@ async function pageLab() {
         <label class="check small"><input type="checkbox" id="lab-40" ${only40 ? "checked" : ""}><span>Only option buying and iron fly (needs the least money)</span></label></div>
       <div class="table-wrap"><table class="lab"><thead><tr><th>Result</th><th>Rule</th><th>Train<br><small class="muted">trades · avg · t · green</small></th><th>Validation</th><th>Holdout</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6" class="muted">Run research to fill this.</td></tr>`}</tbody></table></div>
-      <details class="lab-adv" id="lab-data" style="margin-top:20px"><summary><b>Data on your Mac</b> <span class="muted small">stock options (1 year): download status</span></summary>
+      <details class="lab-adv" id="lab-data" style="margin-top:20px"><summary><b>Data on your Mac</b> <span class="muted small">stock options from the first recorded day: download status</span></summary>
         <div class="panel tight" id="lab-stocks" style="margin-top:10px"></div></details>
       <details class="lab-adv" style="margin-top:10px"><summary><b>Advanced</b> <span class="muted small">exit styles, ML models, strategy library, ebooks, research runs</span></summary>
       ${labExits(f)}${labML(f)}
@@ -4798,16 +4817,16 @@ async function pageStrict() {
     <p class="lede">Explore takes every alert the risk check passes. Strict takes an alert only when its type has proved itself: profit after every real cost on days it was never tuned on, beyond luck. Same market, same days, two accounts: the comparison shows which is better.</p>
     <div class="kpis kpi3"><div class="kpi"><b>${(d.passing || []).length}</b><span>pass, of ${d.k || 0} alert type + style pairs with enough trades to test</span></div>
       <div class="kpi"><b>${d.strict_today || 0}</b><span>Strict alerts today</span></div>
-      <div class="kpi"><b>${d.days || 0}</b><span>days of test-bench trades${d.first ? ` (${esc(d.first)} to ${esc(d.last)})` : ""}</span></div></div>
-    <h2>Explore vs Strict, since ${esc(d.since)}</h2>
+      <div class="kpi"><b>${d.days || 0}</b><span>days of test-bench trades${d.first ? ` (${esc(dayLabel(d.first))} to ${esc(dayLabel(d.last))})` : ""}</span></div></div>
+    <h2>Explore vs Strict, since ${esc(dayLabel(d.since))}</h2>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Avg / trade</th><th class="r">Worst drop</th><th class="r">Green days</th></tr></thead>
       <tbody>${acc}${coinRow}</tbody></table></div>
     <p class="note">Paper only. The Strict account stays in cash until an alert type passes: no trade is better than a trade that has not proved itself. Coin flips are the yardstick: a random symbol and direction every ${esc(String((d.rules || {}).coin_every_min || 5))} minutes, traded on the test bench only (never an alert, never an account).</p>
     <h2>The strict test</h2>
-    <p class="small">Evidence: the live test bench, where every signal is paper-traded in every style at the real ask / bid with every charge, so the costs are the real ones. Each alert type + style is split by day: <b>learn</b> (first ${Math.round((1 - (b.hold_frac || 0.2)) * 100)}%) and <b>holdout</b> (last ${Math.round((b.hold_frac || 0.2) * 100)}%${d.holdout_from ? `, from ${esc(d.holdout_from)}` : ""}, never used to choose anything). It passes only with ${b.min_trades || 30}+ learn trades averaging above 0R with t ≥ <b>${d.t_bar != null ? d.t_bar : "–"}</b> (the bar for ${d.k || 0} ideas tested at once, so luck is ruled out), ${b.min_hold || 10}+ holdout trades still above 0R, and beating the yardstick in both parts.
+    <p class="small">Evidence: the live test bench, where every signal is paper-traded in every style at the real ask / bid with every charge, so the costs are the real ones. Each alert type + style is split by day: <b>learn</b> (first ${Math.round((1 - (b.hold_frac || 0.2)) * 100)}%) and <b>holdout</b> (last ${Math.round((b.hold_frac || 0.2) * 100)}%${d.holdout_from ? `, from ${esc(dayLabel(d.holdout_from))}` : ""}, never used to choose anything). It passes only with ${b.min_trades || 30}+ learn trades averaging above 0R with t ≥ <b>${d.t_bar != null ? d.t_bar : "–"}</b> (the bar for ${d.k || 0} ideas tested at once, so luck is ruled out), ${b.min_hold || 10}+ holdout trades still above 0R, and beating the yardstick in both parts.
       R = net after costs ÷ money at risk.</p>
     <ul class="small">${yard || "<li class='muted'>No test-bench trades yet.</li>"}</ul>
-    <div class="btn-row" style="margin:8px 0 14px"><button class="btn" id="st-run">Run the strict test now</button><span class="muted small">${d.made ? `Last run ${esc(d.made.replace("T", " "))}. It runs by itself every evening after the close.` : "Not run yet: it runs by itself every evening after the close."}</span></div>
+    <div class="btn-row" style="margin:8px 0 14px"><button class="btn" id="st-run">Run the strict test now</button><span class="muted small">${d.made ? `Last run ${esc(madeAt(d.made))}. It runs by itself every evening after the close.` : "Not run yet: it runs by itself every evening after the close."}</span></div>
     <div class="table-wrap"><table><thead><tr><th>Alert type</th><th>Style</th><th class="r">Learn: trades · avg · t</th><th class="r">Holdout: trades · avg</th><th class="r">₹ / trade</th><th>Verdict</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="6" class="muted">No result yet.</td></tr>`}</tbody></table></div>
     <p class="note">Showing the ${(d.setups || []).length} closest of ${d.n_setups || 0} alert type + style pairs. Failed ones are kept, not deleted. Some types are test-bench signals only (candle patterns on a timeframe, Lab library rules): if one passes, it shows here first.</p>`;
@@ -4834,13 +4853,13 @@ async function pageScoreboard() {
     const it = (d.items || []).filter((x) => x.group === g).sort((a, b) => rank(a.status) - rank(b.status));
     if (!it.length) return "";
     return `<h2>${esc(g)} <small class="muted">${it.length}</small></h2><div class="table-wrap"><table><thead><tr><th>What</th><th>Status</th><th>Result</th><th>Decided</th></tr></thead><tbody>
-      ${it.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.since ? `<br><small class="muted">since ${esc(x.since)}</small>` : ""}</td><td class="nw">${pill(x.status)}</td>
+      ${it.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.since ? `<br><small class="muted">since ${esc(dayLabel(x.since))}</small>` : ""}</td><td class="nw">${pill(x.status)}</td>
         <td>${esc(x.result || "")}${x.skipped_money_today ? `<br><small class="muted">${x.skipped_money_today} trades skipped today: not enough free money</small>` : ""}</td>
         <td class="small">${x.due ? `<b>~${esc(x.due)}</b><br>` : ""}<span class="muted">${esc(x.decided || "")}</span></td></tr>`).join("")}</tbody></table></div>
       ${g === "Paper accounts" ? `<p class="note">Every account against the main account on the same days. After 20 market days: behind it AND losing money = switched off automatically (3.05), its record kept; you can turn it back on from the Paper page.</p>` : ""}`;
   };
   const b = d.base || {}, ai = b.ai || {};
-  const brow = (b.days || []).map((r) => `<tr><td class="nw">${esc(r.day)}</td><td class="r ${r.no_price_mins >= 15 ? "down" : ""}">${r.no_price_mins} min${r.no_price_times ? ` <small class="muted">(${r.no_price_times}×)</small>` : ""}</td><td class="r ${r.app_down_mins >= 15 ? "down" : ""}">${r.app_down_mins} min</td></tr>`).join("");
+  const brow = (b.days || []).map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}</td><td class="r ${r.no_price_mins >= 15 ? "down" : ""}">${r.no_price_mins} min${r.no_price_times ? ` <small class="muted">(${r.no_price_times}×)</small>` : ""}</td><td class="r ${r.app_down_mins >= 15 ? "down" : ""}">${r.app_down_mins} min</td></tr>`).join("");
   main.innerHTML = `<h1 class="page-title">Trials scoreboard</h1>
     <p class="lede">Everything on trial, what it is measured against, and where it stands. ${esc(d.note || "")}</p>
     <p>${chips}</p>
@@ -4861,8 +4880,9 @@ function capSect(x) {
   const acc = x.accounts.map((a) => `<tr><td><b>${esc(a.name || a.acct)}</b></td><td class="r">${a.n}</td><td class="r">${rs(a.net)}</td><td class="r">${rs(a.peak)}</td>
       <td class="r"><b>${a.capture_pct == null ? "–" : a.capture_pct + "%"}</b></td><td class="r">${a.gave_n ? `${a.gave_n} · ${rs(-a.gave)}` : "–"}</td></tr>`).join("");
   const sy = x.system || {}, st = sy.total || {};
-  const days = (sy.days || []).slice(-12).reverse().map((r) => `<tr><td class="nw">${esc(r.day)}</td><td class="r">${r.n} <small class="muted">of ${r.all_n}</small></td><td class="r">${rs(r.net)}</td><td class="r">${rs(r.peak)}</td></tr>`).join("");
-  return `<h2>Peak capture</h2>
+  const days = (sy.days || []).slice(-12).reverse().map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}</td><td class="r">${r.n} <small class="muted">of ${r.all_n}</small></td><td class="r">${rs(r.net)}</td><td class="r">${rs(r.peak)}</td></tr>`).join("");
+  const xd = [...new Set((sy.days || []).map((r) => r.day))];    // 3.74: which days and when it was made
+  return `<h2>Peak capture <span class="muted small">${esc(daySpan(xd))}${x.made ? ` · made ${esc(madeAt(x.made))}` : ""}</span></h2>
     <p>Every closed paper trade's best price it could have been sold at (the best bid between entry and exit, after costs) against what it closed at. Hindsight: no exit sells every top; it shows how much was there and how much was kept.</p>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Net</th><th class="r">Best prices added up</th><th class="r">Kept</th><th class="r">Losers that had been up ₹${Number(x.give_min || 1000).toLocaleString("en-IN")}+</th></tr></thead><tbody>${acc}</tbody></table></div>
     <h3>The system, one trade per option per day</h3>
@@ -4878,7 +4898,7 @@ async function pageQuality() {
   const pc = (x) => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${Number(x).toFixed(2)}%</span>`;
   const g = (x) => x && x.graded ? `${pc(x.avg)} <small class="muted">${x.up_pct}% up · ${x.graded}</small>` : `<small class="muted">${x && x.n ? x.n + " waiting" : "–"}</small>`;
   const r = d.rules || {}, t = d.today || {}, cm = d.compare || {}, tot = cm.total || {};
-  const days = (cm.days || []).slice().reverse().map((x) => `<tr><td class="nw">${esc(x.day)}</td><td class="r">${(x.old || {}).n || 0}</td><td class="r nw">${g(x.old)}</td>
+  const days = (cm.days || []).slice().reverse().map((x) => `<tr><td class="nw">${esc(dayLabel(x.day))}</td><td class="r">${(x.old || {}).n || 0}</td><td class="r nw">${g(x.old)}</td>
       <td class="r">${(x.new || {}).n || 0}</td><td class="r nw">${g(x.new)}</td><td class="r">${(x.vwap || {}).n || 0}</td><td class="r nw">${g(x.vwap)}</td><td class="r">${(x.gate || {}).n || 0}</td><td class="r nw">${g(x.gate)}</td><td class="r">${(x.model || {}).n || 0}</td><td class="r nw">${g(x.model)}</td></tr>`).join("");
   const acc = (d.accounts || []).map((a) => `<tr><td><b>${esc(a.name)}</b>${a.open ? ` <small class="muted">${a.open} open</small>` : ""}</td><td class="r">${a.trades}</td><td class="r">${a.won_pct != null ? a.won_pct + "%" : "–"}</td>
       <td class="r ${(a.net || 0) >= 0 ? "up" : "down"}"><b>${rupees(a.net)}</b></td><td class="r">${a.days ? `${a.green_days} of ${a.days}` : "–"}</td></tr>`).join("");
@@ -4891,8 +4911,8 @@ async function pageQuality() {
     <p class="lede">Each alert gets a score from its own past: how alerts of the same type, on an index or a stock, at the same time of day, did before (their option 60 minutes later). Shadow: Telegram still sends strength 3+; this page shows whether the quality list would have been better. The Quality pick paper account trades the quality list.</p>
     <div class="kpis kpi3"><div class="kpi"><b>${t.old || 0}</b><span>alerts today that Telegram sent (strength 3+)</span></div>
       <div class="kpi"><b>${t.new || 0}</b><span>alerts today the quality rule would send (score ≥ ${esc(String(r.min_q))}%)${t.vwap != null ? `; ${t.vwap} of them on the right side of VWAP` : ""}</span></div>
-      <div class="kpi"><b>${(d.model || {}).rows || 0}</b><span>graded alerts behind today's score${(d.model || {}).day ? ` (days before ${esc(d.model.day)})` : ""}</span></div></div>
-    <h2>Telegram's list vs the quality list, since ${esc(d.since)}</h2>
+      <div class="kpi"><b>${(d.model || {}).rows || 0}</b><span>graded alerts behind today's score${(d.model || {}).day ? ` (days before ${esc(dayLabel(d.model.day))})` : ""}</span></div></div>
+    <h2>Telegram's list vs the quality list, since ${esc(dayLabel(d.since))}</h2>
     <div class="table-wrap"><table><thead><tr><th>Day</th><th class="r">Telegram</th><th class="r">Option 60 min later</th><th class="r">Quality</th><th class="r">Option 60 min later</th><th class="r">Quality + VWAP side</th><th class="r">Option 60 min later</th><th class="r">+ with the Nifty</th><th class="r">Option 60 min later</th><th class="r">Model ≥ ${esc(String(r.model_min_p ?? 35))}%</th><th class="r">Option 60 min later</th></tr></thead>
       <tbody>${days || `<tr><td colspan="11" class="muted">No graded alerts with a score yet: the first ones come with tomorrow's market.</td></tr>`}
       <tr class="hl"><td><b>All days</b></td><td class="r">${(tot.old || {}).n || 0}</td><td class="r nw">${g(tot.old)}</td><td class="r">${(tot.new || {}).n || 0}</td><td class="r nw">${g(tot.new)}</td><td class="r">${(tot.vwap || {}).n || 0}</td><td class="r nw">${g(tot.vwap)}</td><td class="r">${(tot.gate || {}).n || 0}</td><td class="r nw">${g(tot.gate)}</td><td class="r">${(tot.model || {}).n || 0}</td><td class="r nw">${g(tot.model)}</td></tr></tbody></table></div>
@@ -4900,7 +4920,7 @@ async function pageQuality() {
     "+ with the Nifty" (3.25) also leaves out stock alerts against the Nifty (the Nifty on the other side of its VWAP and moving the other way on the day): on 13 past days +1.70% against +1.58% for the VWAP-side list, but better on only 6 of 13 days, so a weak candidate.</p>
     <p class="note">Model ≥ ${esc(String(r.model_min_p ?? 35))}% (3.26, meta-labeling): alerts the conviction model (gradient-boosted trees on every graded alert, retrained each evening on the days before) gives at least that chance of the option rising 20% before falling 20% within an hour. On 15 past days its live readings ranked alerts well (AUC 0.77, 0.60-0.85 every day; 50%+ readings: 62% reached +20% first vs 15% for the rest). The Model pick paper account trades this list.</p>
     <p class="note">Average change of each alert's option 60 minutes later (clipped at ±${esc(String(r.clip))}%), before spread and charges. Checked before release on 12 past days, each scored only from the days before it: strength 3+ averaged −0.50% (43% up), score ≥ 2% averaged +1.46% (50% up, about 330 a day) and beat it on all 12 days. The bar was chosen after seeing those days, so this page is the real test.</p>
-    <h2>Paper accounts, since ${esc(d.since)}</h2>
+    <h2>Paper accounts, since ${esc(dayLabel(d.since))}</h2>
     <div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th><th class="r">Green days</th></tr></thead><tbody>${acc}</tbody></table></div>
     ${(() => { const dc = d.decision; if (!dc) return ""; const tq = (dc.total || {}).q || {}, ts = (dc.total || {}).s || {};
       const J = { risk: "Risk check", regime: "Market at that moment", daytype: "Day type so far", disha: "Disha direction read" };
@@ -5109,7 +5129,7 @@ async function pageSystem() {
         <div class="table-wrap" style="margin-top:8px"><table class="mini"><thead><tr><th>Kind</th><th>Family</th><th>Label</th><th class="r">Quiet for</th><th>Auto paper</th></tr></thead><tbody>
         ${(x.bullets || []).map((b) => `<tr><td><code>${esc(b.kind)}</code></td><td>${esc(b.family)}</td><td>${esc(b.label)}</td><td class="r">${b.cooldown != null ? (b.cooldown >= 999 ? "once a day" : b.cooldown + " min") : "default"}</td><td>${b.paper ? "yes" : ""}</td></tr>`).join("")}</tbody></table></div>
         <p class="small muted" style="margin:6px 0 0">Rules files (dated facts): ${(x.rules || []).map((r) => `${r.ok ? "✓" : "✗"} ${esc(r.name)}`).join(" · ")}</p></details>
-      <div class="panel tight" style="margin-top:12px"><h3>Problems in the last hour</h3>${x.problems.length ? `<table class="mini"><tbody>${x.problems.map((p) => `<tr><td class="small">${esc(p.last)}</td><td class="r small">${p.n}×</td><td class="small">${esc(p.text)}</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">None.</p>`}</div>`;
+      <div class="panel tight" style="margin-top:12px"><h3>Problems in the last hour</h3>${x.problems.length ? `<table class="mini"><tbody>${x.problems.map((p) => `<tr><td class="small">${esc(dayLabel(p.last))}</td><td class="r small">${p.n}×</td><td class="small">${esc(p.text)}</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">None.</p>`}</div>`;
     const act = (id, fn) => { const b = $(id); if (b) b.onclick = async () => { try { await fn(b); } catch (e) { toast(e.message); } }; };
     act("#sy-refresh", () => draw());
     act("#sy-where", async (b) => {                       // 2.97: 20 s look at every thread of the running app
@@ -5251,7 +5271,7 @@ function vaultPanel(v) {
   const sw = v.chain_sweep, mv = v.movers, bn = v.bench || {};
   const famL = { buy: "Only buying", mixed: "Buying + selling", sell: "Only selling" };
   const styles = Object.entries(bn.styles || {}).map(([k, s]) => `<tr><td>${esc(s.label)}</td><td class="small muted">${famL[s.family] || s.family}</td><td class="r">${n(s.opened)}</td><td class="r small muted">${n(s.skipped)}</td></tr>`).join("");
-  const days = (v.days || []).slice(0, 8).map((d) => `<tr><td>${esc(d.day)}</td><td class="r">${d.mb} MB</td><td class="small muted">${Object.keys(d.parts).join(", ")}</td></tr>`).join("");
+  const days = (v.days || []).slice(0, 8).map((d) => `<tr><td>${esc(dayLabel(d.day))}</td><td class="r">${d.mb} MB</td><td class="small muted">${Object.keys(d.parts).join(", ")}</td></tr>`).join("");
   return `<div class="panel tight" style="margin-top:12px"><h3>Data vault <span class="muted small">recorded on this Mac for backtests: ${n(v.n_days)} day${v.n_days === 1 ? "" : "s"}, ${v.total_mb} MB</span></h3>
     <p class="small muted" style="margin:0 0 8px">${esc(v.note)}</p>
     <div class="vault-grid">
@@ -5296,7 +5316,7 @@ async function pageLens() {
       <div class="mtf-cell"><div class="mtf-head"><b>ATM IV and PCR</b> <span class="small muted">IV (left), put-call ratio (right)</span></div><div class="mtf-chart" id="lz-iv"></div></div>
     </div>
     <div class="panel tight" style="margin-top:12px"><h3>OI by strike <span class="muted small">now, and change since the open (lakh), near the price</span></h3><div id="lz-strikes"></div></div>
-    <h2 style="margin:20px 0 8px">Whole market</h2>
+    <h2 style="margin:20px 0 8px">Whole market <span id="lz-mses" class="muted small"></span></h2>
     <div class="mtf-grid"><div class="mtf-cell"><div class="mtf-head"><b>Breadth through the day</b> <span class="small muted">F&amp;O stocks up / down, % above VWAP</span></div><div class="mtf-chart" id="lz-breadth"></div></div>
       <div class="panel tight"><h3>Futures buildup</h3><div id="lz-build"></div></div></div>
     <div class="mtf-grid" style="margin-top:12px"><div class="panel tight"><h3>Sectors</h3><div id="lz-sec"></div></div>
@@ -5322,9 +5342,9 @@ async function pageLens() {
     $("#lz-kpis").innerHTML = x.empty ? `<div class="kpi" style="grid-column:1/-1"><span>${esc(x.empty)}</span></div>` : [
       ["Straddle", n2(nw.straddle), nw.straddle_decay_pct != null ? `${nw.straddle_decay_pct > 0 ? "+" : ""}${nw.straddle_decay_pct}% since the first minute` : "ATM call + put"],
       ["ATM IV", n2(nw.atm_iv), nw.iv_chg_15m != null ? `${nw.iv_chg_15m > 0 ? "+" : ""}${nw.iv_chg_15m} in 15 min` : ""],
-      ["PCR", n2(nw.pcr), "puts ÷ calls (OI)"], ["Max pain", n2(nw.max_pain), x.expiry ? "expiry " + esc(x.expiry) : ""],
+      ["PCR", n2(nw.pcr), "puts ÷ calls (OI)"], ["Max pain", n2(nw.max_pain), x.expiry ? "expiry " + esc(dayLabel(x.expiry)) : ""],
       ["Call wall", n2(nw.resistance), "biggest call OI"], ["Put wall", n2(nw.support), "biggest put OI"],
-    ].map(([a, b, c]) => `<div class="kpi"><b>${b}</b><span>${a}${c ? ` · <small>${c}</small>` : ""}</span></div>`).join("") + (x.session && x.session !== "today" ? `<p class="small muted" style="grid-column:1/-1;margin:6px 12px">Showing the last recorded session (${esc(x.session)}).</p>` : "");
+    ].map(([a, b, c]) => `<div class="kpi"><b>${b}</b><span>${a}${c ? ` · <small>${c}</small>` : ""}</span></div>`).join("") + (x.session && x.session !== "today" ? `<p class="small muted" style="grid-column:1/-1;margin:6px 12px">Showing the last recorded session: ${esc(dayLabel(x.session))}.</p>` : "");
     const a = mk("lz-strad"); put(a, "s", "LineSeries", S.straddle, { color: C.signal, lineWidth: 2, title: "Straddle" }); put(a, "v", "LineSeries", S.straddle_vwap, { color: C.amber, lineWidth: 1, lineStyle: 2, title: "Average" });
     const b = mk("lz-cepe"); put(b, "c", "LineSeries", S.ce, { color: C.down, lineWidth: 2, title: "Call" }); put(b, "p", "LineSeries", S.pe, { color: C.up, lineWidth: 2, title: "Put" });
     const c = mk("lz-oi"); put(c, "d", "HistogramSeries", (S.pe_minus_ce_oi_lakh || []).map((p) => ({ time: p.time, value: p.value, color: p.value >= 0 ? alpha(C.up, .6) : alpha(C.down, .6) })), { title: "PE − CE" });
@@ -5333,6 +5353,7 @@ async function pageLens() {
     const bar = (v, col) => `<span style="display:inline-block;height:9px;width:${Math.round((v || 0) / mx * 100)}%;max-width:100%;background:${col};border-radius:2px"></span>`;
     $("#lz-strikes").innerHTML = st.length ? `<div class="table-wrap"><table class="mini"><thead><tr><th class="r">Call OI chg</th><th>Call OI</th><th class="r">Strike</th><th>Put OI</th><th>Put OI chg</th></tr></thead><tbody>
       ${st.map((r) => `<tr${nw.spot && Math.abs(r.strike - nw.spot) === Math.min(...st.map((q) => Math.abs(q.strike - nw.spot))) ? ` style="background:var(--itm)"` : ""}><td class="r ${(r.ce_chg || 0) > 0 ? "down" : "up"}">${n2(r.ce_chg)}</td><td style="width:30%;text-align:right">${bar(r.ce_oi, alpha(C.down, .55))} <small>${n2(r.ce_oi)}</small></td><td class="r"><b>${fk(r.strike)}</b></td><td style="width:30%"><small>${n2(r.pe_oi)}</small> ${bar(r.pe_oi, alpha(C.up, .55))}</td><td class="${(r.pe_chg || 0) > 0 ? "up" : "down"}">${n2(r.pe_chg)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Strike OI shows while the scanner runs (options streaming).</p>`;
+    const ms = $("#lz-mses"); if (ms) ms.textContent = m.session ? (m.session === "today" ? "today" : `last recorded session: ${dayLabel(m.session)}`) : "";   // 3.74
     const br = mk("lz-breadth", { left: true });
     put(br, "a", "LineSeries", (m.breadth || []).map((p) => ({ time: p.time, value: p.adv })), { color: C.up, lineWidth: 2, title: "Up" });
     put(br, "d", "LineSeries", (m.breadth || []).map((p) => ({ time: p.time, value: p.dec })), { color: C.down, lineWidth: 2, title: "Down" });
@@ -5346,7 +5367,7 @@ async function pageLens() {
     $("#lz-contrib").innerHTML = Object.keys(cb).length ? Object.entries(cb).slice(0, 2).map(([idx, v]) => `<div class="small"><b>${esc(idx)}</b> ${v.actual > 0 ? "+" : ""}${v.actual} pts (explained ${v.explained})</div><table class="mini" style="margin-bottom:6px"><tbody>${(v.rows || []).slice(0, 6).map((r) => `<tr><td>${esc(r.sym)}</td><td class="r ${r.points >= 0 ? "up" : "down"}">${r.points > 0 ? "+" : ""}${r.points}</td></tr>`).join("")}</tbody></table>`).join("") : `<p class="small muted" style="margin:0">While the scanner runs.</p>`;
     const fl = m.flows || {}, fd = fl.fii_dii || {}, pr = fl.participants || [];
     const cash = (w) => fd[w] && fd[w].net != null ? `${fd[w].net > 0 ? "+" : ""}${fk(fd[w].net)} cr` : "–";
-    $("#lz-flows").innerHTML = `${fd.FII || fd.DII ? `<p class="small" style="margin:0 0 6px">${esc((fd.FII || fd.DII).date || "")}: FII cash <b>${cash("FII")}</b> · DII cash <b>${cash("DII")}</b></p>` : ""}
+    $("#lz-flows").innerHTML = `${fd.FII || fd.DII ? `<p class="small" style="margin:0 0 6px">${esc(dayLabel((fd.FII || fd.DII).date))}: FII cash <b>${cash("FII")}</b> · DII cash <b>${cash("DII")}</b></p>` : ""}
       ${pr.length ? `<table class="mini"><thead><tr><th>Who</th><th class="r">Index fut long %</th><th class="r">Calls net</th><th class="r">Puts net</th></tr></thead><tbody>${pr.map((r) => `<tr><td>${esc(r.who)}</td><td class="r">${r.fut_long_pct ?? "–"}</td><td class="r">${fk(r.call_net)}</td><td class="r">${fk(r.put_net)}</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">From NSE after the close (Market context).</p>`}`;
     const ig = m.iv_grid || [];
     $("#lz-iv-grid").innerHTML = ig.length ? `<div class="table-wrap" style="max-height:360px;overflow:auto"><table class="mini"><thead><tr><th>Stock</th><th class="r">ATM IV</th><th class="r">IV 15-min chg</th><th class="r">IV ÷ HV</th><th class="r">Price chg</th><th class="r">PCR</th></tr></thead><tbody>${ig.slice(0, 60).map((r) => `<tr><td><a href="#/lens?s=${encodeURIComponent(r.sym)}">${esc(r.sym)}</a></td><td class="r">${n2(r.atm_iv)}</td><td class="r ${(r.iv_chg_15m || 0) > 0 ? "up" : (r.iv_chg_15m || 0) < 0 ? "down" : ""}">${n2(r.iv_chg_15m)}</td><td class="r">${n2(r.iv_hv)}</td><td class="r ${(r.chg_pct || 0) >= 0 ? "up" : "down"}">${n2(r.chg_pct)}%</td><td class="r">${n2(r.pcr)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">While the scanner runs.</p>`;
@@ -5409,7 +5430,7 @@ async function calShowDay(day) {
   let b; try { b = await api(`/api/live/day/${day}`); } catch (e) { el.innerHTML = `<p class="down">${esc(e.message)}</p>`; return; }
   const notes = {}, revs = (b.reviews || []).slice().reverse();
   const revHtml = revs.length ? calReview(revs[0], notes) : `<p class="small muted">No AI review for this day yet: it is written at ${esc((CAL.data && CAL.data.times || []).join(" and "))} on market days, or now with the button.</p>`;
-  const older = revs.slice(1).map((r) => `<details><summary class="small muted">Earlier review (${esc(r.slot)})</summary>${calReview(r, {})}</details>`).join("");
+  const older = revs.slice(1).map((r) => `<details><summary class="small muted">Earlier review (${esc(/^\d{4}$/.test(String(r.slot)) ? `${String(r.slot).slice(0, 2)}:${String(r.slot).slice(2)}` : r.slot)})</summary>${calReview(r, {})}</details>`).join("");
   const dt_ = new Date(day + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const acc = (b.accounts || []).map((a) => `<span class="chip ${a.net > 0 ? "good" : a.net < 0 ? "bad" : ""}">${esc(a.name)} ${rupees(a.net)}${a.open_pnl ? ` · open ${rupees(a.open_pnl)}` : ""}</span>`).join("");
   const nf = (v) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 1 });
@@ -5469,7 +5490,7 @@ async function pageCalendar() {
   main.innerHTML = `<h1 class="page-title">Day calendar</h1>
     <p class="muted" style="margin-top:0">Every market day green or red: the net after charges of all paper accounts (or one). Click a day for what the market did, every trade with its segment and why it made or lost money, what was missed, and the AI's review (written at 13:30 and after the close).</p>
     <div class="cal-bar"><button class="btn" id="cal-prev" aria-label="Previous month">‹</button><b id="cal-month" style="min-width:130px;text-align:center"></b><button class="btn" id="cal-next" aria-label="Next month">›</button>
-      <label class="small">Account <select id="cal-acct"><option value="all">All accounts</option></select></label><span class="small" id="cal-total"></span></div>
+      <label class="small" style="max-width:100%;min-width:0">Account <select id="cal-acct" style="max-width:220px"><option value="all">All accounts</option></select></label><span class="small" id="cal-total"></span></div>
     <div id="cal-grid"><p class="muted">Loading…</p></div><div id="cal-detail"></div>`;
   const shift = (n) => { const [y, m] = (CAL.month || new Date().toISOString().slice(0, 7)).split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); calLoad(d.toISOString().slice(0, 7)); };
   $("#cal-prev").onclick = () => shift(-1);
@@ -5520,7 +5541,7 @@ function proTrades(h) {
   return `<p class="small">All days: <b class="${(h.net || 0) >= 0 ? "up" : "down"}">${rupees(h.net || 0)}</b> · ${h.n || 0} closed · ${h.won || 0} won${h.n ? ` (${Math.round(100 * (h.won || 0) / h.n)}%)` : ""} · ${open.length} open</p>
     ${open.length ? `<h3 class="pro-h3">Open now</h3><div class="table-wrap"><table class="tbl">${head}<tbody>${proTradeRows(open, true)}</tbody></table></div>` : ""}
     ${days.length ? `<h3 class="pro-h3">Day by day</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Trades</th><th class="r">Won</th><th class="r">Net</th></tr></thead>
-      <tbody>${days.map((d) => `<tr><td><a href="#/calendar?d=${esc(d.day)}">${esc(d.day)}</a></td><td class="r">${d.n}</td><td class="r">${d.won}</td><td class="r ${d.net >= 0 ? "up" : "down"}"><b>${rupees(d.net)}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <tbody>${days.map((d) => `<tr><td><a href="#/calendar?d=${esc(dayLabel(d.day))}">${esc(dayLabel(d.day))}</a></td><td class="r">${d.n}</td><td class="r">${d.won}</td><td class="r ${d.net >= 0 ? "up" : "down"}"><b>${rupees(d.net)}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
     ${rows.length ? `<h3 class="pro-h3">Closed trades</h3><div class="table-wrap"><table class="tbl">${head}<tbody>${proTradeRows(rows, false)}</tbody></table></div>`
       : `<p class="muted small">No closed Pro trade yet. The account buys only STRONG signals (Strong tab).</p>`}`;
 }
@@ -5544,7 +5565,7 @@ function proFactorTable(f, votes, isLab) {
         <td class="r ${r.avg_against >= 0 ? "up" : "down"}">${r.avg_against != null ? `${r.avg_against > 0 ? "+" : ""}${r.avg_against}R` : "–"}</td>
         <td class="r ${r.avg_not >= 0 ? "up" : "down"}">${r.avg_not != null ? `${r.avg_not > 0 ? "+" : ""}${r.avg_not}R <small class="muted">× ${r.n_not}</small>` : "–"}</td>
         <td class="small ${r.verdict === "lined up and worked" ? "up" : r.verdict === "did not help" ? "down" : "muted"}">${esc(r.verdict)}</td></tr>`).join("")}</tbody></table></div>
-    ${isLab ? "" : `<p class="small muted">${f.n} graded signals since ${esc(f.since)}. R = the move in units of the setup's own stop distance.</p>`}`;
+    ${isLab ? "" : `<p class="small muted">${f.n} graded signals since ${esc(dayLabel(f.since))}. R = the move in units of the setup's own stop distance.</p>`}`;
 }
 /* 3.08: Pro v2's rules and every account side by side */
 const PRO_ACCT = { pro2_index: "Pro v2 · Index", pro2_stocks: "Pro v2 · Stocks", pro2_stocks_rider: "Pro v2 · Stocks, rider exit (challenger)",
@@ -5567,10 +5588,10 @@ function proLearning(d) {
   const keys = Object.keys(base);
   const hist = L_.history || [];
   return `<p class="small muted">Weights learn from new days only: a check's weight moves only with 100+ graded signals, at most 25%, and the new weights are used only after they beat the current ones on 5 market days they never saw.</p>
-    <p class="small">${Object.keys(ch).length ? `Being tested since <b>${esc(L_.since)}</b>${L_.check ? ` · ${L_.check.days} new day(s) so far · strong signals: current ${L_.check.champion.n} (${L_.check.champion.avg_r ?? "–"}R) vs new ${L_.check.challenger.n} (${L_.check.challenger.avg_r ?? "–"}R)` : ""}.` : "Nothing being tested right now (not enough graded signals yet)."}</p>
+    <p class="small">${Object.keys(ch).length ? `Being tested since <b>${esc(dayLabel(L_.since))}</b>${L_.check ? ` · ${L_.check.days} new day(s) so far · strong signals: current ${L_.check.champion.n} (${L_.check.champion.avg_r ?? "–"}R) vs new ${L_.check.challenger.n} (${L_.check.challenger.avg_r ?? "–"}R)` : ""}.` : "Nothing being tested right now (not enough graded signals yet)."}</p>
     <div class="table-wrap"><table class="tbl"><thead><tr><th>Check</th><th class="r">Start</th><th class="r">In use</th><th class="r">Being tested</th></tr></thead>
       <tbody>${keys.map((k) => `<tr><td>${esc(proW(k))}</td><td class="r">${base[k]}</td><td class="r ${use[k] !== base[k] ? "up" : ""}">${use[k] ?? "–"}</td><td class="r">${ch[k] != null ? ch[k] : "–"}</td></tr>`).join("")}</tbody></table></div>
-    ${hist.length ? `<h3 class="pro-h3">Earlier tests</h3><ul class="small">${hist.map((x) => `<li>${esc(x.day)}: ${x.won ? `<b class="up">used</b>` : `<span class="down">dropped</span>`} after ${x.days} new days (new ${x.challenger.avg_r ?? "–"}R vs current ${x.champion.avg_r ?? "–"}R a strong signal)</li>`).join("")}</ul>` : ""}
+    ${hist.length ? `<h3 class="pro-h3">Earlier tests</h3><ul class="small">${hist.map((x) => `<li>${esc(dayLabel(x.day))}: ${x.won ? `<b class="up">used</b>` : `<span class="down">dropped</span>`} after ${x.days} new days (new ${x.challenger.avg_r ?? "–"}R vs current ${x.champion.avg_r ?? "–"}R a strong signal)</li>`).join("")}</ul>` : ""}
     ${proGates(L_)}`;
 }
 /* 3.07: must-have / must-not checks learned from graded signals, judged on new days, only suggested */
@@ -5580,9 +5601,9 @@ function proGates(L_) {
   const gc = L_.gates_challenger, sg = L_.gates_suggested, gh = L_.gates_history || [];
   return `<h3 class="pro-h3">Must-have / must-not checks <span class="pill">on trial</span></h3>
     <p class="small muted">Weights alone can't pick: nearly every Trend Rider signal scores strong. So Pro also learns which checks a signal must have, or must not have yet (from 50+ graded signals each side, 0.25R apart), judges them on the next 5 market days, and only suggests a winner here. Pro · Stocks strict tests one such pair already (strength with, flow not yet with).</p>
-    ${sg ? `<p class="small"><b class="up">Suggested</b> (${esc(sg.day)}, better on new days): ${gs(sg.gates)}. Adopting it in an account is your call.</p>` : ""}
-    ${gc ? `<p class="small">Being judged since <b>${esc(gc.since)}</b>: ${gs(gc.gates)}${L_.gates_check ? ` · ${L_.gates_check.days} new day(s): ${chk(L_.gates_check)}` : ""}</p>` : `<p class="small muted">Nothing being judged yet (needs 50+ graded signals on each side).</p>`}
-    ${gh.length ? `<ul class="small">${gh.map((x) => `<li>${esc(x.day)}: ${gs(x.gates)}: ${Object.entries(x.won || {}).map(([s, w]) => `${s} ${w ? `<b class="up">better</b>` : `<span class="down">not better</span>`}`).join(", ")} after ${x.days} new days</li>`).join("")}</ul>` : ""}`;
+    ${sg ? `<p class="small"><b class="up">Suggested</b> (${esc(dayLabel(sg.day))}, better on new days): ${gs(sg.gates)}. Adopting it in an account is your call.</p>` : ""}
+    ${gc ? `<p class="small">Being judged since <b>${esc(dayLabel(gc.since))}</b>: ${gs(gc.gates)}${L_.gates_check ? ` · ${L_.gates_check.days} new day(s): ${chk(L_.gates_check)}` : ""}</p>` : `<p class="small muted">Nothing being judged yet (needs 50+ graded signals on each side).</p>`}
+    ${gh.length ? `<ul class="small">${gh.map((x) => `<li>${esc(dayLabel(x.day))}: ${gs(x.gates)}: ${Object.entries(x.won || {}).map(([s, w]) => `${s} ${w ? `<b class="up">better</b>` : `<span class="down">not better</span>`}`).join(", ")} after ${x.days} new days</li>`).join("")}</ul>` : ""}`;
 }
 const PRO_TABS = [["strong", "Strong"], ["watch", "Watch"], ["recorded", "Recorded"], ["trades", "Trades"], ["calendar", "Calendar"], ["checks", "Checks"], ["learning", "Learning"]];
 
@@ -5712,16 +5733,16 @@ function proBody(d) {
   const s = d.signals || {}, r = d.rules || {}, ex = r.exit || {};
   const list = (xs, strong, none) => `<ul class="pro-list">${(xs || []).map((x) => proSig(x, strong)).join("") || `<li class="muted small">${none}</li>`}</ul>`;
   const t = PRO.tab;
-  if (t === "watch") return `<p class="small muted">Score 75–85: worth watching, not bought. A watch signal that keeps getting stronger shows up in Strong.</p>${list(s.medium, false, `Nothing to watch on ${esc(d.day)}.`)}`;
-  if (t === "recorded") return `<p class="small muted">Every other Trend Rider signal Pro scored below 75 on ${esc(d.day)}: recorded and graded, so the Checks tab can tell which checks really work.</p>${list(s.low, false, "Nothing recorded on this day.")}`;
+  if (t === "watch") return `<p class="small muted">Score 75–85: worth watching, not bought. A watch signal that keeps getting stronger shows up in Strong.</p>${list(s.medium, false, `Nothing to watch on ${esc(dayLabel(d.day))}.`)}`;
+  if (t === "recorded") return `<p class="small muted">Every other Trend Rider signal Pro scored below 75 on ${esc(dayLabel(d.day))}: recorded and graded, so the Checks tab can tell which checks really work.</p>${list(s.low, false, "Nothing recorded on this day.")}`;
   if (t === "trades" && proSeg().v2) return `${proTrades(d.trades)}${proV2(d)}`;
   if (t === "trades") return `${proTrades(d.trades)}<p class="small muted">Rules: strong only · 1 lot · no day locks (no trades-a-day count, no day loss stop${Number(r.cooloff_min || 0) ? `, but a ${esc(String(r.cooloff_min))} min cool-off after an exit on the same symbol and side` : ", no cool-off"}; the money set in the app is the only limit) · after ${esc(r.expiry_cutoff || "")} on a same-day expiry: bought unless the time-decay check votes against · Trend Rider exit + profit lock (at +${esc(String(ex.lock_premium_pct || "–"))}% keep +${esc(String(ex.lock_keep_pct || "–"))}%).</p>`;
   if (t === "calendar") return proCalendar();
   if (t === "checks") return proFactors(d.factors, d.votes);
   if (t === "learning") return proLearning(d);
-  if (PRO.seg === "v2early") return `<p class="small muted">09:20–09:30 only: a close beyond the first 5-minute candle that also went through a key level, with the first candle strong, gap and candle the same way, a tradable option, no chase and a score of 85+. Pro v2 · Early buys these, 1 lot.</p>${list(s.strong, true, `No strong early breakout on ${esc(d.day)}.`)}`;
-  if (proSeg().v2) return `<p class="small muted">Strong (85+, 3+ groups)${PRO.seg === "v2stock" ? ", strength with, flow not already with, a main-account PASS on the same stock and side in the last 15 minutes and not beyond VWAP ± 2σ" : ""}: Pro v2 may buy it (Trades tab). A strong one these checks skip is on the Watch tab with the reason.</p>${list(s.strong, true, `No strong signal on ${esc(d.day)}.`)}`;
-  return `<p class="small muted">Score 85+ with 3+ different groups of checks agreeing: the Pro paper account may buy it (Trades tab).</p>${list(s.strong, true, `No strong signal on ${esc(d.day)}.`)}`;
+  if (PRO.seg === "v2early") return `<p class="small muted">09:20–09:30 only: a close beyond the first 5-minute candle that also went through a key level, with the first candle strong, gap and candle the same way, a tradable option, no chase and a score of 85+. Pro v2 · Early buys these, 1 lot.</p>${list(s.strong, true, `No strong early breakout on ${esc(dayLabel(d.day))}.`)}`;
+  if (proSeg().v2) return `<p class="small muted">Strong (85+, 3+ groups)${PRO.seg === "v2stock" ? ", strength with, flow not already with, a main-account PASS on the same stock and side in the last 15 minutes and not beyond VWAP ± 2σ" : ""}: Pro v2 may buy it (Trades tab). A strong one these checks skip is on the Watch tab with the reason.</p>${list(s.strong, true, `No strong signal on ${esc(dayLabel(d.day))}.`)}`;
+  return `<p class="small muted">Score 85+ with 3+ different groups of checks agreeing: the Pro paper account may buy it (Trades tab).</p>${list(s.strong, true, `No strong signal on ${esc(dayLabel(d.day))}.`)}`;
 }
 function proDraw() {
   const d = PRO.data;
@@ -5827,7 +5848,7 @@ async function drawAnalyst() {
   if (state.page !== "board") return;
   const r = a.report;
   const li = (xs, ic) => (xs || []).map((x) => `<li>${ic} ${esc(x)}</li>`).join("");
-  el.innerHTML = `<div class="toolbar" style="margin:0"><h3 style="margin:0">Evening AI analyst <span class="muted small">${a.day ? esc(a.day) : ""} · reads the whole day after the close (deep model)</span></h3>
+  el.innerHTML = `<div class="toolbar" style="margin:0"><h3 style="margin:0">Evening AI analyst <span class="muted small">${a.day ? esc(dayLabel(a.day)) : ""} · reads the whole day after the close (deep model)</span></h3>
       <button class="btn" id="an-run" title="Read today now (uses one deep AI call)">Run now</button></div>
     ${r ? `<ul class="small mv-list">${li(r.worked, "✅")}${li(r.failed, "❌")}${li(r.bugs, "🐞")}</ul>
       ${(r.ideas || []).length ? `<p class="small"><b>Ideas on trial in the multiverse:</b> ${r.ideas.map((x) => `${esc(x.name)} <span class="muted">(${esc(x.fact)} ${esc(x.op)} ${x.v}: ${esc(x.why)})</span>`).join(" · ")}</p>` : ""}
@@ -5877,11 +5898,11 @@ async function drawDayType() {
   const labs = Object.entries(d.labs || {}).map(([k, r]) => { const w = r.walk;
     if (!w) return `<li><b>Lab</b>: <span class="muted">${esc(r.note || "not trained yet")}</span></li>`;
     const ch = (r.runs || []).filter((x) => x.tested_days).map((x) => `${esc(x.model)} ${sg(x.logloss_skill)}`).join(" · ");
-    return `<li><b>Lab</b> <span class="muted">(${(r.syms || []).map((s) => DT_NAME[s] || s).join(", ")}, ${r.days} index days, ${esc(r.first || "")} to ${esc(r.last || "")})</span>: ${w.tested_days} unseen days, ${sg(w.logloss_skill)} better than the usual shares.
+    return `<li><b>Lab</b> <span class="muted">(${(r.syms || []).map((s) => DT_NAME[s] || s).join(", ")}, ${r.days} index days, ${esc(dayLabel(r.first))} to ${esc(dayLabel(r.last))})</span>${oldStudy(r.first) ? ` <span class="pill p-amber" title="${esc(oldStudy(r.first, r.last))}">older study</span>` : ""}: ${w.tested_days} unseen days, ${sg(w.logloss_skill)} better than the usual shares.
       The 20% most trend-like mornings trended <b>${w.trend_top20}%</b> (all days ${w.trend_all}%, least trend-like 20%: ${w.trend_bottom20}%); the 20% most quiet-looking were quiet <b>${w.quiet_top20}%</b> (all days ${w.quiet_all}%).
       <span class="muted">Models tried: ${ch}. ${r.trusted ? "Clears the walk-forward trust rule; trusted only after 20+ live days agree too." : "Below the walk-forward trust rule: on trial."}</span>${ckTable(r.checkpoints)}</li>`; }).join("");
   const lv = d.live || {};
-  const rec = (lv.recent || []).slice(0, 6).map((r) => `${esc(r.day)} ${esc(DT_NAME[r.sym] || r.sym)}: said ${esc(r.call)}, was <b class="${r.right ? "up" : "down"}">${esc(r.label)}</b>`).join(" · ");
+  const rec = (lv.recent || []).slice(0, 6).map((r) => `${esc(dayLabel(r.day))} ${esc(DT_NAME[r.sym] || r.sym)}: said ${esc(r.call)}, was <b class="${r.right ? "up" : "down"}">${esc(r.label)}</b>`).join(" · ");
   const lck = Object.values(lv.checkpoints || {}).sort((a, b) => String(a.hhmm).localeCompare(String(b.hhmm)))
     .map((k) => `${esc(k.hhmm)}: ${k.graded} graded, ${k.trend_calls} trend call${k.trend_calls === 1 ? "" : "s"}${k.trend_calls ? ` (${k.right_calls} right)` : ""}, ${k.trend_days} real trend day${k.trend_days === 1 ? "" : "s"}`).join(" · ");
   el.innerHTML = `<div class="toolbar" style="margin:0"><h3 style="margin:0">Day-type forecaster <span class="muted small">trend / range / quiet day, from the 09:45 facts and again at 10:15-12:15 · on trial</span></h3>
@@ -5930,7 +5951,7 @@ async function drawRouter() {
     ${acc ? `<ul class="small mv-list">${acc}</ul>` : ""}
     ${labs}
     <p class="small" style="margin:6px 0 2px"><b>Direction read</b> <span class="muted">will the index close above where it is now?</span><br>${ck || `<span class="muted">${esc((dl || {}).note || "learns with the nightly Lab")}</span>`}</p>
-    <p class="small muted" style="margin:2px 0">Sources: NSE participant positions ${sp.days || 0} days (to ${esc(sp.last || "–")}) · global markets ${sg.series || 0} series (to ${esc(sg.last || "–")}) · bhavcopy ${sb.days || 0} days (to ${esc(sb.last || "–")}) · the index's own stocks (5-minute, 5 years).</p>`;
+    <p class="small muted" style="margin:2px 0">Sources: NSE participant positions ${sp.days || 0} days (to ${esc(dayLabel(sp.last))}) · global markets ${sg.series || 0} series (to ${esc(dayLabel(sg.last))}) · bhavcopy ${sb.days || 0} days (to ${esc(dayLabel(sb.last))}) · the index's own stocks (5-minute, 5 years).</p>`;
   const b = $("#rt-run"); if (b) b.onclick = async () => { b.disabled = true; try { await post("/api/router/run", {}); toast("Running: this panel updates when it is done"); setTimeout(drawRouter, 60000); } catch (e) { toast(e.message); b.disabled = false; } };
 }
 
@@ -5950,7 +5971,7 @@ async function drawMultiverse() {
     const dayb = (b) => b.day_lcb != null ? ` · every day once ${pc(b.day_lcb)}` : "";      // 2.83: the day-level bound
     const best = (m.best || []).slice(0, 10).map((b) => `<li><b>${pc(b.avg)}</b> a trade × ${nf(b.n)} · won ${b.win != null ? b.win + "%" : "–"} ·
         lower bound <b>${pc(b.lcb)}</b>${dayb(b)} · green days ${b.green_days ?? "–"} of ${b.days}<br><span class="muted">${esc(b.words)}</span></li>`).join("");
-    const walk = (m.walk || []).map((w) => `<li><b>${esc(w.day)}</b>: pick ${pc(w.best_avg)} × ${w.best_n} · top ${w.picks.length} ${pc(w.port_avg)} × ${w.port_n} ·
+    const walk = (m.walk || []).map((w) => `<li><b>${esc(dayLabel(w.day))}</b>: pick ${pc(w.best_avg)} × ${w.best_n} · top ${w.picks.length} ${pc(w.port_avg)} × ${w.port_n} ·
         main account's way ${pc(w.champ_avg)} × ${w.champ_n ?? 0}${w.strict ? ` · <span class="mv-strict">strict pick ${pc(w.strict.best_avg)} × ${w.strict.best_n}, its top ${w.strict.picks.length} ${pc(w.strict.port_avg)} × ${w.strict.port_n}</span>` : ""}<br><span class="muted">${esc((w.picks[0] || {}).words || "")}</span></li>`).join("");
     const st = m.strict || null, swt = (st && st.walk_total) || {};
     const strictHtml = !st ? "" : `<h4>Strict rule <span class="muted small">shadow: nothing trades it</span></h4>
@@ -5963,7 +5984,7 @@ async function drawMultiverse() {
     const picks = (m.live_picks || []).map((p) => `<li>${esc(p.words)} · ${pc(p.avg)} × ${nf(p.n)}, lower bound ${pc(p.lcb)}${dayb(p)} · green days ${p.green_days ?? "–"} of ${p.days}</li>`).join("");
     el.innerHTML = head + `
       <p class="small">${nf(m.signals)} signals × ${nf(m.filters)} filters × ${nf(m.exits)} exits × ${m.strikes.length} strikes × ${m.delays.length} entry times =
-        <b>${nf(m.timelines)} timelines</b>, judged in ${m.seconds}s · ${m.days.length} recorded day${m.days.length > 1 ? "s" : ""} (${esc(m.days[0])} to ${esc(m.days[m.days.length - 1])}).
+        <b>${nf(m.timelines)} timelines</b>, judged in ${m.seconds}s · ${m.days.length} recorded day${m.days.length > 1 ? "s" : ""} (${esc(dayLabel(m.days[0]))} to ${esc(dayLabel(m.days[m.days.length - 1]))}).
         Net % of the premium after every charge, sold at the bid, 1 lot.</p>
       <div class="kpis kpi6"><div class="kpi"><b>${pc((m.best[0] || {}).lcb)}</b><span>Best timeline's lower bound</span></div>
         <div class="kpi"><b>${pc(lk.lcb)}</b><span>Luck line: the best of the same search on shuffled data</span></div>
@@ -5975,7 +5996,7 @@ async function drawMultiverse() {
       <h4>Best timelines so far <span class="muted small">ranked by the lower bound (days, not signals, are the proof)</span></h4>
       <ol class="small mv-list">${best}</ol>
       ${m.brain && m.brain.walk ? `<h4>🧠 Brain (learned model, ${nf(m.brain.rows)} signals, ${m.brain.features} facts) <span class="muted small">${m.brain.trusted ? "trusted" : "on trial"}</span></h4>
-        <ul class="small mv-list">${m.brain.walk.map((w) => `<li><b>${esc(w.day)}</b> (never seen): its top 10% ${pc(w.top_avg)} × ${w.top_n} vs all signals ${pc(w.all_avg)} × ${nf(w.n)}${w.auc != null ? ` · ranking AUC ${w.auc}` : ""}</li>`).join("") || `<li class="muted">${esc(m.brain.note || "Needs 3 recorded days.")}</li>`}</ul>` : ""}
+        <ul class="small mv-list">${m.brain.walk.map((w) => `<li><b>${esc(dayLabel(w.day))}</b> (never seen): its top 10% ${pc(w.top_avg)} × ${w.top_n} vs all signals ${pc(w.all_avg)} × ${nf(w.n)}${w.auc != null ? ` · ranking AUC ${w.auc}` : ""}</li>`).join("") || `<li class="muted">${esc(m.brain.note || "Needs 3 recorded days.")}</li>`}</ul>` : ""}
       <h4>Best by day type</h4><ul class="small">${reg}</ul>
       <h4>Trading now on paper ("Multiverse pick" account)</h4>${picks ? `<ol class="small">${picks}</ol>` : `<p class="small muted">Nothing proven yet: the account takes no trade until a timeline's lower bound is above zero.</p>`}
       ${strictHtml}
@@ -6042,7 +6063,7 @@ async function pageBoard() {
     .map(([v, l]) => `<button class="chip" data-fam="${v}" aria-pressed="${fam === v}">${l}</button>`).join("");
   main.innerHTML = `<div class="toolbar"><h1 class="page-title" style="margin:0">Strategy board</h1>
       <div class="btn-row" style="margin:0"><a class="btn" href="/api/live/export.xlsx" download title="Alert check (working / not working), daily validation, every strategy on the test bench, exit styles, Strategy Lab results and the paper accounts">Download Excel</a></div></div>
-    <p class="lede">Every strategy paper-traded on every signal in ${(b.styles || []).length} styles (only buying, buying + selling, only selling), 1 lot each, like the real paper account (ask in, bid out, all charges), ranked for ${keyed ? `<b>${esc((REGIMES.find((x) => x[0] === b.regime) || [0, b.regime])[1])}</b> days` : "all days"} and your capital ${rupees(b.capital)}.
+    <p class="lede">Every strategy paper-traded on every signal in ${(b.styles || []).length} styles (only buying, buying + selling, only selling), 1 lot each, like the real paper account (ask in, bid out, all charges), ranked for ${keyed ? `<b>${esc((REGIMES.find((x) => x[0] === b.regime) || [0, b.regime])[1])}</b> days` : "all days"}${(b.dates || []).length ? ` (${esc(daySpan(b.dates))})` : ""} and your capital ${rupees(b.capital)}.
       ${b.day_type ? `Today so far: <b>${esc(b.day_type)}</b>.` : ""}</p>
     ${capitalBox(cap.capital)}
     ${accountsPanel(acc)}
@@ -6103,7 +6124,7 @@ function accountsPanel(g) {
   const cards = g.levels.map((lv) => { const t = find(lv, "buy", "all");
     return `<div class="capcard"><h4>${rupees(lv)} <small class="muted">${esc((t && t.tier) || "")}</small></h4>
       <table class="mini"><tbody>${g.families.map((f) => `<tr><td><b>${esc(f.label)}</b><div>All signals: ${line(find(lv, f.family, "all"))}</div><div>Proven only: ${line(find(lv, f.family, "proven"))}</div></td></tr>`).join("")}</tbody></table></div>`; }).join("");
-  return `<div class="panel tight"><h3>Capital test <span class="muted small">${g.levels.length} capitals × 3 ways of trading, paper, last ${g.days} days</span></h3>
+  return `<div class="panel tight"><h3>Capital test <span class="muted small">${g.levels.length} capitals × 3 ways of trading, paper, ${(g.dates || []).length ? esc(daySpan(g.dates)) : `last ${g.days} days`}${g.at ? ` · made ${esc(madeAt(g.at))}` : ""}</span></h3>
     <p class="small muted" style="margin:0 0 8px">Each account replays the test bench with its own rules (lots, risk a trade, trades a day, daily loss stop, money for premium and margin) and grows or shrinks with its profit. <b>All signals</b> = every signal that fits, first come. <b>Proven only</b> = only strategies already positive after costs on earlier days (${g.proven_min_n}+ trades)${g.proven_today ? `: ${g.proven_today} qualify today` : ": none qualify yet"}.</p>
     <div class="capgrid">${cards}</div>
     <p class="small muted" style="margin:6px 0 0">${g.n_trades.toLocaleString("en-IN")} closed bench trades. ${esc(g.note)}</p></div>`;

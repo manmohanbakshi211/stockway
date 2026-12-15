@@ -431,6 +431,27 @@ def outcomes(store, source=None, day=None, limit=5000, cols: str = "*") -> list:
 SCORECARD_COLS = "kind, is_index, severity, result, o15, o60, r15"     # 2.81: only what the scorecard reads
 
 
+def scorecard_span(store, source, limit: int = 5000) -> dict:
+    """3.74: which days the scorecard's table covers (the same latest `limit` outcomes scorecard() reads, graded
+    ones only), so the page can say "Fri 11 Dec – Tue 15 Dec, 4 days" instead of an undated count."""
+    q, args = "SELECT day, result FROM outcomes WHERE 1=1", []
+    if source:
+        q += " AND source=?"
+        args.append(source)
+    q += " ORDER BY ts DESC LIMIT ?"
+    args.append(limit)
+    try:
+        if getattr(store, "rdb", None) is not None:
+            rows = [tuple(r) for r in store._read(q, args)]
+        else:
+            with store.lock:
+                rows = [tuple(r) for r in store.db.execute(q, args).fetchall()]
+    except Exception:
+        return {}
+    days = sorted({str(d) for d, res in rows if res and d})
+    return {"first": days[0], "last": days[-1], "days": len(days)} if days else {}
+
+
 def scorecard(store, source) -> dict:
     """Hit rates by alert type. Keys: (kind, is_index) and (kind, is_index, severity).
     2.81: reads only the columns it uses (the same rows in the same order; the stored facts of each alert, ~1 KB a row,

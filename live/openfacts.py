@@ -222,7 +222,9 @@ def summarise(days: dict, reads: dict, data_dir=None, c: dict | None = None) -> 
            "both_days": len(both), "both_vix_err": round(float(np.mean([r["vix_err"] for r in both])), 1) if both else None,
            "both_em_err": round(float(np.mean([r["em_err"] for r in both])), 1) if both else None,
            "rows": vrows[-15:][::-1]}
-    return {"days": len(days), "size": size, "size_link": link, "size_n": len(rows), "gaps": gap_rows, "vix": vix,
+    vix["dates"] = sorted(str(r.get("day")) for r in vrows if r.get("day"))         # 3.74: which days, not only how many
+    return {"days": len(days), "dates": sorted(str(d) for d in days), "size": size, "size_link": link, "size_n": len(rows),
+            "gaps": gap_rows, "vix": vix,
             "big_ratio": c["big_ratio"], "small_ratio": c["small_ratio"], "big_rest": c["big_rest"],
             "fill_within": c["fill_within"]}
 

@@ -827,6 +827,7 @@ class PaperBook:
         wins = sum(t["net"] > 0 for t in closed)
         return {"open": opened, "closed": closed[:200], "by_kind": sorted(by.values(), key=lambda b: -b["net"]),
                 "equity": eq, "n": n, "win_rate": round(wins / n * 100) if n else None,
+                "first_day": min((str(t.get("day")) for t in closed if t.get("day")), default=None),   # 3.74: since when
                 "net": round(sum(t["net"] for t in closed), 2), "costs": round(sum(t["costs"] or 0 for t in closed), 2),
                 "unreal": round(sum(t["unreal"] for t in opened), 2), "settings": self.cfg, "exit_words": _exit_words(self.cfg),
                 "account": self.account(trades, opened), "skipped_today": dict(self.skipped),

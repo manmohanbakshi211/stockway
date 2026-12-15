@@ -428,7 +428,18 @@ def status(idx: str | None = None):
                  "events_rows": _csv_rows(ev) if ev and ev.exists() else 0},
         "schedule": {"enabled": s.get("enabled"), "time": s.get("time"), "weekly_retrain": s.get("weekly_retrain")},
         "version": app_version(),
+        "research_from": _research_from(),
     })
+
+
+def _research_from() -> str | None:
+    """3.74: the first recorded day research reads (rules/history_window.json), so a page can mark a result made on
+    older history ("an older study, kept as a learning") instead of showing it as if it were today's."""
+    try:
+        from lab import histwin as _hw
+        return _hw.since().isoformat()
+    except Exception:
+        return None
 
 
 def job_summary(since: int = 0):

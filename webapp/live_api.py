@@ -271,10 +271,12 @@ def opengap_view():
         em = {}
     from live import openfacts as _OF                    # 3.65: VIX/16 and every stock's gap fill, next to Nifty's
     try:
-        vx, gf = _OF.vix_today(e), (_OF.summary(e.data_dir) or {}).get("gaps")
+        _ofs = _OF.summary(e.data_dir) or {}
+        vx, gf, gfd = _OF.vix_today(e), _ofs.get("gaps"), _ofs.get("dates")      # 3.74: and which days
     except Exception:
-        vx, gf = None, None
+        vx, gf, gfd = None, None, None
     return clean({"est": est, "after_open": row, "today": graded, "expmove": em, "vix16": vx, "gapfill": gf,
+                  "gapfill_dates": gfd,
                   "bucket": OG.bucket(float(est["gap_pct"]), c) if est and est.get("gap_pct") is not None else None,
                   "stats_span": [st.get("from"), st.get("to")] if st else None, "record": OG.record(e.store),
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
@@ -316,9 +318,15 @@ def dayread_view():
         vx = OF.vix_today(e)
     except Exception:
         vx = None
+    try:                                                 # 3.74: which day "Today" is, and where in it we are
+        from live import session as _ss
+        _clk = getattr(e, "clock", None)
+        ph = _ss.phase(_clk.now() if _clk else None)
+    except Exception:
+        ph = None
     return clean({"expmove": em, "expmove_live": EM.live_view(dd), "vix16": vx, "size_today": st,
                   "open": OF.summary(dd) or None, "doors": DR.summary(dd) or None, "regime": RG.summary(dd) or None,
-                  "effort": EF.summary(dd) or None})
+                  "effort": EF.summary(dd) or None, "phase": ph})
 
 
 @router.get("/api/moves")
@@ -359,7 +367,7 @@ def moves_view():
     except Exception:
         vx, ofs = None, {}
     return clean({"temperature": {"now": getattr(e, "temperature", None), "today": h.get("pts") or []},
-                  "vix16": vx, "gapfill": ofs.get("gaps"), "fill_within": ofs.get("fill_within"),
+                  "vix16": vx, "gapfill": ofs.get("gaps"), "gapfill_dates": ofs.get("dates"), "fill_within": ofs.get("fill_within"),
                   "nextopen": no, "reach": {k: rv.get(k) for k in ("ok", "why", "rows", "days", "test_from", "check")},
                   "expmove": {"now": em, "model": EM.view(e.data_dir), "live": EM.live_view(e.data_dir)},
                   "bigmove": {k: bm.get(k) for k in ("ok", "why", "trusted", "as_of", "rows", "symbols", "days", "first", "last",
@@ -527,7 +535,10 @@ def quality_view():
         dchk = __import__("json").loads((e.data_dir / "decision_check.json").read_text())
     except Exception:
         dchk = None
-    return clean({"rules": c, "since": since, "model": {k: m.get(k) for k in ("day", "made", "rows")},
+    # 3.74: the record's first day, not the rule's start (the fresh start of 11 Dec cleared everything before it)
+    _d74 = sorted(str(x.get("day")) for x in (cmp_.get("days") or []) if isinstance(x, dict) and x.get("day"))
+    shown = max(since, _d74[0]) if _d74 else since
+    return clean({"rules": c, "since": shown, "rule_from": since, "model": {k: m.get(k) for k in ("day", "made", "rows")},
                   "decision": ({k: dchk.get(k) for k in ("made", "total", "won_days", "verdict", "worth")}
                                | {"days": len(dchk.get("by_day") or [])}) if dchk else None,
                   "types": QL.table(m, c)[:60], "compare": cmp_, "accounts": acc,
@@ -1606,12 +1617,17 @@ def live_paper_total(source: str | None = None):
                          "won": round((sm.get("win_rate") or 0) * (sm.get("n") or 0) / 100),
                          # 3.53: today's booked money and trades for the account chips on the Paper page
                          "today_booked": a.get("today_booked") or 0,
-                         "closed_today": sum(1 for t in (sm.get("closed") or []) if t.get("day") == day)})
+                         "closed_today": sum(1 for t in (sm.get("closed") or []) if t.get("day") == day),
+                         # 3.74: the first day this account's record counts from (its totals are since then)
+                         "since": min((t.get("day") for t in (sm.get("closed") or []) + (sm.get("open") or [])
+                                       if t.get("day")), default=None)})
         except Exception as ex:
             rows.append({"id": bid, "name": name, "error": str(ex)[:120]})
     ok = [r for r in rows if "error" not in r]
     tot = {k: round(sum(r[k] for r in ok), 2) for k in ("booked", "open_pnl", "today", "open", "trades", "won")}
     tot["net"] = round(tot["booked"] + tot["open_pnl"], 2)
+    tot["since"] = min((r["since"] for r in ok if r.get("since")), default=None)       # 3.74
+    tot["day"] = day
     tot["won_pct"] = round(tot["won"] / tot["trades"] * 100, 1) if tot["trades"] else None
     try:                                                 # 3.30.8: the same ideas counted once
         from live import books as _B

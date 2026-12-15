@@ -663,6 +663,23 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{_h72.cfg().get('silent_notify_min')} min"))
     except Exception as e:
         out.append(_c("trend_confirm_372", "Trend-day call confirmation", False, f"could not load: {e}"))
+    try:                                                  # 3.74: dates on everything shown
+        from . import session as _s74
+        from .record import scorecard_span as _ss74
+        st74 = Path(__file__).resolve().parents[1] / "webapp" / "static"
+        app74 = (st74 / "app.js").read_text()
+        live74 = (st74 / "live.js").read_text()
+        need74 = ["function daySpan(", "function dayLabel(", "function madeAt(", "function oldStudy(", "function dayRange("]
+        miss74 = [n for n in need74 if n not in app74]
+        p74 = _s74.phase()
+        ok74 = not miss74 and p74.get("phase") in ("before_open", "open", "after_close", "no_session") \
+            and callable(_ss74) and "daySpan(T.dates)" in live74
+        out.append(_c("dates_374", "Dates on what the pages show: every count of days says which days, every \"today\" "
+                                   "which day and session, older-history results marked, one date style (3.74)", ok74,
+                      f"now: {p74.get('words')} ({p74.get('day')}, last session {p74.get('last_session')})"
+                      + (f"; missing {', '.join(miss74)}" if miss74 else "")))
+    except Exception as e:
+        out.append(_c("dates_374", "Dates on what the pages show", False, f"could not load: {e}"))
     try:                                                  # 3.73: the entry shadow
         from . import exitshadow as _xs73
         e73 = _xs73.cfg().get("entries") or {}

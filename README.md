@@ -126,6 +126,42 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.74: dates on everything shown; UI fixes from a page-by-page audit (15 Dec 2026)
+
+Mandeep, 15 Dec 16:23: "check what things are missing to show, is every time date heading and decription is good
+explanable ... there should not be confusion about the dates of things showing. Check where we can better the UI and
+fix all the bugs". A copy of the Mac's data (no tokens or settings) was opened in a headless browser: 38 pages at
+desktop and phone width, every console error, failed request, slow call and sideways scroll listed, and every
+section checked for "which days is this?". Nothing here changes a trade, an alert, a rule or a result.
+
+- **One date style (webapp/static/app.js):** `dayLabel` "Tue 15 Dec", `dayShort` "15 Dec" (the year shows for other
+  years), `dayRange` (the year shows when a range crosses one), `daySpan` "3 days: 11, 14, 15 Dec" or
+  "21 days, 4 Nov – 15 Dec", `madeAt` "today, 16:02" / "Mon 14 Dec, 18:54" (IST, whatever the computer's own zone),
+  `todayIso` by IST. About 70 places that showed 2026-12-15, 12-15, 14-DEC-2026 or a raw ISO stamp now use them.
+- **Every count of days says which days:** shadow tests and entry tests (per account and in total), Day read sections
+  (doors, effort, regime, size, VIX/16, gap fill), capital test, Replay Lab rehearsals and unseen days, Focus
+  challengers, honest grade, Multiverse, Strategy board ranking, Peak capture, scorecard table ("By alert type" now
+  says the days its latest 5,000 outcomes cover, `live/record.py scorecard_span`) and the latest-200 count.
+- **Every "today" says which day:** `live/session.py phase()` (before the open / market open / after the close / no
+  NSE session) on the Day read page; the expected move names the next session; the Options lens and the whole-market
+  lens say when they show the last recorded session; FII futures and cash name their day.
+- **Bug: "Best today" on Paper used all-time totals.** It now uses today's numbers and says the day; the totals say
+  "since <first day>".
+- **Older studies are marked:** results made on the history before `research_from` (rules/history_window.json, now in
+  /api/status) carry an "older study" mark: the Strategy Lab's last run (banner with train / validation / holdout
+  dates), the day-type Lab, the auto pick's holdout. The Trend Rider block says its real span (lab/rider_lab.py saves
+  first / last) instead of "1 year".
+- **Alert quality:** "since" is the later of the rule's start and the first compared day (was a fixed 3 Dec).
+- **UI:** the Day calendar's account picker no longer scrolls the phone screen sideways; the sidebar says the Daily
+  radar is frozen (no model; it waits for enough recorded days, in its tooltip) instead of "no model yet"; "Earlier review (13:30)".
+- **Left as they are (said, not changed):** the Scorecard's first load takes 2-3 s (credibility and Focus challengers,
+  kept in memory after); the speed guard's feed warnings flap (a default, Mandeep's call); Telegram is not set up.
+- **Paper:** "Which alerts make money" and "Closed trades" say since when (live/paper.py `first_day`); the closed
+  count is all closed trades, not the 200 listed. Strategy Lab: "stock options (1 year)" now reads "from the first
+  recorded day" (the downloads start there since 3.58).
+- tests/test_dates_374.py (helpers run in node with a fixed clock, session phases incl. Saturday, every new dates
+  field, the scorecard span); self-check `dates_374`.
+
 ## 3.73: entry shadow (15 Dec 2026)
 
 Mandeep, 15 Dec 14:32, on the shadow tests table: "or entry ?". The shadow tests changed only exits and a few skip

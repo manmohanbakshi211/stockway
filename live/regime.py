@@ -200,6 +200,7 @@ def summarise(rows: list, c: dict | None = None) -> dict:
                 "rest_eff": round(float(np.mean([x["graded"]["rest_eff"] for x in g])), 3) if g else None}
         out["checks"][chk] = {"all": allx, "by": by}
     out["days"] = len({r["day"] for r in rows})
+    out["dates"] = sorted({str(r["day"]) for r in rows})                    # 3.74: which days
     out["n"] = len(rows)
     return out
 

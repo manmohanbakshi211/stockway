@@ -221,6 +221,7 @@ def _compute(store, source, levels, days) -> dict:
     return {"levels": levels, "families": [{"family": f, "label": l} for f, l in FAMILIES.items()],
             "policies": [{"policy": p, "label": l} for p, l in POLICIES.items()], "cells": cells,
             "n_trades": sum(g["n"] for g in groups), "days": days, "proven_min_n": st["proven_min_n"],
+            "dates": sorted({str(g.get("day")) for g in groups if g.get("day")}),   # 3.74: the days it really has
             "proven_today": len((proven or {}).get(today) or {}) if today else 0, "secs": round(time.time() - t0, 2),
             "at": time.time(),
             "note": "Virtual paper accounts replaying the test bench's trades with each capital's own rules (risk per trade, "

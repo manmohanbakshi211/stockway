@@ -355,6 +355,8 @@ def grade(trades: dict) -> dict:
     """Every variant graded by days on all days, walk-forward by month and on the holdout (the last fifth of days)."""
     all_days = sorted({t["date"] for ts in trades.values() for t in ts})
     out: dict = {"variants": {}, "days_total": len(all_days)}
+    if all_days:                                     # 3.74: the span the page shows next to the result
+        out["first"], out["last"] = all_days[0], all_days[-1]
     if not all_days:
         out["verdict"] = "no Trend Rider signal in the Lab's days yet"
         return out

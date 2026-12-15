@@ -760,6 +760,7 @@ def board(store, source, capital: float, risk_pct: float, regime: str | None = N
         f["net"] += x["all"].get("total") or 0
     return {"rows": out, "best": best, "n_closed": n_closed, "n_open": n_open, "capital": capital, "risk_pct": risk_pct,
             "regime": regime, "days": days, "min_n": min_n, "family": family, "families": list(fams.values()),
+            "dates": sorted({str(r["day"]) for r in groups_in if r.get("day")}),     # 3.74: the days it covers
             "family_labels": FAMILIES,
             "note": "Every signal paper-traded 1 lot per style like the paper account (ask in, bid out, every charge, the same "
                     "target / stop / time limit unless the style says otherwise), with no daily limits. Rank = average net "

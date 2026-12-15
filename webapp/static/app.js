@@ -90,6 +90,77 @@ const longDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { 
 const shortDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const dateTime = (s) => s ? new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
 
+/* 3.74 (Mandeep, 15 Dec 2026: "is every time date heading and description good explainable ... there should not be
+   confusion about the dates of things showing"): one way to write a day everywhere, always in Indian time.
+   dayShort("2026-12-15") = "15 Dec", dayLabel = "Tue 15 Dec", daySpan(list) = "3 days: 11, 14, 15 Dec" or
+   "21 days, 4 Nov – 15 Dec", madeAt(epoch seconds or ISO) = "today 16:02" / "Mon 14 Dec, 16:02". Also reads "14-DEC-2026". */
+const _MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], _WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function _dayParts(d) {
+  const s = String(d == null ? "" : d).trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return [+m[1], +m[2], +m[3]];
+  m = /^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ](\d{4})$/.exec(s);
+  if (m) { const i = _MON.findIndex((x) => x.toLowerCase() === m[2].toLowerCase()); if (i >= 0) return [+m[3], i + 1, +m[1]]; }
+  return null;
+}
+function _thisYear() { return +todayIso().slice(0, 4); }
+function dayShort(d) {                                   // a day of another year keeps its year
+  const p = _dayParts(d);
+  if (!p) return d == null || d === "" ? "–" : String(d);
+  return `${p[2]} ${_MON[p[1] - 1]}${p[0] !== _thisYear() ? " " + p[0] : ""}`;
+}
+function dayLabel(d) {
+  const p = _dayParts(d);
+  if (!p) return d == null || d === "" ? "–" : String(d);
+  if (p[0] !== _thisYear()) return `${p[2]} ${_MON[p[1] - 1]} ${p[0]}`;
+  return `${_WD[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]} ${p[2]} ${_MON[p[1] - 1]}`;
+}
+function dayYear(d) {                                    // 3.74: always with the year ("9 Jan 2026"), for ranges across years
+  const p = _dayParts(d);
+  return p ? `${p[2]} ${_MON[p[1] - 1]} ${p[0]}` : (d == null || d === "" ? "–" : String(d));
+}
+function dayRange(a, b) {                                // "11 – 15 Dec" style: the year shows when the range crosses one
+  if (!a && !b) return "–";
+  const pa = _dayParts(a), pb = _dayParts(b);
+  if (pa && pb && (pa[0] !== pb[0] || pa[0] !== _thisYear())) return `${dayYear(a)} – ${dayYear(b)}`;
+  return `${dayShort(a)} – ${dayShort(b)}`;
+}
+function _istNow(ms) {
+  const f = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms));
+  const g = (t) => (f.find((x) => x.type === t) || {}).value;
+  return { iso: `${g("year")}-${g("month")}-${g("day")}`, hm: `${g("hour")}:${g("minute")}` };
+}
+function todayIso() { return _istNow(Date.now()).iso; }
+function madeAt(t) {
+  if (t == null || t === "") return "";
+  const naive = typeof t === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(t.trim());
+  const ms = typeof t === "number" ? t * 1000 : Date.parse(naive ? t.trim().replace(" ", "T") + "+05:30" : t);   // the app writes IST
+  if (!isFinite(ms)) return String(t);
+  const p = _istNow(ms);
+  return `${p.iso === todayIso() ? "today" : dayLabel(p.iso)}, ${p.hm}`;
+}
+/* 3.74: a result whose data starts before the first recorded day (rules/history_window.json research_from, read by
+   /api/status) is an older study on the cut history: say so next to it, so its dates are not read as today's. */
+function oldStudy(first, last) {
+  const rf = (state.status && state.status.research_from) || "";
+  if (!rf || !first || String(first).slice(0, 10) >= rf) return "";
+  return `older study on history before ${dayLabel(rf)}${last ? ` (to ${dayLabel(String(last).slice(0, 10))})` : ""}, kept as a learning; it is redone on recorded days once there are enough`;
+}
+function daySpan(dates, n) {
+  const ds = [...new Set((dates || []).map(String).filter((d) => _dayParts(d)))].sort();
+  const k = n != null ? n : ds.length;
+  if (!ds.length) return k ? `${k} day${k === 1 ? "" : "s"}` : "";
+  if (ds.length <= 6) {                                   // "11, 14, 15 Dec" / "27 Nov, 11, 14 Dec"
+    const parts = [];
+    ds.forEach((d, i) => {
+      const p = _dayParts(d), nx = ds[i + 1] ? _dayParts(ds[i + 1]) : null;
+      parts.push(nx && nx[1] === p[1] && nx[0] === p[0] ? String(p[2]) : dayShort(d));
+    });
+    return `${k} day${k === 1 ? "" : "s"}: ${parts.join(", ")}`;
+  }
+  return `${k} days, ${dayShort(ds[0])} – ${dayShort(ds[ds.length - 1])}`;
+}
+
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg; t.hidden = false;
@@ -159,7 +230,7 @@ async function loadVersion(force = false) {
     checking: `<span class="muted">Checking for updates…</span>`,
     unknown: `<span class="muted">Version check not available</span>`,
   }[v.state] || "";
-  el.innerHTML = `<b>Stockway ${esc(v.name || "")}</b> <span class="muted">· ${esc(v.commit || "")}${v.date ? ", " + esc(v.date) : ""}</span>
+  el.innerHTML = `<b>Stockway ${esc(v.name || "")}</b> <span class="muted">· ${esc(v.commit || "")}${v.date ? ", " + esc(dayLabel(v.date)) : ""}</span>
     <div class="v-state">${msg} <button class="link-btn small" id="v-check" type="button">Check now</button></div>`;
   $("#v-check").onclick = async (e) => { e.target.textContent = "Checking…"; await loadVersion(true); };
   if (v.state === "checking" && !force) setTimeout(() => loadVersion(false), 15000);   // 3.00: ask again once it is done
@@ -169,7 +240,7 @@ async function loadStatus() {
   try { state.status = await api("/api/status"); } catch (e) { state.status = null; }
   const s = state.status, el = $("#rail-status");
   if (!s) { el.textContent = "Can't reach the app server."; return; }
-  if (!s.model) { el.innerHTML = "Daily radar: no model yet"; return; }
+  if (!s.model) { el.innerHTML = `<span title="No model: the Daily radar waits for enough recorded days">Daily radar: frozen</span> · <a href="#/dayread">Day read</a> has today's reads`; return; }   // 3.74
   el.innerHTML = `Model trained <b>${dateTime(s.model.trained_at)}</b><br>Data to ${shortDate(s.model.data_end)}` +
     (s.model.demo ? `<br><span class="badge b-demo">Demo data</span>` : "") +
     (s.schedule.enabled ? `<br>Auto forecast ${esc(s.schedule.time)}, Mon–Fri` : "");

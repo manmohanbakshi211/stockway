@@ -178,7 +178,8 @@ def summarise(rows: list, c: dict | None = None) -> dict:
     by_door = {d: stats([r for r in g if r["door"] == d]) for d in doors_}
     by_what = {w: stats([r for r in g if r["what"] == w]) for w in sorted({r["what"] for r in g})}
     ix = [r for r in g if not r["by_volume"]]
-    return {"n": len(g), "days": len({r["day"] for r in g}), "base_trend_day_pct": round(100 * base, 1),
+    return {"n": len(g), "days": len({r["day"] for r in g}), "dates": sorted({str(r["day"]) for r in g}),   # 3.74
+            "base_trend_day_pct": round(100 * base, 1),
             "all": stats(g), "by_door": by_door, "by_what": by_what, "index": stats(ix)}
 
 

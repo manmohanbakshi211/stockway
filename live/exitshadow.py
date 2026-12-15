@@ -465,13 +465,15 @@ def aggregate(rows: list, c: dict | None = None) -> dict:
     out = []
     for a in acc.values():
         bd = a.pop("by_day")
+        a["dates"] = sorted(a["days"])                   # 3.74: which days, not only how many
         a["days"] = len(a["days"])
         a["better_days"] = {n: sum(1 for v in bd.values() if v[n] > v["actual"]) for n in names}
         out.append({k: (round(v, 2) if isinstance(v, float) else v) for k, v in a.items()})
     order = list(c.get("accounts") or [])
     out.sort(key=lambda x: order.index(x["acct"]) if x["acct"] in order else 99)
     tot = {"trades": sum(a["trades"] for a in out), "actual": round(sum(a["actual"] for a in out), 2),
-           **{n: round(sum(a[n] for a in out), 2) for n in names}}
+           **{n: round(sum(a[n] for a in out), 2) for n in names},
+           "dates": sorted({d for a in out for d in a.get("dates") or []})}
     return {"accounts": out, "total": tot, "challengers": names}
 
 
@@ -505,6 +507,7 @@ def aggregate_entries(rows: list, c: dict | None = None) -> dict:
     out = []
     for a in acc.values():
         bd = a.pop("by_day")
+        a["dates"] = sorted(a["days"])                   # 3.74
         a["days"] = len(a["days"])
         for n in names:
             w = a["ways"][n]
@@ -517,6 +520,7 @@ def aggregate_entries(rows: list, c: dict | None = None) -> dict:
     out.sort(key=lambda x: order.index(x["acct"]) if x["acct"] in order else 99)
     tot = {"trades": sum(a["trades"] for a in out), "actual": round(sum(a["actual"] for a in out), 2),
            "all_trail": round(sum(a["all_trail"] for a in out), 2),
+           "dates": sorted({d for a in out for d in a.get("dates") or []}),
            "ways": {n: {k: round(sum(a["ways"][n][k] for a in out), 2) for k in ("taken", "own", "trail")} for n in names}}
     return {"accounts": out, "total": tot, "ways": names}
 

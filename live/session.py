@@ -91,6 +91,31 @@ def bounds(day) -> tuple[float, float]:
     return s["open"].timestamp(), s["close"].timestamp()
 
 
+def phase(now: dt.datetime | None = None) -> dict:
+    """3.74 (Mandeep, 15 Dec 2026: "there should not be confusion about the dates of things showing"): where we are in
+    the market day, so a page can say which day its "today" is. {"day", "phase": before_open / open / after_close /
+    no_session, "words", "last_session", "next_session"} (days as YYYY-MM-DD, IST)."""
+    now = _ist(now or dt.datetime.now(IST))
+    d = now.date()
+    s = session(d)
+    nxt = d + dt.timedelta(days=1)
+    for _ in range(15):
+        if session(nxt) is not None:
+            break
+        nxt += dt.timedelta(days=1)
+    last = d if s is not None and now >= s["open"] else prev_session(d)
+    if s is None:
+        ph, words = "no_session", "no NSE session today"
+    elif now < s["open"]:
+        ph, words = "before_open", f"before the open ({s['open'].strftime('%H:%M')})"
+    elif now <= s["close"]:
+        ph, words = "open", "market open"
+    else:
+        ph, words = "after_close", f"after the close ({s['close'].strftime('%H:%M')})"
+    return {"day": d.isoformat(), "phase": ph, "words": words, "last_session": last.isoformat(),
+            "next_session": nxt.isoformat()}
+
+
 def era(day: dt.date) -> dict:
     """3.48: the exchange's timings valid on `day` (rules/market_calendar.json "eras", each from its date until the next):
     fo_close, expiring_index_close, cash_close, cas_stocks_close, cas [from, to] or None, settlement, source."""
