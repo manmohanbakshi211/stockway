@@ -126,6 +126,36 @@ Only prices and public headlines are sent.
 
 Costs: Upstox data is free with an account. Claude uses the plan you already have. Gemini free tier is free. Telegram is free.
 
+## 3.76: QA fixes: frozen quotes, void fills, restarts (16 Dec 2026)
+
+Mandeep, 16 Dec 11:06 (AUBANK 960 CE bought at 10:57, -22% at once) and 11:11: "pura app achhe se dekho A+ grade level
+par ki koi bhi dikat na rhe. work as a QA on it now." Checked on copies of the Mac's data: all 165 paper trades since
+11 Dec (arithmetic, quantities, duplicates, open days, every fill against the recorded market), 10,568 alerts, the
+app log, the self-check, the code paths that price a fill, the test suite. Nothing here changes a rule or a default.
+
+- **Frozen quote (the AUBANK trade).** AUBANK 960 CE kept the bid / ask of 09:01 (21.05 / 21.20) all day while it
+  traded at 16.50 (the 10:40 chain had 15.65 / 15.85): live/state.py kept the last bid / ask whenever a tick carried
+  none, and paper buys pay "the ask, else the price". Conviction and zones bought it at 21.20 and showed -Rs9,400 each,
+  a loss the market never made. 19 options had a frozen quote that day. Now a bid / ask that has not come again for
+  120 s while the price moved is dropped (rules/quotes.json, from the 17 Dec session; earlier days replay as traded):
+  paper fills use the price, and an account that needs a live spread (conviction, zones: "no live bid / ask") skips.
+- **Trades a frozen quote filled are void** (live/badfill.py, like live/voidday.py): checked once per recorded day
+  from 11 Dec, at every start and after the close: a fill made while the option's bid / ask had not changed for 30+
+  minutes and its price had moved 5+ times, 10%+ away from the price then, gets status "void" with a note. Kept,
+  not counted. On the data checked: the two AUBANK trades of 16 Dec; no other.
+- **Restarts re-ran the evening.** The once-a-day job markers lived in memory, so each evening restart re-ran every
+  after-close job (15 Dec: three times, three Multiverse runs and three AI analyst calls until the AI plan's limit).
+  They are kept in the store now (live/jobsdone.py). The daily summary is sent once a day, and after a restart it
+  reports the saved recording instead of "the live scanner did not run today".
+- **Test suite:** tests/test_lab_pause.py waited a fixed 2.5 s for a pause and failed on a busy machine; it waits for
+  the pause now.
+- **Checked and fine:** P&L arithmetic, quantities and lots, no duplicate or stuck trades; 159 of 165 fills inside the
+  recorded market, 4 more inside fast minutes; alerts' days and hours; repeats within a minute are severity
+  escalations (104 of 105), as designed.
+- **Open:** the Chart page took 2.6 s at 10:38 (speed guard, budget 1.5 s): to be profiled during a session; Telegram
+  still has no valid bot token (the old fields held autofill copies).
+- tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
+
 ## 3.75: secrets only in the macOS Keychain (15 Dec 2026)
 
 Mandeep, 15 Dec 2026: the app folder will also be opened by another AI session (Claude Code in VS Code through a

@@ -663,6 +663,19 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{_h72.cfg().get('silent_notify_min')} min"))
     except Exception as e:
         out.append(_c("trend_confirm_372", "Trend-day call confirmation", False, f"could not load: {e}"))
+    try:                                                  # 3.76: QA fixes (frozen quotes, void fills, job markers)
+        import inspect as _i76
+        from live import badfill as _bf76, engine as _en76, state as _st76
+        from live.jobsdone import DoneSet as _ds76
+        src76 = _i76.getsource(_st76.MarketState.apply)
+        ok76 = ("_quote_age" in src76 and callable(_bf76.check_day) and _ds76 is not None
+                and "DoneSet(self.store)" in _i76.getsource(_en76.LiveEngine.__init__)
+                and _st76.quote_max_age_for("2026-12-17") is not None)
+        out.append(_c("qa_376", "A bid / ask left behind by the price is dropped (rules/quotes.json); trades filled at a "
+                                "frozen quote are void; once-a-day jobs and the daily summary survive a restart (3.76)",
+                      ok76, f"quote age limit {_st76.quote_max_age_for('2026-12-17')} s"))
+    except Exception as e:
+        out.append(_c("qa_376", "QA fixes 3.76", False, f"could not load: {e}"))
     try:                                                  # 3.75: secrets only in the Keychain (the wiring)
         import inspect as _i75
         from radar import config as _cf75, vault as _v75
@@ -1120,6 +1133,16 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
     used = dhan_budget.used()
     out.append(_c("dhan_calls", "Dhan calls today under Dhan's daily limit", used < dhan_budget.DAY_LIMIT,
                   f"{used:,} of {dhan_budget.DAY_LIMIT:,}"))
+    try:                                             # 3.76: bid / ask dropped as frozen today (names only)
+        st76 = getattr(engine, "state", None)
+        sq = dict(getattr(st76, "stale_quotes", {}) or {}) if st76 is not None else {}
+        on = getattr(st76, "quote_max_age", None) if st76 is not None else None
+        out.append(_c("quotes", "Frozen bid / ask dropped (paper fills use the price, accounts that need a live spread skip)",
+                      True if on else None,
+                      (f"on ({on:g} s); {len(sq)} option(s) had a frozen quote dropped this session" if on else
+                       "off (before rules/quotes.json valid_from, or no live session yet)")))
+    except Exception as e:
+        out.append(_c("quotes", "Frozen bid / ask check", None, f"could not check: {e}"))
     try:                                             # 3.75: no secret left in a file; the needed ones set (names only)
         from radar import vault as _v75
         left75 = _v75.file_leftovers(Path(__file__).resolve().parents[1])

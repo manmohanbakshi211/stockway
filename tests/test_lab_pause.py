@@ -30,8 +30,11 @@ def test_a_running_job_is_frozen_and_continues_after():
     while not any(x.startswith("line 1") for x in logs) and time.time() < deadline:
         time.sleep(0.05)
     flag[0] = True                                    # the market opens
-    time.sleep(2.5)
+    deadline = time.time() + 30                       # 3.76: wait for the pause (a fixed 2.5 s failed on a busy machine)
+    while not (any("paused for market hours" in x for x in logs) and proc.STATE.get("paused")) and time.time() < deadline:
+        time.sleep(0.05)
     assert any("paused for market hours" in x for x in logs) and proc.STATE.get("paused")
+    time.sleep(0.5)                                   # a line already on its way when the job froze
     n_frozen = sum(x.startswith("line") for x in logs)
     time.sleep(2.0)
     assert sum(x.startswith("line") for x in logs) == n_frozen       # nothing ran while frozen

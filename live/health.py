@@ -331,6 +331,13 @@ class Health:
     def _summary(self, now, t, c, trading, in_mkt):
         if not trading or now.strftime("%H:%M") < str(c["daily_summary_at"]) or self.summary_day == now.date():
             return
+        try:                                                # 3.76: sent once a day, a restart included (it was sent
+            st = getattr(self.e, "store", None)             # again after every evening restart, saying the scanner
+            if st is not None and st.get(f"health:summary_sent:{now.date().isoformat()}"):     # had not run)
+                self.summary_day = now.date()
+                return
+        except Exception:
+            pass
         try:                                                # 3.09: a sim / replay session is practice: the day's
             from .practice import is_practice               # recording summary is not its to send (found by the
             if is_practice(getattr(self.e, "source", None)):    # replay test run after the summary time)
@@ -362,7 +369,9 @@ class Health:
                  f"{cnt.get('chains', 0):,} option chains", f"{cnt.get('news', 0):,} headlines",
                  f"{cnt.get('candles', 0):,} candle patterns", f"{bench:,} test-bench trades"]
         txt = ", ".join(parts) + "."
-        if not ran:
+        if not ran and today and today.get("mb"):          # 3.76: a restart after the close: the recording is there
+            txt = f"📊 Stockway today: {today['mb']} MB recorded (the day's counts are not known after a restart)."
+        elif not ran:
             txt = "📊 Stockway today: the live scanner did not run today, so nothing was recorded."
         txt += f" Gaps: {len(gaps)} ({lost:.0f} market minutes lost)." if gaps else " No gaps: the whole session was recorded."
         try:                                                # 3.13: the speed guard's word on the day
@@ -372,6 +381,11 @@ class Health:
         except Exception:
             pass
         self.notify(f"summary:{day}", txt, force=True)
+        try:
+            if getattr(e, "store", None) is not None:
+                e.store.put(f"health:summary_sent:{day}", True)
+        except Exception:
+            pass
 
     # ------------------------------------------------------------ for the System page
     def view(self) -> dict:

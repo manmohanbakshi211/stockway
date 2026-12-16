@@ -132,6 +132,11 @@ class LiveEngine:
             voidday.run(self.store, log=self._void_log.append, bench_db=db_for(self.store))
         except Exception as e:
             self._void_log.append(f"Void-day check skipped: {e}")
+        try:                                         # 3.76: trades filled at a frozen quote are void (live/badfill.py)
+            from . import badfill
+            badfill.run(self.store, self.data_dir, log=self._void_log.append)
+        except Exception as e:
+            self._void_log.append(f"Frozen-quote fill check skipped: {e}")
         self.tokens = TokenStore(self.data_dir / "upstox_token.json")
         from .kite import KiteTokenStore
         self.kite_tokens = KiteTokenStore(self.data_dir / "kite_token.json")     # 2.52: Kite backup feed (market data only)
@@ -156,7 +161,11 @@ class LiveEngine:
         self.manual_stop_day = None
         self.closed_day = None                       # 2.48: the day the session ended (yesterday's 'closed' never blocks today)
         self.reminded_day = None
-        self.brief_done = set()
+        try:                                         # 3.76: once-a-day job markers survive a restart (live/jobsdone.py)
+            from .jobsdone import DoneSet
+            self.brief_done = DoneSet(self.store)
+        except Exception:
+            self.brief_done = set()
         self.status = {"state": "stopped", "message": "Not started", "source": None, "since": time.time()}
         Tracker(self.store, "init")              # make sure the outcomes table exists
         self._reset()
@@ -479,6 +488,11 @@ class LiveEngine:
             self.log(f"Paper trades left open on an earlier day not closed: {e}")
         self.state = MarketState()
         self.state.clock = self.clock
+        try:                                         # 3.76: a bid / ask left behind by the price is dropped (rules/quotes.json)
+            from .state import quote_max_age_for
+            self.state.quote_max_age = quote_max_age_for(self.clock.now().date().isoformat())
+        except Exception as e:
+            self.log(f"Quote freshness rule not loaded (bid / ask are used as they come): {e}")
         try:                                         # 3.13: speed guard (live/speedguard.py): every live part against its budget
             from .speedguard import Guard as _SpeedGuard
             self.speed = _SpeedGuard(self)
@@ -3889,6 +3903,14 @@ class LiveEngine:
                         self.context.refresh_daily()
                         self.context.refresh_global()
                         self.make_brief("pre")
+                if now.time() >= dt.time(15, 50) and ("badfill", today) not in self.brief_done and not self.running \
+                        and not is_practice(self.source or c["source"]):
+                    self.brief_done.add(("badfill", today))       # 3.76: today's fills at a frozen quote (live/badfill.py)
+                    try:
+                        from . import badfill as _bf
+                        _bf.run(self.store, self.data_dir, log=self.log)
+                    except Exception as e:
+                        self.log(f"Frozen-quote fill check failed: {e}")
                 if now.time() >= dt.time(15, 50) and ("paths", today) not in self.brief_done and not self.running:
                     self.brief_done.add(("paths", today))          # 2.45: trade journeys from today's recording
                     threading.Thread(target=self._trade_paths, daemon=True, name="trade-paths").start()

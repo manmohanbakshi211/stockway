@@ -10,7 +10,8 @@ class Inst:
     __slots__ = ("key", "ltp", "cp", "vol", "oi", "iv", "atp", "bid", "ask", "bidq", "askq", "tbq", "tsq",
                  "delta", "gamma", "theta", "vega", "day_o", "day_h", "day_l", "base_oi", "prev_oi", "ltq",
                  "t", "hist", "ticks", "cvd", "flow", "_side", "_pv", "_pbid", "_pask", "_pltp",
-                 "ltt")                                       # 2.48: the exchange's last-trade time (ms)
+                 "ltt",                                       # 2.48: the exchange's last-trade time (ms)
+                 "_qt", "_lt")                                # 3.76: when a bid / ask last came, when the price last moved
 
     def __init__(self, key):
         self.key = key
@@ -82,6 +83,20 @@ class Bars:
         return len(new)
 
 
+def quote_max_age_for(day: str, rules_path=None) -> float | None:
+    """3.76: the bid / ask age limit for a session day (rules/quotes.json), or None before valid_from / when broken."""
+    import json
+    from pathlib import Path
+    try:
+        f = Path(rules_path) if rules_path else Path(__file__).resolve().parents[1] / "rules" / "quotes.json"
+        q = json.loads(f.read_text())
+        if str(day) >= str(q.get("valid_from") or "9999-12-31") and q.get("max_age_s"):
+            return float(q["max_age_s"])
+    except Exception:
+        pass
+    return None
+
+
 class MarketState:
     def __init__(self):
         self.lock = threading.RLock()
@@ -96,6 +111,12 @@ class MarketState:
         self.print_min_value = 5e7            # rupees for a "big print" (5 crore)
         self.fp = None                        # 3.12: footprint book (live/footprint.py): each classified trade by price
         self.fpx = {}                         # 3.17: member stock key -> [(index "current market" key, index key, weight)]
+        # 3.76 (16 Dec 2026: AUBANK 960 CE kept the bid / ask of 09:01, 21.05 / 21.20, all day while it traded at 16.50;
+        # two accounts bought it at 21.20 and showed a -22% loss the market never made): a bid / ask that has not come
+        # again for quote_max_age seconds while the price kept moving is dropped, so every "ask, else the price" reads
+        # the price and every spread check sees no live quote. None = off (engine.py sets it from rules/quotes.json).
+        self.quote_max_age: float | None = None
+        self.stale_quotes: dict = {}          # key -> [times dropped, first time] (System page / self-check)
 
     def inst(self, key) -> Inst:
         i = self.insts.get(key)
@@ -114,12 +135,14 @@ class MarketState:
                 i = self.inst(t["key"])
                 if t["key"] in self.flow_keys:
                     self._classify(i, t, minute, now_ts)
+                ltp0 = i.ltp
                 for k, v in t.items():
                     if k == "key" or v is None:
                         continue
                     if k in ("ltp", "cp", "atp", "bid", "ask") and v == 0:
                         continue
                     setattr(i, k, v) if k in Inst.__slots__ else None
+                self._quote_age(i, t, ltp0, now_ts)
                 if i.oi and i.base_oi is None:
                     i.base_oi = i.oi
                 if i.ltp:
@@ -137,6 +160,26 @@ class MarketState:
                     b.update(minute, i.ltp, i.vol)
             self.tick_count += len(ticks)
             self.last_tick = now_ts
+
+    def _quote_age(self, i: Inst, t: dict, ltp0, now_ts: float):
+        """3.76: note when a real bid / ask arrives and when the price moves; drop a bid / ask left behind by the price
+        (older than quote_max_age while the price moved since). Cheap: a few comparisons per tick."""
+        if (t.get("bid") or 0) > 0 or (t.get("ask") or 0) > 0:
+            i._qt = now_ts
+        if t.get("ltp") and t.get("ltp") != ltp0:
+            i._lt = now_ts
+        mx = self.quote_max_age
+        if mx is None or not (i.bid or i.ask) or i._lt is None:
+            return
+        if i._qt is None or i._lt - i._qt > mx:
+            i.bid = i.ask = i.bidq = i.askq = None
+            n = self.stale_quotes.get(i.key)
+            self.stale_quotes[i.key] = [n[0] + 1, n[1]] if n else [1, now_ts]
+
+    def fresh_quote(self, key) -> bool:
+        """True when the instrument has a bid / ask that is still live (3.76)."""
+        i = self.insts.get(key)
+        return bool(i is not None and i.bid and i.ask)
 
     def _classify(self, i: Inst, t: dict, minute: int, now_ts: float):
         """Lee-Ready style: trade at/above the previous ask = buyer-initiated, at/below bid = seller, else tick rule."""
