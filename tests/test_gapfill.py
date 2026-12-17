@@ -44,8 +44,9 @@ def engine(tmp_path):
     rec = Recorder(tmp_path, "upstox", DAY.isoformat())
     rec.bars({"NIFTY": [[m(i), 25000, 25010, 24990, 25005, 0] for i in range(0, 60)]})   # saved before a restart
     with rec.lock:
-        rec.db.executemany("INSERT INTO minutes VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                           [(m(i), "NSE_FO|1", 100.0 + i, 1e4, 5e5 + i, 12.0, None, None, None, None, None) for i in range(60, 100)])
+        rec.db.executemany(
+            "INSERT INTO minutes (ts, key, ltp, vol, oi, iv, bid, ask, tbq, tsq, cvd) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [(m(i), "NSE_FO|1", 100.0 + i, 1e4, 5e5 + i, 12.0, None, None, None, None, None) for i in range(60, 100)])
         rec.db.commit()
     st = MarketState()
     st.bars.setdefault("NIFTY", Bars()).update(m(105), 25100.0, None)                    # live since the restart

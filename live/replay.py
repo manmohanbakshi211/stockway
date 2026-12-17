@@ -125,8 +125,21 @@ class Recording:
         self.daily = daily or {}
         self.open_ts = dt.datetime.combine(self.d, dt.time(9, 15), IST).timestamp()
         self.close_ts = dt.datetime.combine(self.d, dt.time(15, 30), IST).timestamp()
-        m = pd.read_parquet(_part(data_dir, day, "minutes"), columns=["ts", "key", *COLS])
+        mcols = ["ts", "key", *COLS]
+        try:                                                 # 3.77: days recorded since the trade-count column exists
+            import pyarrow.parquet as _pq
+            if "ntrd" in _pq.ParquetFile(_part(data_dir, day, "minutes")).schema.names:
+                mcols.append("ntrd")
+        except Exception:
+            pass
+        m = pd.read_parquet(_part(data_dir, day, "minutes"), columns=mcols)
         m = m[m["ltp"].notna() & (m["ltp"] > 0)].sort_values("ts", kind="stable").reset_index(drop=True)
+        if "ntrd" in m.columns:
+            self.has_trades_col = True
+            self.m_ntrd = np.nan_to_num(m["ntrd"].to_numpy(np.float64))
+        else:
+            self.has_trades_col = False
+            self.m_ntrd = None
         self.m_ts = m["ts"].to_numpy(np.int64)
         self.m_key = m["key"].to_numpy(object)
         self.m_val = m[list(COLS)].to_numpy(np.float64)
@@ -181,6 +194,14 @@ class Recording:
             except Exception as e:
                 log(f"Replay: previous day's closes not read ({e})")
         self._hist_cache = {}
+        # 3.77: the day's real order flow, rebuilt from the recording's per-minute cumulative volume and
+        # buy-minus-sell volume (cvd). The live feed classifies every tick; a replay only sends a few price
+        # points a minute, so its own tick split is not the day's order flow - the funnel's flow check and the
+        # flow alerts read this instead (feed_state_flow). Trade counts are a stated fallback unless the
+        # recording carries its own 'ntrd' column.
+        self._i_vol = COLS.index("vol")
+        self._i_cvd = COLS.index("cvd")
+        self._flow_cache, self._rebuild_cache, self._flow_done = {}, {}, {}
 
     # ------------------------------------------------------------ prices at a time (never later)
     def bar_at(self, sym, ts):
@@ -271,6 +292,55 @@ class Recording:
                         "ask": _f(r["ask"]), "delta": _f(r["delta"]), "ts": int(r["ts"])}
         return None
 
+    def flow_at(self, minute: int, keys) -> dict:
+        """3.77: the day's real order flow for a completed minute, from the recording's per-minute cumulative volume
+        and buy-minus-sell volume. Called on the clock entering `minute`: for each key in `keys` that traded, the
+        minute's own split -> (label, buy_vol, sell_vol, trades, approx): the volume bought and sold in the minute
+        just completed (buy - sell = the change in the day's cvd, from two consecutive minute snapshots), the
+        recorded trade count when the recording carries one ('ntrd') else the stated fallback - one per minute that
+        traded: the volume is the recording's, the count is not - and `approx` True on such days (the flow reads as
+        'approximate'). A completed minute is fed at most once, per key (a cursor), so the engine's flow never
+        double-counts. Replay only - live's flow comes from its own classified ticks."""
+        out = {}
+        for k in keys:
+            a = self._flow_cache.get(k)
+            if a is None:
+                idx = self.m_by_key.get(k)
+                if idx is None or len(idx) < 2:
+                    continue
+                ts = self.m_ts[idx]
+                vol = np.nan_to_num(self.m_val[idx][:, self._i_vol])
+                cvd = np.nan_to_num(self.m_val[idx][:, self._i_cvd])
+                dv = np.diff(np.concatenate(([np.nan], vol)))       # the first snapshot has no previous one: unknown
+                dc = np.diff(np.concatenate(([0.0], cvd)))
+                buy, sell = (dv + dc) / 2.0, (dv - dc) / 2.0       # buy - sell = the cvd change
+                nt = np.zeros_like(dv)
+                if self.m_ntrd is not None:
+                    nt = np.diff(np.concatenate(([0.0], np.nan_to_num(self.m_ntrd[idx]))))   # cumulative -> the minute's own
+                # 3.77: an app restart in the middle of the day resets cvd and ntrd to 0 (and the cumulative volume can
+                # step back): that minute's split is UNKNOWN - feeding it would turn into a one-minute buy / sell burst
+                # far larger than the minute's volume (the live engine had an EMPTY flow right after its own restart).
+                # Unknown: no previous snapshot, the volume did not advance, |dc| > dv (a tiny tolerance), or a
+                # negative trade-count step. A known minute always has 0 <= buy, sell and buy + sell = dv.
+                eps = 1e-6
+                known = (dv > 0) & (buy >= -eps) & (sell >= -eps) & (nt >= 0) & ~np.isnan(dv)
+                buy = np.clip(buy, 0, None)
+                sell = np.clip(sell, 0, None)
+                if self.m_ntrd is None:
+                    nt = known.astype(float)                        # the stated fallback: the minutes that traded
+                else:
+                    nt = np.where(known, nt, 0.0)
+                a = self._flow_cache[k] = {"ts": ts, "buy": buy, "sell": sell, "n": nt, "known": known,
+                                           "approx": self.m_ntrd is None}
+            j = int(np.searchsorted(a["ts"], minute, side="right")) - 1
+            if j < 0 or j <= self._flow_done.get(k, -1):
+                continue                                               # already fed (or none recorded by then)
+            self._flow_done[k] = j
+            if not a["known"][j]:
+                continue                                               # an unknown minute (a restart reset): nothing is fed for it
+            out[k] = (int(a["ts"][j]) - 60, float(a["buy"][j]), float(a["sell"][j]), int(a["n"][j]), a["approx"])
+        return out
+
     def cp(self, key, sym=None):
         """The previous session's close: the daily history of that morning (indices, stocks), else the previous
         recorded day's last price (futures, options, VIX)."""
@@ -287,15 +357,97 @@ class Recording:
         return None
 
     def chain(self, sym, expiry: str, ts):
+        expiry = str(expiry)[:10]                       # 3.77: a caller may pass a date or its string
         snaps = self.c_snaps.get((sym, expiry))
-        if snaps is None:
-            return None, []
-        j = int(np.searchsorted(snaps, ts, side="right")) - 1
-        if j < 0:
-            return None, []
-        t = int(snaps[j])
-        idx = self.c_group.get((sym, expiry, t))
-        return t, ([] if idx is None else self.c.iloc[idx])
+        if snaps is not None:
+            j = int(np.searchsorted(snaps, ts, side="right")) - 1
+            if j >= 0:
+                t = int(snaps[j])
+                idx = self.c_group.get((sym, expiry, t))
+                return t, ([] if idx is None else self.c.iloc[idx])
+        r = self._rebuild_chain(sym, expiry, ts)         # 3.77: before the first recorded chain of the day, the
+        if r is not None:                                # minute quotes carry ltp / bid / ask / oi / IV of the
+            return int(ts), r                             # streamed options - a chain built from them, marked rebuilt
+        return None, []
+
+    def _rebuild_chain(self, sym, expiry: str, ts):
+        """3.77: the chain the scanner asks for, from the minute quotes at or before `ts` (the instruments' strikes,
+        expiry and side from the recorded chains and that day's instrument list). What the minute quotes hold is what
+        they held: ltp, bid, ask, oi and the IV Upstox streamed (not every strike). One rebuild per (symbol, expiry,
+        minute), kept. None when no option of the day's quotes matches."""
+        import pandas as pd
+        minute = int(ts // 60) * 60
+        ck = (sym, str(expiry)[:10], minute)
+        hit = self._rebuild_cache.get(ck)
+        if hit is not None:
+            return hit
+        keys = [k for k, (s, e, st, sd) in self.opt_keys.items() if s == sym and str(e)[:10] == str(expiry)[:10]]
+        rows = []
+        for k in keys:
+            idx = self.m_by_key.get(k)
+            if idx is None or not len(idx):
+                continue
+            j = int(np.searchsorted(self.m_ts[idx], ts, side="right")) - 1
+            if j < 0:
+                continue
+            p = idx[j]
+            ltp, bid, ask, oi, iv = (float(x) for x in self.m_val[p, [COLS.index(c) for c in ("ltp", "bid", "ask", "oi", "iv")]])
+            if ltp != ltp or ltp <= 0:
+                continue
+            s_, e_, st_, sd_ = self.opt_keys[k]
+            iv = iv if iv == iv and iv > 0 else None
+            iv = None if iv is None else (iv * 100 if iv < 3 else iv)        # as the recorded chains' iv: percent
+            rows.append({"ts": minute, "sym": sym, "expiry": str(e_)[:10], "spot": None, "strike": st_, "side": sd_,
+                         "key": k, "ltp": ltp, "bid": bid if bid == bid and bid > 0 else None,
+                         "ask": ask if ask == ask and ask > 0 else None,
+                         "oi": oi if oi == oi else None, "oi_chg": None, "vol": None,
+                         "iv": iv, "delta": None, "rebuilt": 1})
+        out = None
+        if rows:
+            out = pd.DataFrame(rows).sort_values("strike")
+            sp = self.bar_at(sym, ts)          # the day's own 1-minute candle of the underlying (the spot)
+            spot = sp[0] if sp else None
+            if spot is not None:
+                out["spot"] = spot
+        self._rebuild_cache[ck] = out
+        return out
+
+    @property
+    def opt_keys(self):
+        """3.77: every option key the day knows -> (underlying symbol, expiry, strike, side): the recorded chains
+        first, then that day's instrument list (keys the recorded chains never held)."""
+        hit = getattr(self, "_opt_keys", None)
+        if hit is None:
+            hit = self._opt_keys = {}
+            for r in self.c.drop_duplicates("key").itertuples(index=False):
+                if r.key and r.sym and r.strike:
+                    hit[str(r.key)] = (r.sym, r.expiry, float(r.strike), str(r.side))
+            try:
+                f = self._instruments_file()
+                if f:
+                    import gzip as _gz
+                    from . import universe as _U
+                    for r in json.load(_gz.open(f)):
+                        if r.get("segment") != "NSE_FO" or r.get("instrument_type") not in ("CE", "PE"):
+                            continue
+                        sym = r.get("underlying_symbol")
+                        e = _U._date(r["expiry"])
+                        if not sym or e < self.d:
+                            continue
+                        k = str(r.get("instrument_key"))
+                        if k and k not in hit:
+                            hit[k] = (sym, e.isoformat(), float(r.get("strike_price") or 0), r["instrument_type"])
+            except Exception:
+                pass
+        return hit
+
+    def _instruments_file(self):
+        d = self.data_dir / "instruments"
+        fs = sorted(d.glob("NSE_*.json.gz"))
+        if not fs:
+            return None
+        after = [f for f in fs if f.name[4:14] >= self.day]
+        return after[0] if after else fs[-1]
 
     def history_bars(self, sym, frm: dt.date, to: dt.date) -> list:
         """Earlier recorded days' 1-minute candles of `sym` (from frm to `to`, before the replayed day)."""
@@ -422,7 +574,8 @@ class RecordingREST:
         by = {}
         for r in rows.itertuples(index=False):
             by.setdefault(float(r.strike), {})[r.side] = r
-        spot = float(rows["spot"].iloc[0]) if "spot" in rows else None
+        sp0 = rows["spot"].iloc[0] if "spot" in rows else None
+        spot = float(sp0) if sp0 == sp0 and sp0 else None        # 3.77: a rebuilt early chain may not carry a spot yet
         out = []
         for k in sorted(by):
             row = {"expiry": str(expiry), "strike_price": k, "underlying_key": underlying_key, "underlying_spot_price": spot}

@@ -49,7 +49,8 @@ DEFAULT = {"on": True, "per_night": 2, "per_weekend_night": 6, "speed": 30, "sto
            "pattern_keys": ["size", "gap"], "gap_edges": [-0.6, -0.2, 0.2, 0.6], "vix_edges": [14, 17],
            "trim_tables": ["alerts", "outcomes", "paper", "strat_trades", "plan_outcomes", "trial_alerts", "nextcandle",
                            "candlecast", "line_touches", "mind_reads"],
-           "snapshot": [], "ai_ideas": 5, "ai_keep": 200, "luck_min_days": 5, "luck_p": 0.05}
+           "snapshot": [], "ai_ideas": 5, "ai_keep": 200, "luck_min_days": 5, "luck_p": 0.05,
+           "fidelity_min_match_pct": 90, "fidelity_max_pnl_gap_pct": 15, "redo_before_version": "3.77"}   # 3.77: the day's fidelity bar (bullets)
 
 
 def cfg() -> dict:
@@ -78,14 +79,63 @@ def done_days(data_dir) -> dict:
 
 
 def pending(data_dir, c: dict | None = None, today: dt.date | None = None) -> list:
-    """Replayable days not done yet: the unseen ones (with a snapshot) newest first, then the rest oldest first."""
+    """Replayable days not done yet: the unseen ones (with a snapshot) newest first, then the rest oldest first.
+    3.77: a saved result from an older app version - or one without its fidelity key - is NOT done: the day is
+    replayed again with the current code (its old file is stashed first, run_day)."""
     from live import replay as RP, snapshots as SN
     today = today or dt.datetime.now(IST).date()
-    done = {d: r for d, r in done_days(data_dir).items() if "trades" in r}   # 3.70: a day without its trades again once
+    c = c or cfg()
+    done = {d: r for d, r in done_days(data_dir).items()
+            if "trades" in r and _done_enough(r, c)}                  # 3.70: a day without its trades again once
     days = [d["day"] for d in RP.days(data_dir, today) if d["day"] not in done and d["day"] < today.isoformat()]
     snap = sorted([d for d in days if SN.has(data_dir, d)], reverse=True)
     rest = sorted(d for d in days if d not in snap)
     return snap + rest
+
+
+def _vparts(v) -> tuple:
+    """The dotted app version as numbers (3.73 -> (3, 73)); a '?' or missing version is the empty tuple (oldest)."""
+    try:
+        return tuple(int(p) for p in str(v).split(".") if p)
+    except (ValueError, AttributeError):
+        return ()
+
+
+def _done_enough(r: dict, c: dict) -> bool:
+    """3.77: is this saved result good enough, or must the day be replayed with the current code?
+    A day needs its fidelity key AND a version at least redo_before_version (the two fidelity fixes - the day's own
+    order flow and the rebuilt early chains - changed what a replay does, so an older replay of the same day does not
+    count)."""
+    if "fidelity" not in r:
+        return False
+    fid = r["fidelity"]
+    if isinstance(fid, dict) and fid.get("error"):                  # a day whose fidelity could not be scored (3.77: the
+        return False                                                 # scoring bug must not lose the day, and the next redo re-scores it)
+    req = str(c.get("redo_before_version") or "").strip()
+    if not req:
+        return True
+    cur, need = _vparts(r.get("version")), _vparts(req)
+    return bool(cur) and cur >= need
+
+
+def _stash_old_result(data_dir: Path, day: str, c: dict) -> None:
+    """3.77: before a day is replayed again, MOVE its stale saved result to data/replay_lab/before_<v>/ - kept, never
+    deleted (an experiment is kept, not overwritten)."""
+    f = Path(data_dir) / DIR / f"{day}.json"
+    if not f.exists():
+        return
+    try:
+        r = json.loads(f.read_text())
+    except Exception:
+        return
+    if _done_enough(r, c):
+        return
+    keep = Path(data_dir) / DIR / ("before_" + str(c.get("redo_before_version") or "old"))
+    keep.mkdir(parents=True, exist_ok=True)
+    dest = keep / f.name
+    if dest.exists():                                              # a redo of a redo: keep both, name the older one by its version
+        dest = keep / f"{day}_v{str(r.get('version') or '?').replace('.', '_')}.json"
+    f.rename(dest)
 
 
 def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
@@ -101,6 +151,16 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
     RC._prepare(Path(data_dir), work)
     db = work / "data" / "live.db"
     con = sqlite3.connect(db)
+    con.row_factory = sqlite3.Row
+    live_paper = []
+    try:
+        # 3.77: the LIVE day's five paper accounts (the fidelity's "what actually happened"), read before the trim below
+        # wipes this day's rows - the replay must not see them. Never the real live.db, only this cut copy.
+        live_paper = [dict(r) for r in con.execute(
+            "SELECT source, sym, side, dir, entry_ts, exit_ts, net, reason, status FROM paper "
+            "WHERE day=? AND source LIKE 'upstox%' AND net IS NOT NULL ORDER BY entry_ts", (day,))]
+    except Exception:
+        live_paper = []
     cut = {}
     try:
         for t in c.get("trim_tables") or []:
@@ -122,7 +182,8 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
             if f.relative_to(work / "data").as_posix() not in keep:
                 f.unlink()
     return {"unseen": bool(files), "models": f"the snapshot of {day} morning ({len(files)} files)" if files
-            else "today's models (rehearsal: not a fair test)", "cut_rows": int(sum(cut.values()))}
+            else "today's models (rehearsal: not a fair test)", "cut_rows": int(sum(cut.values())),
+            "live_paper": live_paper}
 
 
 def _bucket(x, edges, names):
@@ -200,11 +261,82 @@ def _sum(rows: list, xc: dict) -> dict:
     return {k: {n: (round(v) if n != "trades" else v) for n, v in a.items()} for k, a in out.items()}
 
 
+MATCH_S = 120                                          # 3.77: the Phase 1 rule Mandeep accepted - same account, symbol, direction, entry within 2 min
+
+
+def _acct_of(source: str) -> str:
+    return source.split("#", 1)[1] if "#" in source else "main"
+
+
+def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
+    """3.77 (Mandeep, 15 Dec 2026, 1d): does a replayed day reproduce the LIVE day, on its five paper accounts?
+    Trade by trade: same account, symbol and direction, entry within 2 minutes, greedy earliest-first (the Phase 1
+    matcher, which he accepted). The MATCH counts every live trade, voids included - a voided fill still happened live
+    and a faithful replay still takes it. The P&L gap is the money the app actually counts: a void live trade and the
+    replay twin that matched it are left out of it (as with live/badfill.py, a void drops out of every money figure),
+    and it is measured against the day's TOTAL |trade P&L| of the counted live trades - the sum of |net|, not of the
+    net P&L (a flat day would break "percent of net"). Shadow: it is computed and shown, nothing trades on it. The bar
+    is a bullet (fidelity_min_match_pct / fidelity_max_pnl_gap_pct); both directions must pass it."""
+    c = c or cfg()
+    m_s = int(c.get("fidelity_match_s", MATCH_S))
+
+    def _void(r) -> bool:
+        return str(r.get("status") or "").strip().lower() == "void"
+
+    live = [r for r in (live_rows or []) if _acct_of(r.get("source", "")) != "main"]
+    replay = [r for r in (replay_rows or []) if _acct_of(r.get("source", "")) != "main"]
+    accounts = sorted({_acct_of(r["source"]) for r in live} | {_acct_of(r["source"]) for r in replay})
+    per, matched, void_live = {}, 0, 0
+    twin = set()                                   # global replay index of a trade that matched a VOID live trade
+    for a in accounts:
+        L = [r for r in live if _acct_of(r["source"]) == a]
+        R = [(g, r) for g, r in enumerate(replay) if _acct_of(r["source"]) == a]
+        used = [False] * len(R)
+        n = 0
+        for l in L:
+            if _void(l):
+                void_live += 1
+            # j: the trade's position in THIS account's replay list (what used[] indexes); g: its global position
+            # in the whole day's replay (what the void-twin set indexes). A wrong mix of the two is an IndexError.
+            cand = [j for j, (g, r) in enumerate(R) if not used[j] and r["sym"] == l["sym"] and r["dir"] == l["dir"]
+                    and abs(float(r["entry_ts"]) - float(l["entry_ts"])) <= m_s]
+            if cand:
+                best = min(cand, key=lambda j: abs(float(R[j][1]["entry_ts"]) - float(l["entry_ts"])))
+                used[best] = True
+                n += 1
+                if _void(l):
+                    twin.add(R[best][0])
+        matched += n
+        per[a] = {"live": len(L), "replay": len(R), "matched": n}
+    live_money = [r for r in live if not _void(r)]
+    rep_money = [r for g, r in enumerate(replay) if g not in twin]      # a void live twin's replay fill is not counted
+    live_net = sum(float(r["net"] or 0) for r in live_money)
+    rep_net = sum(float(r.get("net") or 0) for r in rep_money)
+    total_abs = sum(abs(float(r["net"] or 0)) for r in live_money)      # the day's total |trade P&L| (the counted live side)
+    gap = abs(rep_net - live_net)
+    lr = 100.0 * matched / len(live) if live else None
+    rp = 100.0 * matched / len(replay) if replay else None
+    both = min(lr, rp) if live and replay else None
+    min_match, max_gap = float(c.get("fidelity_min_match_pct", 90)), float(c.get("fidelity_max_pnl_gap_pct", 15))
+    gap_pct = 100.0 * gap / total_abs if total_abs else (0.0 if gap == 0 else 100.0)
+    out = {"live_trades": len(live), "replay_trades": len(replay), "matched": matched, "void_live": void_live,
+           "live_reproduced_pct": round(lr, 1) if lr is not None else None,
+           "replay_were_live_pct": round(rp, 1) if rp is not None else None,
+           "both_ways_pct": round(both, 1) if both is not None else None,
+           "five_accounts_live_net": int(round(live_net)), "five_accounts_replay_net": int(round(rep_net)),
+           "pnl_gap": int(round(gap)), "pnl_gap_pct": round(gap_pct, 1),
+           "total_abs_pnl": int(round(total_abs)), "per_account": per,
+           "min_match_pct": min_match, "max_gap_pct": max_gap,
+           "pass": bool(both is not None and both >= min_match and gap_pct <= max_gap)}
+    return out
+
+
 def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, deadline: dt.datetime | None = None) -> dict | None:
     data_dir = Path(data_dir)
     work_root = data_dir / DIR / "work"
     work = work_root / day
     t0 = time.time()
+    _stash_old_result(data_dir, day, c)                             # 3.77: a redo moves the stale result first (kept, not deleted)
     prep = prepare(data_dir, day, work, c)
     cmd = [sys.executable, str(ROOT / "tools" / "replay_check.py"), "--one", day, "--out", str(work_root),
            "--speed", str(int(c.get("speed", 30)))]
@@ -246,8 +378,16 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         con.close()
     except Exception:
         pass
+    try:
+        fid = fidelity(prep.get("live_paper") or [],
+                       [t for t in rr.get("paper") or [] if t.get("net") is not None], c)
+    except Exception as e:
+        # 3.77: a replay takes tens of minutes - a scoring bug must never lose the day. The day is saved with
+        # its fidelity marked as an error (the summary skips it; the next redo re-scores it).
+        fid = {"error": f"{type(e).__name__}: {e}"}
+        log(f"Replay Lab: {day} fidelity not scored ({type(e).__name__}: {e}); the day is saved without it")
     out = {"day": day, "version": _version(), "at": time.time(), "seconds": int(time.time() - t0), "status": rr.get("status"),
-           **prep, "alerts": int(alerts), "accounts": {k: {"trades": v["trades"], "net": round(v["net"])} for k, v in acc.items()},
+           **prep, "fidelity": fid, "alerts": int(alerts), "accounts": {k: {"trades": v["trades"], "net": round(v["net"])} for k, v in acc.items()},
            "branches": br, "pattern": day_pattern(data_dir, day, c=c), "trades": trades}
     (data_dir / DIR).mkdir(parents=True, exist_ok=True)
     (data_dir / DIR / f"{day}.json").write_text(json.dumps(out))
@@ -331,7 +471,7 @@ def summarise(days: dict, c: dict | None = None, stacks: list | None = None) -> 
                      "actual": b.get("actual"), "pick": choice, "why": why, "picked": vals.get(choice),
                      "best": max(vals, key=lambda n: vals[n]), "best_value": max(vals.values()),
                      "accounts": r.get("accounts"), "alerts": r.get("alerts"), "version": r.get("version"),
-                     "by_branch": {n: b[n] for n in nm}, "by_stack": sv})
+                     "by_branch": {n: b[n] for n in nm}, "by_stack": sv, "fidelity": r.get("fidelity")})
         hist.append({"day": r["day"], "pattern": r["pattern"], "vals": vals})
 
     def score(rs):
@@ -412,6 +552,18 @@ def build_summary(data_dir, c: dict | None = None) -> dict:
     out = summarise(done_days(data_dir), c, stacks)
     out["stack_errors"] = [{"id": st["id"], "by": st["by"], "why": st["error"]} for st in stacks if st.get("error")]
     out["ai"] = {"asks": load_ideas(data_dir)["asks"][-5:][::-1], "ideas": sum(1 for st in stacks if st["by"] == "AI")}
+    fids = [(r.get("fidelity") or {}) for r in out["rows"]]
+    fids = [f for f in fids if f.get("live_trades")]                # 3.77: the fidelity so far (None before 3.77: skipped)
+    if fids:
+        out["fidelity"] = {
+            "days": len(fids),
+            "pass_days": sum(1 for f in fids if f.get("pass")),
+            "avg_both_pct": round(float(np.mean([f["both_ways_pct"] for f in fids if f.get("both_ways_pct") is not None])), 1),
+            "avg_gap_pct": round(float(np.mean([f["pnl_gap_pct"] for f in fids])), 1),
+            "min_match_pct": fids[0].get("min_match_pct"), "max_gap_pct": fids[0].get("max_gap_pct"),
+        }
+    else:
+        out["fidelity"] = {"days": 0}
     try:
         out["waiting"] = pending(data_dir, c)
     except Exception:
@@ -565,8 +717,12 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
         if r:
             done += 1
             a = (r.get("branches") or {}).get("_all") or {}
+            f = r.get("fidelity") or {}
+            fid = (f" · fidelity {f['matched']}/{f['live_trades']} live reproduced ({f['live_reproduced_pct']}%), "
+                   f"gap {f['pnl_gap_pct']}% ({'pass' if f.get('pass') else 'below the bar'})"
+                   if f.get("live_trades") else " · fidelity: the live day traded nothing")
             log(f"Replay Lab: {day} done in {r['seconds'] // 60} min, {r['alerts']} alerts, five accounts own exits "
-                f"Rs{a.get('actual', 0):,} ({'unseen' if r['unseen'] else 'rehearsal'})")
+                f"Rs{a.get('actual', 0):,} ({'unseen' if r['unseen'] else 'rehearsal'}){fid}")
     s = build_summary(data_dir, c)
     return {"ok": True, "done": done, "days": s["days"], "waiting": len(s.get("waiting") or [])}
 

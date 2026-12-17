@@ -176,7 +176,10 @@ def test_prices_follow_the_candle_and_never_run_ahead_of_the_clock(tmp_path):
     vols = [t["vol"] for _, t in seen["NSE_EQ|AAA"] if "vol" in t]
     assert vols == sorted(vols)                                  # day volume never goes back
     rest = RP.RecordingREST(rec, RP.ReplayClock(DAY, 10), uni)
-    assert rest.option_chain(uni.underlyings["NIFTY"].key, EXP) == []      # 09:15:00: the first chain is 09:15:35
+    t0, frows = rec.chain("NIFTY", EXP, rest.clock.ts())          # 09:15:00: nothing recorded yet (the first chain is 09:15:35)
+    assert t0 == int(rest.clock.ts()) and int(frows["rebuilt"].iloc[0]) == 1   # 3.77: the early chain is a rebuilt one
+    assert (frows["ts"] <= t0).all() and len(frows) == 14         # only minute quotes at or before the clock (7 strikes x 2 sides)
+    assert len(rest.option_chain(uni.underlyings["NIFTY"].key, EXP)) == 7
     rest.clock.set(O + 120)
     ch = rest.option_chain(uni.underlyings["NIFTY"].key, EXP)
     assert len(ch) == 7 and ch[3]["call_options"]["market_data"]["prev_oi"] == 5e4 - 1e3

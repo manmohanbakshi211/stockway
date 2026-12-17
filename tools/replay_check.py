@@ -92,7 +92,7 @@ def run_one(day: str, work: Path, speed: int, books: str | None) -> dict:
     db = sqlite3.connect(d / "live.db")
     db.row_factory = sqlite3.Row
     paper = [dict(r) for r in db.execute(
-        "SELECT source, sym, label, side, kind, entry_ts, exit_ts, entry, exit, peak, lots, net, reason, mode, status "
+        "SELECT source, sym, label, side, dir, kind, entry_ts, exit_ts, entry, exit, peak, lots, net, reason, mode, status "
         "FROM paper WHERE (source='replay' OR source LIKE 'replay#%') AND day=? ORDER BY entry_ts", (day,))]
     out = {"day": day, "seconds": int(time.time() - t0), "status": state, "paper": paper}
     (work / f"{day}.json").write_text(json.dumps(out, default=str))

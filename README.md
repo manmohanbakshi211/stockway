@@ -156,6 +156,68 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.77: replay = live (fidelity): the day's own order flow, trade counts, rebuilt early chains, a bar against its live self (16 Dec 2026)
+
+Phase 1, sub-step 1d (Mandeep, 15 Dec: "replay = live"). A replay of a recorded day must reproduce the LIVE day — its
+trades, its P&L — so the Lab's verdicts rest on a fair test. Three gaps kept it from that; all fixed here. Nothing
+changes a live trade, an alert or a default; the fidelity check is shadow (it is shown, nothing trades on it).
+
+- **The day's own order flow in a replay (live/replay.py, live/state.py, live/engine.py):** live order flow is built
+  from every tick (`MarketState._classify`, `analytics.order_flow`); a replay sends only a few price points a minute, so
+  its classified split and `trades_5m` were not the day's flow and its grade-A "order flow with it" check was not the
+  day's. Now a replay feeds, at each completed minute, that day's REAL per-instrument buy / sell split — rebuilt from
+  the recording's per-minute cumulative `vol` and `cvd` (`buy = (Δvol + Δcvd)/2, sell = (Δvol − Δcvd)/2`) — straight into
+  the instrument's flow (`state.feed_recorded_flow`), without re-classifying the synthetic price path (tick
+  classification of the flow keys is switched off, in replay only).
+- **Per-minute trade counts, recorded (live/record.py, live/state.py, rules/vault.json):** the minutes recording now
+  carries `ntrd` (the cumulative count of classified fills, like vol and cvd; a day file started before this gets the
+  column added, older rows stay NULL). From the first session that runs this code (17 Dec, `trade_counts_from`), a
+  replay's trade count is the recording's own. For the older days the stated fallback is "the minutes that traded" and
+  that day's replayed order flow is marked **approximate** (`flow_approx`).
+- **Rebuilt early IV chains (live/replay.py):** the full option chains are swept on a 30-minute cadence, so at 09:15–09:30
+  the scanner's first ask has no recorded chain yet (on 14 Dec: SWIGGY's first at 09:32; BPCL, PIDILITIND, UNOMINDA
+  at 09:43). Before its first recorded snapshot, a replay now REBUILDS the chain the scanner asks for from that day's
+  own per-minute quotes (ltp, bid, ask, OI, IV; strike / expiry / side from the instruments master), flagged
+  `rebuilt` — so the early-IV window is the day's, not empty. Every on-demand chain the live scanner fetches is already
+  recorded (`engine.chain()` → `recorder.chain()`), so from now on the recorded window keeps growing.
+- **The fidelity bar (lab/replaylab.py, rules/replay_lab.json, the Replay Lab page):** every replayed day is checked
+  against its OWN live day, on the five paper accounts — the Phase 1 rule Mandeep accepted: same account, symbol,
+  direction, entry within 2 minutes; **trade match both ways ≥ 90%** (raised from 80 because the two fidelity fixes
+  above went in with it) and the **P&L gap ≤ 15% of that day's total |trade P&L|** (the sum of |net| of the live
+  five-account trades — not of the net P&L, so a flat day cannot break the percent). Shown per day (pass / below the
+  bar) and as a running average on the Replay Lab page. Shadow only.
+- **Void fills stay out of the money (16 Dec, 3.76's badfill):** a trade 3.76 voided (filled at a frozen bid / ask)
+  did happen live, so the MATCH counts it — but the P&L gap leaves the void live trade and its matched replay twin
+  out, as with live/badfill.py ("void drops out of every money figure"). `void_live` in the fidelity dict says how
+  many a day carries. The quote-age check starts 17 Dec, so a replay of the 15/16 Dec days still takes those fills
+  (they are not void in the replay) - the exclusion is on the P&L side only.
+- **Days replayed by an older app are replayed again (`redo_before_version`):** a saved result from an older version
+  (or one without its fidelity key) is not "done" - the day is replayed with the current code, and the old file is
+  MOVED to data/replay_lab/before_3.77/ first (kept, never deleted). The picker, the summary and the AI ideas all
+  read through `pending` / `done_days`, so they see the redone day, not the stale one. The summary skips the days
+  that have no fidelity key yet, so the nightly build never crashes on those - it shows the fidelity so far and
+  fills in the rest as the days get redone.
+- **An app restart in the middle of the day (15 Dec: restarted 12:24) does not become a flow burst (live/replay.py):**
+  the recording's cvd, trade count and cumulative volume restart from 0, so the minute of the restart has an UNKNOWN
+  buy / sell split - a replay feeds NOTHING for that minute (the live engine's flow was empty right after its own
+  restart), and only feeds minutes whose split is sane (0 ≤ buy, sell and buy + sell = that minute's volume).
+- **A scoring bug never loses a replayed day (lab/replaylab.py):** the replay takes tens of minutes, so if the
+  fidelity step itself fails (it did, on 15 Dec, until the matcher's per-account indexing was fixed), the day is
+  still SAVED, with `"fidelity": {"error": ...}`. The summary skips such a day, and it is not "done" - the next redo
+  re-scores it.
+- **Fidelity on the two re-replayed days (the isolated worktree folder, before -> after):** 14 Dec: matched 6/23 ->
+  16/23 (live-reproduced 26.1% -> 69.6%), P&L gap -60,582 -> +47,302 (76.0% of the day's total |trade P&L| - outside
+  the 15% bar). 15 Dec, after the restart-reset guard and the matcher fix: 18/31 live reproduced (58.1%), 18 of the
+  29 replay trades were live (62.1%), P&L gap Rs 6,210 (5.3% of the day's total |trade P&L|). Before the guard it was
+  16/31 matched and a gap of Rs 10,312 (8.9%) - already inside the bar; the guard narrowed it. Neither day reaches the
+  90% two-way trade-match bar yet (the match roughly doubled on both days - the honest state).
+
+Tests: tests/test_replay_fidelity_377.py (the flow rebuild, the rebuilt chain, the fidelity matcher with its void
+handling and the redo check - offline) and the self-check `replay_fidelity_377`. The replay-path changes are
+replay-only, so no Lab rule's backtest moves (lab regression, 16 Dec: 0 of 3862 saved rules differ between 3.76
+and 3.77 on the same bar table; the "468 changed" note in the Mac's own lab_regression is a pre-existing environment
+drift - the same set at 3.75 and 3.77).
+
 ## 3.75: secrets only in the macOS Keychain (15 Dec 2026)
 
 Mandeep, 15 Dec 2026: the app folder will also be opened by another AI session (Claude Code in VS Code through a

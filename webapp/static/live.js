@@ -1560,12 +1560,28 @@ async function pageReplayLab() {
       <div class="table-wrap"><table><thead><tr><th>Every day the same branch</th><th class="r">Five accounts</th></tr></thead><tbody>
       ${fixed.map(([k, x]) => `<tr><td>${nm(k)}</td><td class="r">${rs(x)}</td></tr>`).join("")}</tbody></table></div>`;
   };
+  const R = v.rules || {};
+  /* 3.77: a day's fidelity against its own live day (the five paper accounts: same trades? P&L gap?) - shadow, shown only */
+  const fCell = (r) => {
+    const f = r.fidelity;
+    if (!f || (!f.live_trades && !f.replay_trades)) return `<td class="muted">–</td>`;
+    const tag = f.pass ? `<span class="chip up">pass</span>` : `<span class="chip down">below bar</span>`;
+    return `<td class="small">${f.live_trades ? `${f.matched}/${f.live_trades} live reproduced · ${f.replay_trades ? `${f.matched}/${f.replay_trades} replay were live` : "no replay trades"} (${f.both_ways_pct ?? "–"}%)` : `live traded nothing${f.replay_trades ? ` · ${f.replay_trades} replay trades` : ""}`}<br>
+      <small class="muted">P&L ${rs(f.five_accounts_live_net)} → ${rs(f.five_accounts_replay_net)}, gap ${f.pnl_gap_pct}% (${R.fidelity_min_match_pct ?? 90}% / ${R.fidelity_max_pnl_gap_pct ?? 15}%)</small> ${tag}</td>`;
+  };
   const rows = (v.rows || []).map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}<br><small class="${r.unseen ? "up" : "muted"}">${r.unseen ? "unseen" : "rehearsal"}</small></td>
       <td class="small">${esc((r.pattern || {}).key || "–")}<br><small class="muted">gap ${r.pattern && r.pattern.gap_pct != null ? r.pattern.gap_pct + "%" : "–"} · VIX ${r.pattern && r.pattern.vix_open != null ? r.pattern.vix_open : "–"} · door ${esc((r.pattern || {}).door || "–")}</small></td>
       <td class="r">${r.alerts ?? "–"}<br><small class="muted">${r.trades ?? 0} trades</small></td><td class="r">${rs(r.actual)}</td>
-      <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td></tr>`).join("");
+      <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td>
+      ${fCell(r)}</tr>`).join("");
   const pats = (v.patterns || []).map((p) => `<tr><td>${esc(p.pattern)}</td><td class="r">${p.days}</td><td class="r">${rs(p.actual)}</td><td>${p.best ? `${nm(p.best)} ${rs(p.best_value)}` : "–"}</td></tr>`).join("");
-  const R = v.rules || {};
+  /* 3.77: the fidelity so far across all replayed days (each day checked against its own live day, five accounts) */
+  const fSum = () => {
+    const F = v.fidelity || {};
+    if (!F.days) return "Fidelity vs the live day (the five accounts: same trades, P&L gap): no day checked yet.";
+    return `<b>Fidelity vs the live day</b> (${F.days} days): ${F.pass_days || 0} pass the bar (${esc(String(R.fidelity_min_match_pct ?? 90))}% of trades matched both ways, P&L gap &le; ${esc(String(R.fidelity_max_pnl_gap_pct ?? 15))}% of that day's total |trade P&L|) · average both-ways ${F.avg_both_pct ?? "–"}% · average P&L gap ${F.avg_gap_pct ?? "–"}%. Shadow only: it is shown, nothing trades on it.`;
+  };
+
   /* 3.70: every way (exit shadow branches, written stacks, the AI's stacks) against the own exits, fair days apart */
   const byChip = (b) => `<span class="chip static">${b === "AI" ? "AI" : b === "written" ? "written" : "exit shadow"}</span>`;
   const lk = (L) => L && L.days ? `p ${L.p_adj < 0.001 ? "<0.001" : L.p_adj}<br><small class="muted">${L.days} day${L.days === 1 ? "" : "s"}</small>` : "–";
@@ -1589,8 +1605,9 @@ async function pageReplayLab() {
     <div class="table-wrap"><table><thead><tr><th>Way</th><th class="r">Fair days</th><th class="r">Fair: way</th><th class="r">Luck</th><th>Verdict</th><th class="r">Seen days (in-sample)</th></tr></thead>
     <tbody>${ideaRows || `<tr><td colspan="6" class="muted">No replayed day yet.</td></tr>`}</tbody></table></div>
     <h2>Day by day</h2>
-    <div class="table-wrap"><table><thead><tr><th>Day</th><th>Pattern by 09:45 (${esc((R.pattern_keys || []).join(" · "))})</th><th class="r">Alerts</th><th class="r">Own exits</th><th>Picker's branch</th><th>Best in hindsight</th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="6" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
+    <p class="small">${fSum()}</p>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th>Pattern by 09:45 (${esc((R.pattern_keys || []).join(" · "))})</th><th class="r">Alerts</th><th class="r">Own exits</th><th>Picker's branch</th><th>Best in hindsight</th><th>Fidelity (vs live)</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="7" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
     <h2>By pattern</h2>
     <div class="table-wrap"><table><thead><tr><th>Pattern</th><th class="r">Days</th><th class="r">Own exits</th><th>Best branch so far</th></tr></thead>
     <tbody>${pats || `<tr><td colspan="4" class="muted">No pattern yet.</td></tr>`}</tbody></table></div>

@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[1] / "rules" / "vault.json"
-DEFAULTS = {"stock_chains_every_min": 30, "start": "09:20", "end": "15:20", "max_upstox_share": 0.7, "context_every_min": 5}
+DEFAULTS = {"stock_chains_every_min": 30, "start": "09:20", "end": "15:20", "max_upstox_share": 0.7, "context_every_min": 5,
+            "trade_counts_from": "2026-12-17"}                       # 3.77: since this day the minutes carry 'ntrd'
 PARTS = ("minutes", "metrics", "chains", "news", "context", "candles", "bars", "quality")
 _C: dict = {}
 

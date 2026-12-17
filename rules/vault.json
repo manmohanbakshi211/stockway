@@ -1,9 +1,10 @@
 {
- "about": "Data vault (bullets): what the app records besides the minute-by-minute prices of every streamed instrument. stock_chains_every_min: a full option chain (every strike, both sides: price, bid, ask, OI, volume, IV, delta) for every F&O stock, spread over each interval; index chains are recorded every time the app fetches them (every 3-6 minutes). The sweep only uses spare Upstox calls: it waits whenever more than max_upstox_share of the app's 30-minute Upstox budget is in use, so live prices and your own option-chain views always come first. context_every_min: breadth, sectors, day types, VIX, GIFT Nifty, world markets and the index option facts, saved together. Every headline the app sees is saved as it arrives. All of it lands in data/recordings (one set of files per day, compressed at the close) for backtests.",
+ "about": "Data vault (bullets): what the app records besides the minute-by-minute prices of every streamed instrument. stock_chains_every_min: a full option chain (every strike, both sides: price, bid, ask, OI, volume, IV, delta) for every F&O stock, spread over each interval; index chains are recorded every time the app fetches them (every 3-6 minutes). The sweep only uses spare Upstox calls: it waits whenever more than max_upstox_share of the app's 30-minute Upstox budget is in use, so live prices and your own option-chain views always come first. context_every_min: breadth, sectors, day types, VIX, GIFT Nifty, world markets and the index option facts, saved together. Every headline the app sees is saved as it arrives. All of it lands in data/recordings (one set of files per day, compressed at the close) for backtests. trade_counts_from: from 18 Dec 2026 the minutes recording also carries, per instrument per minute, how many classified fills have happened by then ('ntrd', cumulative like volume and cvd) - 17 Dec ran the older code, so it has no trade counts. A replay of a day without that column still gets the real per-minute buy / sell split from the recorded volume and cvd, but its trade count is the stated fallback - the number of recorded minutes that traded - and its order flow is marked 'approximate' for the day.",
  "stock_chains_every_min": 30,
  "start": "09:20",
  "end": "15:20",
  "max_upstox_share": 0.7,
  "context_every_min": 5,
+ "trade_counts_from": "2026-12-18",
  "since": "2026-11-04"
 }

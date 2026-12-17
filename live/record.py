@@ -97,7 +97,7 @@ class Recorder:
         with self.lock:
             self.db.executescript("""
             CREATE TABLE IF NOT EXISTS minutes (ts INTEGER, key TEXT, ltp REAL, vol REAL, oi REAL, iv REAL,
-              bid REAL, ask REAL, tbq REAL, tsq REAL, cvd REAL);
+              bid REAL, ask REAL, tbq REAL, tsq REAL, cvd REAL, ntrd REAL);
             CREATE INDEX IF NOT EXISTS minutes_key ON minutes(key, ts);
             -- 3.48: every price after the underlying's close while F&O still trades (the closing auction window)
             CREATE TABLE IF NOT EXISTS after_close (ts INTEGER, key TEXT, ltp REAL, vol REAL, oi REAL, iv REAL,
@@ -115,6 +115,10 @@ class Recorder:
             CREATE TABLE IF NOT EXISTS bars (sym TEXT, t REAL, o REAL, h REAL, l REAL, c REAL, v REAL);
             -- 2.33 data quality guard: bad prints, big moves confirmed, crossed quotes, stale instruments
             CREATE TABLE IF NOT EXISTS quality (ts INTEGER, key TEXT, sym TEXT, kind TEXT, what TEXT, a REAL, b REAL);""")
+            cols = {r[1] for r in self.db.execute("PRAGMA table_info(minutes)")}
+            if "ntrd" not in cols:            # 3.77: a day file started before the trade-count column existed
+                self.db.execute("ALTER TABLE minutes ADD COLUMN ntrd REAL")
+                # older rows keep NULL ntrd -> that day's replayed flow is "approximate" (the stated fallback)
             self.db.commit()
         self.rows = 0
         self.counts = {"chains": 0, "chain_rows": 0, "news": 0, "context": 0, "candles": 0, "bars": 0}
@@ -126,11 +130,11 @@ class Recorder:
         if not self.in_window(ts):
             return
         with state.lock:
-            rows = [(ts, i.key, i.ltp, i.vol, i.oi, i.iv, i.bid, i.ask, i.tbq, i.tsq, i.cvd)
+            rows = [(ts, i.key, i.ltp, i.vol, i.oi, i.iv, i.bid, i.ask, i.tbq, i.tsq, i.cvd, getattr(i, "ntrd", None))
                     for i in state.insts.values() if i.ltp]
         mrows = [(ts, s, json.dumps(slim(m), default=str)) for s, m in metrics.items()]
         with self.lock:
-            self.db.executemany("INSERT INTO minutes VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+            self.db.executemany("INSERT INTO minutes VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             self.db.executemany("INSERT INTO metrics VALUES (?,?,?)", mrows)
             self.db.commit()
         self.rows += len(rows)

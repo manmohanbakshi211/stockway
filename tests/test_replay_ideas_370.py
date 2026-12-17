@@ -182,7 +182,8 @@ def test_a_day_replayed_before_its_trades_were_kept_runs_again(tmp_path, monkeyp
     from live import replay as RP
     (tmp_path / RL.DIR).mkdir()
     (tmp_path / RL.DIR / "2026-12-11.json").write_text(json.dumps({"day": "2026-12-11", "branches": {}}))   # 3.69 file
-    (tmp_path / RL.DIR / "2026-12-12.json").write_text(json.dumps({"day": "2026-12-12", "branches": {}, "trades": []}))
+    (tmp_path / RL.DIR / "2026-12-12.json").write_text(json.dumps(
+        {"day": "2026-12-12", "branches": {}, "trades": [], "fidelity": {}, "version": "3.77"}))   # done: fidelity key + the current version
     monkeypatch.setattr(RP, "days", lambda d, today=None: [{"day": "2026-12-11"}, {"day": "2026-12-12"}])
     assert RL.pending(tmp_path, today=dt.date(2026, 12, 14)) == ["2026-12-11"]
 

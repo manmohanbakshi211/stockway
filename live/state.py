@@ -9,9 +9,9 @@ import time
 class Inst:
     __slots__ = ("key", "ltp", "cp", "vol", "oi", "iv", "atp", "bid", "ask", "bidq", "askq", "tbq", "tsq",
                  "delta", "gamma", "theta", "vega", "day_o", "day_h", "day_l", "base_oi", "prev_oi", "ltq",
-                 "t", "hist", "ticks", "cvd", "flow", "_side", "_pv", "_pbid", "_pask", "_pltp",
+                 "t", "hist", "ticks", "cvd", "flow", "flow_approx", "ntrd", "_side", "_pv", "_pbid", "_pask", "_pltp",
                  "ltt",                                       # 2.48: the exchange's last-trade time (ms)
-                 "_qt", "_lt")                                # 3.76: when a bid / ask last came, when the price last moved
+                 "_qt", "_lt")                                 # 3.76: when a bid / ask last came, when the price last moved
 
     def __init__(self, key):
         self.key = key
@@ -20,11 +20,17 @@ class Inst:
         self.hist = collections.deque(maxlen=46)   # one (minute, ltp, vol, oi, iv) per minute
         self.ticks = 0
         self.cvd = 0.0                              # cumulative buy minus sell volume (order flow)
+        self.ntrd = 0                               # 3.77: cumulative classified trades so far (the recording's
+        # per-minute trade count; a replay before this column exists falls back to 'the minutes that traded')
         self.flow = collections.deque(maxlen=30)    # [minute, buy_vol, sell_vol, trades] per minute
+        self.flow_approx = False                    # 3.77: True when the flow came from a replay's recorded split,
+        # not classified ticks: the buy / sell volume is the recording's, but the trade count is a stated
+        # fallback (the number of recorded minutes that traded, not separate fills) - see live/replay.py
         self._side = 0
 
     def as_dict(self):
-        return {s: getattr(self, s) for s in self.__slots__ if s not in ("hist", "flow") and not s.startswith("_")}
+        return {s: getattr(self, s) for s in self.__slots__ if s not in ("hist", "flow", "flow_approx", "ntrd")
+                and not s.startswith("_")}
 
     def flow_window(self, minutes: int, now_minute: int):
         b = s = 0.0
@@ -203,6 +209,7 @@ class MarketState:
         side = side or i._side
         if side:
             i.cvd += side * dv
+            i.ntrd += 1                               # 3.77: cumulative classified trades (the recording's trade count)
             if not i.flow or i.flow[-1][0] != minute:
                 i.flow.append([minute, 0.0, 0.0, 0])
             i.flow[-1][1 if side > 0 else 2] += dv
@@ -217,6 +224,23 @@ class MarketState:
         if ltq and px * ltq >= self.print_min_value:
             self.prints.append((now_ts, t["key"], ltq, px, side))
         i._pbid, i._pask, i._pltp = t.get("bid") or i._pbid, t.get("ask") or i._pask, px
+
+    def feed_recorded_flow(self, key: str, minute: int, buy: float, sell: float, trades: int, approx: bool = False):
+        """3.77: put a recorded buy / sell split straight into the instrument's flow, without re-classifying a synthetic
+        price path (a replay only sends a few price points a minute, so its tick split is not the day's real order flow).
+        buy and sell are the day's own volume (the recording's per-minute cumulative volume and cvd); trades is the
+        recorded count, or the stated fallback - the minutes that traded - when the recording predates trade counts,
+        which then marks the flow "approximate" for the day. The instrument's cumulative cvd is already the recording's
+        own (the minute snapshots carry it), so this touches only the per-minute flow. Replay only."""
+        with self.lock:
+            i = self.inst(key)
+            if buy or sell:
+                if not i.flow or i.flow[-1][0] != minute:
+                    i.flow.append([minute, 0.0, 0.0, 0])
+                i.flow[-1][1] += buy
+                i.flow[-1][2] += sell
+                i.flow[-1][3] += trades
+                i.flow_approx = i.flow_approx or approx
 
     def fill_bars(self, sym: str, rows, before: int | None = None) -> int:
         """2.74: earlier candles for an underlying (see Bars.fill)."""

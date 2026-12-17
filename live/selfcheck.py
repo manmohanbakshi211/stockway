@@ -1121,6 +1121,32 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"a warning (System page, Telegram at most every {sc.get('notify_every_min')} min a part); measures only"))
     except Exception as e:
         out.append(_c("speed_guard", "Speed guard", False, f"could not load: {e}"))
+    try:                                             # 3.77: the replay's fidelity - the day's own order flow, trade counts, rebuilt early chains
+        from live import state as _st, record as _rec, replay as _rp, engine as _en76
+        from lab import replaylab as _rl
+        import json as _json
+        vcfg = _json.loads((Path(__file__).resolve().parents[1] / "rules" / "vault.json").read_text())
+        rcfg = _json.loads((Path(__file__).resolve().parents[1] / "rules" / "replay_lab.json").read_text())
+        ok76 = ("feed_recorded_flow" in dir(_st.MarketState)
+                and "ntrd" in _st.Inst.__slots__ and "i.ntrd += 1" in inspect.getsource(_st.MarketState._classify)
+                and "ALTER TABLE minutes ADD COLUMN ntrd REAL" in inspect.getsource(_rec.Recorder.__init__)
+                and "ntrd REAL" in inspect.getsource(_rec.Recorder.__init__)
+                and "flow_at" in dir(_rp.Recording) and "_rebuild_chain" in dir(_rp.Recording)
+                and "self.source == \"replay\"" in inspect.getsource(_en76.LiveEngine._loop)      # the flow feed is replay-only
+                and "fidelity" in dir(_rl) and "fidelity_min_match_pct" in rcfg and "fidelity_max_pnl_gap_pct" in rcfg
+                and "trade_counts_from" in vcfg
+                # 3.77 additions: the void-aware fidelity and the stale-day redo
+                and "void_live" in inspect.getsource(_rl.fidelity)
+                and "_done_enough" in dir(_rl) and "_stash_old_result" in dir(_rl) and "redo_before_version" in rcfg)
+        out.append(_c("replay_fidelity_377", "Replay fidelity (3.77): the day's own buy / sell split fed into a replay's order flow, per-minute trade counts recorded, early IV chains rebuilt, a bar on the day against its live self",
+                      ok76,
+                      f"flow from the recording's volume + cvd per completed minute (trade counts recorded from "
+                      f"{vcfg.get('trade_counts_from')}, older days 'approximate' - the minutes that traded); the chain a scanner asks for "
+                      f"before its first recorded snapshot is rebuilt from the minute quotes, flagged 'rebuilt'; each replayed day is "
+                      f"checked against its live day on the five paper accounts: trades matched both ways >= {rcfg.get('fidelity_min_match_pct')}%, "
+                      f"P&L gap <= {rcfg.get('fidelity_max_pnl_gap_pct')}% of that day's total |trade P&L| (Replay Lab page, shadow - it shows, nothing trades on it)"))
+    except Exception as e:
+        out.append(_c("replay_fidelity_377", "Replay fidelity (3.77)", False, f"could not check: {e}"))
     return out
 
 

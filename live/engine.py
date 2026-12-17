@@ -416,6 +416,7 @@ class LiveEngine:
             self.set_status("starting", f"Loading the recorded day {rday}")
             prep = RP.prepare_store(self.store, rday, self.data_dir, self.log)
             rec = RP.Recording(self.data_dir, rday, daily=self.store.get(f"daily:upstox:{rday}"), log=self.log)
+            self._rec = rec                             # 3.77: the day's recording, so the loop feeds its real order flow
             self.clock = RP.ReplayClock(rec.d, speed)
             self.uni = RP.universe_for(self.data_dir, rec, log=self.log)
             self.rest = RP.RecordingREST(rec, self.clock, self.uni)
@@ -516,6 +517,14 @@ class LiveEngine:
         self.inplay, self._inplay_day = {}, None     # 3.27: today's in-play stocks (live/inplay.py), sym -> rank
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
+        if self.source == "replay":
+            # 3.77: a replayed day's order flow is the recording's own buy / sell split (live/replay.py flow_at), not
+            # the synthetic price path's - so the tick classification of those instruments is switched off here; the
+            # split is fed straight into the state at each completed minute (feed_recorded_flow, in _loop)
+            self._flow_keys = self.state.flow_keys
+            self.state.flow_keys = set()
+        else:
+            self._flow_keys = set()
         if getattr(self, "fp", None) is not None:   # 3.12: a stock's own trades; an index's near-month futures
             try:
                 from .footprint import market_map as _fp_market
@@ -1140,6 +1149,11 @@ class LiveEngine:
             minute = int(now.timestamp() // 60) * 60
             if minute != last_minute:
                 self.state.snapshot_minute(minute)
+                if self.source == "replay" and getattr(self, "_rec", None) is not None and self._flow_keys:
+                    try:                                            # 3.77: the recording's own buy / sell split, per minute
+                        self._feed_recorded_flow(minute)
+                    except Exception as e:
+                        self.log(f"Replay flow feed failed: {e}")
                 if last_minute is not None and self.metrics:
                     try:
                         self.recorder.snapshot(minute, self.state, self.metrics, self.record_view)
@@ -1300,6 +1314,16 @@ class LiveEngine:
         if not ses or ses["record_until"] <= ses["close"] or not (ses["close"] <= now < ses["record_until"] + dt.timedelta(minutes=1)):
             return None
         return ses["record_until"]
+
+    def _feed_recorded_flow(self, minute: int):
+        """3.77 (replay only): put the recording's own buy / sell split of the minute just completed straight into the
+        instruments' flow, so the funnel's flow check and the order-flow / absorption alerts read the day's real order
+        flow - not the split the replay's few synthetic price points per minute would classify. Trade counts are the
+        recording's when it carries them ('ntrd'), else the stated fallback (one per minute that traded) and the flow is
+        marked 'approximate' for the day (state.feed_recorded_flow). Nothing else the scanner does changes."""
+        got = self._rec.flow_at(minute, self._flow_keys)
+        for k, (lab, buy, sell, trades, approx) in got.items():
+            self.state.feed_recorded_flow(k, lab, buy, sell, trades, approx)
 
     def _record_after_close(self, now):
         """3.48: once a minute, every instrument's price into the recording's after_close part (no analysis, no alert)."""
