@@ -37,6 +37,21 @@ def static_checks(cfg: dict | None = None) -> list:
     from live import dhandepth
     out.append(_c("dhan_depth_sockets", "Dhan 200-level order book uses at most 5 sockets",
                   "full-depth-api" in dhandepth.URL, "one socket per index future (Nifty, Bank Nifty)"))
+    try:                                                  # 3.85: Dhan the main live feed, Upstox the backup
+        from live import dhanmain as _dm85, feeds as _fd85
+        d85 = _fd85.dhan_cfg()
+        src85 = inspect.getsource(_fd85.FeedRouter)
+        ok85 = "api-feed.dhan.co" in _dm85.URL and 1 <= int(d85.get("connections") or 1) <= 5 \
+            and int(d85.get("max_per_connection") or 0) <= 5000 and "_arbitrate_upstox" in src85 \
+            and "def dhan_healthy" in src85 and "ctx.Process(" in inspect.getsource(_dm85.DhanMainFeed._spawn)
+        out.append(_c("dhan_main_feed", "Dhan is the main live feed (its own process, inside Dhan's 5 connections x 5,000), "
+                                        "Upstox the backup: per instrument the newest trade wins, Upstox carries every "
+                                        "price when Dhan is quiet (3.85)", ok85,
+                      f"{'on' if d85.get('main') else 'off (Upstox only)'} from {d85.get('valid_from')}: "
+                      f"{d85.get('connections')} connections, stocks +-{d85.get('stock_strikes')} and indices "
+                      f"+-{d85.get('index_strikes')} strikes beyond Upstox's budget, quiet after {d85.get('healthy_s')} s"))
+    except Exception as e:
+        out.append(_c("dhan_main_feed", "Dhan main feed", False, f"could not load: {e}"))
     try:                                                  # 3.83: Dhan options feed (shadow): inside Dhan's limits, records only
         from live import dhanfeed as _dfe
         dfc = _dfe.cfg()

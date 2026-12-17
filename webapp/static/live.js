@@ -5138,7 +5138,7 @@ async function pageSystem() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px">
         ${card(up, `<div class="small muted" style="margin-top:6px">Scanner: ${esc(up.scanner || "")}${up.last_tick ? " · last price " + esc(up.last_tick) : ""}${up.streaming ? " · " + up.streaming + " options streaming" : ""}</div>`,
           `<a class="btn primary" href="/upstox/login">Log in with Upstox</a><button class="btn" id="sy-uplogout">Log out</button><a class="btn" href="#/connect">API key &amp; secret</a>`)}
-        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${optFeedLine(dh.options_feed)}</div>
+        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${mainFeedLine(dh.main_feed)}${optFeedLine(dh.options_feed)}</div>
           <div class="form-grid" style="margin-top:10px"><label class="field">Client ID<input id="sy-cid" value="${esc(dh.client_id || "")}" autocomplete="off"></label>
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
             <label class="field">Dhan login PIN<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
@@ -5253,6 +5253,14 @@ function speedBudgets(g) {
     <p class="small muted" style="margin:0 0 6px">Every part of the live path against its time budget, checked every ${g.every_s || 30} s while the market is open; ${g.sustain || 3} slow checks in a row = a warning here and on Telegram${g.saved_day ? ` (shown: the last saved day, ${esc(g.day || "")})` : ""}. The guard only measures: nothing trades on it.</p>
     <div class="table-wrap"><table class="mini"><thead><tr><th>Part</th><th class="r">Now</th><th class="r">95% today</th><th class="r">Worst</th><th class="r">Budget</th><th class="r">Over budget</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${parts ? `<p class="small muted" style="margin:6px 0 0">${parts}</p>` : ""}</div>`;
+}
+
+function mainFeedLine(m) {                        // 3.85: Dhan as the main live feed, Upstox the backup
+  if (!m || m.off) return m && m.rule_on ? "<br>Main live feed: <b>Dhan</b> (starts with the live scanner; Upstox the backup)" : "<br>Main live feed: Upstox only (rules/feeds.json dhan main off)";
+  const f = m.feed || {}, t = m.ticks || {}, c = m.cross || {};
+  const n = (x) => (x || 0).toLocaleString("en-IN");
+  return `<br><b>Main live feed: Dhan</b> ${m.healthy ? `<span class="pill p-up">live</span>` : `<span class="pill p-amber">quiet: Upstox carries the prices</span>`} · ${n(f.instruments)} instruments on ${f.up || 0} of ${f.connections || 0} connections (${n(m.extra_options)} options only on Dhan)${f.last_msg_age != null ? ` · last ${f.last_msg_age} s ago` : ""}${f.error ? ` <span class="down">${esc(f.error)}</span>` : ""}`
+    + `<br>Ticks: Dhan ${n(t.dhan)} · Upstox newer ${n(t.upstox_newer)} · Upstox only ${n(t.upstox_only)} · Upstox held back ${n(t.upstox_dropped)}${c.compared ? ` · Dhan vs Upstox: <b>${c.match_pct}%</b> of ${n(c.compared)} same-second prices agree` : ""}`;
 }
 
 function optFeedLine(f) {                         // 3.83: Dhan options feed (shadow, record only)

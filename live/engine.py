@@ -304,6 +304,7 @@ class LiveEngine:
         self.paper_ver = 0                           # 2.72: bumps when a paper trade opens / closes (pages refresh at once)
         self.windows = {}
         self.opt_subs = set()
+        self.opt_dhan: set = set()                   # 3.85: options only Dhan streams (beyond Upstox's budget)
         self.full_chains = {}
         self.next_chains = {}
         self.chain_cache = {}
@@ -681,7 +682,8 @@ class LiveEngine:
         self.desk.load_plan()
         self._recenter()
         self.set_status("running", f"Live: {len(self.uni.indices)} indices, {len(self.uni.stocks)} stocks, "
-                                   f"{len(self.opt_subs)} options streaming")
+                                   f"{len(self.opt_subs)} options streaming"
+                                   + (f" (+{len(self.opt_dhan)} more on Dhan)" if self.opt_dhan else ""))
         token = self._run_token = object()
         try:                                         # 2.71: price threads get their turn sooner (default 5 ms)
             sw = float((self.cfg().get("live") or {}).get("gil_switch_ms") or 0)
@@ -850,11 +852,35 @@ class LiveEngine:
             up = ProcFeed(tok["access_token"], self._on_ticks, self._feed_status)
         else:
             up = UpstoxFeed(tok["access_token"], self._on_ticks, self._feed_status)
+        dhan, dmap = self._dhan_main()
         return FeedRouter(up, self._on_ticks, self.log, backup_factory=self._kite_backup,
                           state_get=lambda k: self.state.get(k) if self.state is not None else None,
                           is_open=lambda: SESSION.is_open(dt.datetime.now(IST)),
                           by_key=self.uni.by_key if self.uni else {},
-                          mode_fn=lambda: (self.cfg().get("live") or {}).get("feeds_failover"))
+                          mode_fn=lambda: (self.cfg().get("live") or {}).get("feeds_failover"),
+                          dhan=dhan, dhan_map=dmap)
+
+    def _dhan_main(self):
+        """3.85: Dhan as the main live feed (rules/feeds.json "dhan"; Mandeep 18 Dec: "dhan ... main, upstox backup,
+        seedha live"). Returns (DhanMainFeed, key map) or (None, None): no Dhan client id, the rules switch off or
+        before valid_from - then Upstox is the only feed exactly as before."""
+        try:
+            from .feeds import dhan_cfg
+            dc = dhan_cfg()
+            lab = self.cfg().get("lab") or {}
+            today = dt.datetime.now(IST).date().isoformat()
+            if not dc.get("main") or today < str(dc.get("valid_from") or "9999-12-31") or not lab.get("dhan_client_id"):
+                return None, None
+            from lab.dhan_token import latest
+            from .dhanmain import DhanMainFeed, dhan_id
+            ex_tok = dict(getattr(self.uni, "ex_tok", None) or {})
+            imap = dict(dc.get("index_map") or {})
+            feed = DhanMainFeed(lab["dhan_client_id"], latest, None, self.log, n_conn=int(dc.get("connections") or 2),
+                                cap=int(dc.get("max_per_connection") or 4800))
+            return feed, (lambda k: dhan_id(k, ex_tok, imap))
+        except Exception as e:
+            self.log(f"Dhan feed not set up: {e}; prices from Upstox")
+            return None, None
 
     def _kite_backup(self, on_ticks, on_status):
         """The Kite feed and the Upstox key -> Kite token map (called in the router's own thread). Market data only."""
@@ -949,6 +975,39 @@ class LiveEngine:
             self.feed.unsubscribe(sorted(drop))
         self.opt_subs = want
         self.windows = windows
+        if getattr(self.feed, "dhan", None) is not None:      # 3.85: the strikes only Dhan streams
+            try:
+                self.opt_dhan = self._dhan_extra(today, want)
+            except Exception as e:
+                if self._every("dhan_extra_err", 600, clock_time=False):
+                    self.log(f"Dhan option strikes skipped: {e}")
+
+    def _dhan_extra(self, today, want: set) -> set:
+        """3.85: every index +-index_strikes and every F&O stock +-stock_strikes around its price, near expiry, that
+        Upstox's budget left out: streamed by Dhan only (rules/feeds.json "dhan"), indices first, at most max_extra."""
+        from .feeds import dhan_cfg
+        dc = dhan_cfg()
+        cap = int(dc.get("max_extra") or 3000)
+        extra: set = set()
+        for u in sorted(self.uni.underlyings.values(), key=lambda x: (not x.is_index, x.symbol)):
+            exp = u.near_expiry(today)
+            und = self.state.get(u.key) or (self.state.get(u.fut_key) if u.fut_key else None)
+            spot = und.ltp if und is not None and und.ltp else None
+            if not exp or not spot:
+                continue
+            n = int(dc.get("index_strikes", 12) if u.is_index else dc.get("stock_strikes", 3))
+            for k in atm_window(u.strikes(exp), spot, n):
+                for side in ("CE", "PE"):
+                    o = u.chains.get(exp, {}).get(k, {}).get(side)
+                    if o is not None and o.key not in want:
+                        if len(extra) >= cap:
+                            return self._set_dhan_extra(extra)
+                        extra.add(o.key)
+        return self._set_dhan_extra(extra)
+
+    def _set_dhan_extra(self, extra: set) -> set:
+        self.feed.set_dhan_extra(extra)
+        return extra
 
     def _paper_watch(self, token):
         """2.71 (Mandeep: paper trading caught price moves slowly): the open paper trades of every account are checked
@@ -2682,8 +2741,9 @@ class LiveEngine:
         hold = now.timestamp() + int(float(c.get("keep_min") or 15)) * 60
         stream = {k: e for k, e in (getattr(self, "_alert_stream_holds", None) or {}).items() if e > now.timestamp()}
         self._alert_stream_holds = stream
-        if key in self.opt_subs:
-            stream[key] = hold                                # already streaming: keep it for the whole window
+        if key in self.opt_subs or (key in (getattr(self, "opt_dhan", None) or ())
+                                    and getattr(self.feed, "dhan_healthy", lambda: False)()):
+            stream[key] = hold                                # already streaming (3.85: or Dhan streams it): keep it
             return
         if len(stream) >= int(c.get("max_extra") or 12):
             return                                             # 3.79: at most max_extra alert options kept at once
@@ -2788,6 +2848,8 @@ class LiveEngine:
         connection, recorded to data/dhanfeed/<day>/, read by nothing that alerts or trades. Real market only."""
         if is_practice(self.source) or self.dhanfeed is not None:
             return
+        if getattr(self.feed, "dhan", None) is not None:
+            return                                       # 3.85: Dhan is the main feed - the shadow's comparison is in it
         try:
             from . import dhanfeed as _df
             c = _df.cfg()

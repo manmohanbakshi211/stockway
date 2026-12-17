@@ -48,10 +48,17 @@ def test_token_changes_go_through_the_keeper():
 
 
 def test_one_live_price_feed():
-    """Live prices come only from Upstox (or the simulator): no Dhan market feed in the scanner. 2.52: Kite joins only
-    through the one feed router (live/feeds.py) as a backup / cross-check, and only live/kite.py talks to Kite."""
+    """Live prices come through ONE feed router (live/feeds.py). 2.52: Kite joins only through it as a backup /
+    cross-check, and only live/kite.py talks to Kite. 3.85 (Mandeep: "dhan ... main, upstox backup"): Dhan's Live
+    Market Feed is the main feed, created once by the engine and handed to the router; only live/dhanmain.py and the
+    3.83 shadow (live/dhanfeed.py, skipped while Dhan is the main feed) open it, within Dhan's 5 connections."""
     s = (ROOT / "live" / "engine.py").read_text()
-    assert "api-feed.dhan.co" not in s and "DhanFeed" not in s
+    assert "api-feed.dhan.co" not in s and s.count("DhanMainFeed(") == 1 and "dhan=dhan, dhan_map=dmap" in s
+    import json as _json
+    d = _json.loads((ROOT / "rules" / "feeds.json").read_text())["dhan"]
+    sh = _json.loads((ROOT / "rules" / "dhan_feed.json").read_text())
+    assert 1 <= int(d["connections"]) <= 5 and int(d["max_per_connection"]) <= 5000
+    assert int(d["connections"]) + int(sh.get("connections") or 1) <= 5      # even if both ran, inside Dhan's 5
     assert s.count("FeedRouter(") == 1 and s.count("UpstoxFeed(") == 1 and "KiteFeed(" in s
     assert "ws.kite.trade" not in s and "api.kite.trade" not in s
     offenders = [p.name for p, t in _code() if ("ws.kite.trade" in t or "api.kite.trade" in t) and p.name != "kite.py"]
@@ -70,7 +77,7 @@ def test_dhan_options_feed_is_a_shadow_inside_dhans_limits():
     assert eng.count("DhanOptionFeed(") == 1 and "api-feed.dhan.co" not in eng
     src = (ROOT / "live" / "dhanfeed.py").read_text()
     assert "state.apply" not in src and ".ltp =" not in src and "setattr(" not in src
-    offenders = [p.name for p, t in _code() if "api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "selfcheck.py")]
+    offenders = [p.name for p, t in _code() if "api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "dhanmain.py", "selfcheck.py")]
     assert not offenders, offenders
 
 

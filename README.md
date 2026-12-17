@@ -156,6 +156,39 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.85: Dhan is the main live price feed, Upstox the backup (18 Dec 2026)
+
+Mandeep, 18 Dec (asked: trial first or live?): "jo dhan se aa rha hai vo sab main karo or upstox wala backup mein
+rakho. aur seedha live karo". Upstox streams ~1,900 options (its 2,000 limit): most F&O stocks had only their ATM call
+and put live. Dhan's Live Market Feed (Data API Pro, paid till 06 Jan 2027) allows 5 connections x 5,000 instruments.
+
+- **live/dhanmain.py (gun):** Dhan's Live Market Feed in its own process (like the Upstox feed since 2.71): 2
+  connections (rules/feeds.json `dhan.connections`), subscriptions 100 a message, each connection filled to at most
+  4,800, never past it. Indices stream in ticker mode, stocks / futures / options in full mode (price, last trade
+  quantity and time, volume, OI, average price, buy / sell quantity, best bid / ask, day range). Packets become the
+  app's own ticks (the Upstox fields), keyed by the Upstox key: an NSE_FO / NSE_EQ key's exchange token is Dhan's id
+  (checked: NSE_FO|144259 RELIANCE 29 Dec 1300 CE = Dhan 144259, RELIANCE 2885 = 2885); indices from the rules' index
+  map (Dhan ids 13 Nifty, 25 Bank Nifty, 27 Fin Nifty, 442 Midcap Select, 21 VIX, 38 Next 50, 51 Sensex). Dhan's trade
+  time is read as UTC or Indian-time epoch from the session's first prices; until then its ticks carry no trade time.
+  A fatal disconnect (no data plan, too many connections, bad client, auth) stops that connection for the day; an
+  expired token reconnects with the renewed one. The token is never logged or shown.
+- **live/feeds.py router:** every subscription goes to Dhan and Upstox; the option strikes Upstox's budget leaves out
+  (every F&O stock +-3, every index +-12, near expiry, at most 3,000) go to Dhan only (engine `_dhan_extra`, every
+  strike-window recenter). Per instrument Dhan's tick reaches the app; Upstox's passes only when Dhan doesn't carry the
+  instrument, has been quiet on it for 30 s, or Upstox shows a newer trade than any applied - prices never go back in
+  time. Upstox's greeks, IV, previous close and day range are added to Dhan's ticks. When the whole Dhan feed sends
+  nothing for 5 s, Upstox carries every price (one log line each way).
+- **Guard (first-day safety net, no trial):** every few seconds Dhan's and Upstox's prices of the same trade second
+  are compared; with 50+ compared and under 90% agreeing, Dhan's prices are set aside (compared only) and Upstox carries
+  every price until they agree again at 97%.
+- What changes for trading: the alert's option and the paper accounts' options now have a live price on far more
+  strikes (before, a stock's non-ATM strike usually had none - "no option quote yet"). Paper only, as always.
+- The 3.83 shadow connection is skipped while Dhan is the main feed (the comparison is in the router). `main: false`
+  in rules/feeds.json = Upstox only, exactly as before. System & logins → Dhan shows where the ticks came from and
+  the Dhan vs Upstox agreement.
+- Self-check `dhan_main_feed`; tests `tests/test_dhan_main_385.py` (a local websocket server speaking Dhan's protocol,
+  the real feed process end to end); test_no_clash updated (one router, Dhan main inside its 5 connections).
+
 ## 3.84: Dhan's market movers as a sixth list in the mover-timing shadow (18 Dec 2026)
 
 The 3.80 mover-timing shadow replays five lists after the close (frozen 09:20 in-play, rolling in-play, price-led,

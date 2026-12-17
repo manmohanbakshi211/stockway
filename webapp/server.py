@@ -1838,10 +1838,26 @@ def _warm_views():
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+def _dhan_main_view(e):
+    """3.85: Dhan as the main live feed (live/feeds.py router + live/dhanmain.py): health, instruments, where ticks came
+    from, Dhan vs Upstox cross-check. None when Upstox is the only feed."""
+    try:
+        f = getattr(e, "feed", None)
+        v = (f.view() or {}).get("dhan") if f is not None and hasattr(f, "view") else None
+        if v:
+            return v
+        from live.feeds import dhan_cfg
+        return {"off": True, "rule_on": bool(dhan_cfg().get("main"))}
+    except Exception:
+        return None
+
+
 # ---- System page: every connection, what it is for, its health, all logins, and the no-clash checks
 APP_STARTED = time.time()
 ROLES = {
-    "upstox": ["Live prices of indices, 218 F&O stocks and ~1,900 options (the live scanner, alerts, paper trades)",
+    "upstox": ["3.85: the BACKUP live feed (Dhan is the main one): live prices of indices, 218 F&O stocks and ~1,900 "
+               "options, and the option greeks / IV added to Dhan's prices; carries every price when Dhan goes quiet",
+               "Live prices of indices, 218 F&O stocks and ~1,900 options (the live scanner, alerts, paper trades)",
                "Option chains, today's instrument list, 1-year daily candles",
                "3.79: when a directional alert with an option idea fires, that option is subscribed to this stream "
                "and seeded in the background, then kept for 15 minutes (rules/alert_stream.json) - at most 12 alert "
@@ -1849,7 +1865,10 @@ ROLES = {
                "holds it live on its own)",
                "Data vault (2.31): a full option chain of every F&O stock every 30 minutes, only with spare calls",
                "Login: once a day (Upstox rule)"],
-    "dhan": ["200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",
+    "dhan": ["3.85: the MAIN live price feed (rules/feeds.json dhan): Live Market Feed in its own process, 2 of Dhan's 5 "
+             "connections (5,000 instruments each) - every index, F&O stock, future and the options Upstox streams, plus "
+             "every stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out; Upstox is the backup",
+             "200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",
              "3.83: options feed in shadow (rules/dhan_feed.json): one Live Market Feed connection (Dhan allows 5 x 5,000 "
              "instruments) streams every F&O stock's strikes +-3 and the indices' +-12, near expiry, and records them with "
              "Upstox's quote next to them (data/dhanfeed/); nothing alerts or trades on it",
@@ -1946,6 +1965,7 @@ def system_view():
                      depth={k: v for k, v in (dp.status.items() if dp else [])},
                      news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
                      options_feed=(e.dhanfeed.view() if getattr(e, "dhanfeed", None) is not None else None),   # 3.83 shadow
+                     main_feed=_dhan_main_view(e),                                                            # 3.85
                      intel_errors=dict(getattr(intel, "errors", {}) or {}) if intel else {}))
     # Claude
     ai = e.ai
