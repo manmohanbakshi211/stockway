@@ -108,7 +108,11 @@ def test_run_keeps_to_the_night(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(RL, "run_day", lambda dd, day, c, log, stop, deadline: seen.append(day) or None)
     monkeypatch.setattr(RL, "pending", lambda dd, c=None, today=None: ["2026-12-14", "2026-12-15", "2026-12-16"])
-    wed = dt.datetime(2026, 12, 16, 22, 0, tzinfo=IST)
+    # 17 Dec 2026: a fixed date (16 Dec 22:00) broke this test once the real clock passed its 08:15 deadline - run()
+    # measures the time left against the real clock. The night is now the next Mon-Thu 22:00 still ahead of the clock.
+    wed = dt.datetime.now(IST).replace(hour=22, minute=0, second=0, microsecond=0)
+    while wed <= dt.datetime.now(IST) or wed.weekday() >= 4:
+        wed += dt.timedelta(days=1)
     RL.run(tmp_path, log=lambda m: None, now=wed)
     assert seen == ["2026-12-14", "2026-12-15"]                              # per_night 2 on a weekday
     seen.clear()
