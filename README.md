@@ -156,6 +156,40 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.80: a shadow that lists the day's movers earlier (18 Dec 2026)
+
+The in-play list is picked once at 09:20 and frozen for the day. The recorded-day research (data/archive/fable_p2,
+sent 18 Dec) replayed the recorded days and found two ways to list the day's big movers clearly earlier, so this
+records them **in shadow** — no live list, alert, paper account or default changes; the switch is a later,
+Mandeep-approved change, champion vs challenger:
+
+- **rolling refresh (c):** recompute the 09:20 in-play formula on a rolling cadence instead of once. 09:20-only
+  listed ~1.75 of the day's top-10 movers; rolling every 15 min listed ~8.2.
+- **a price-led source (i):** top stocks by |return over the last 30 min|, at any volume. A volume-led / heat-led
+  list is blind to ~1 in 4 of the day's big moves (27.7% ran on ≤1.2× volume); a price-led list adds them. It raised
+  the share of the day's top movers noticed to a break from 0.77 to 0.94.
+
+A quiet in-play name (ii) was a wash, so it is not recorded; volume is **not** a filter.
+
+- **live/mover_shadow.py (gun, after the close):** for each recorded day, replay minute by minute and record, against
+  five lists — the frozen 09:20 in-play list (the yardstick), the in-play formula rolling, a price-led list, and the
+  nazar base with and without that source — when each first listed each of the day's top movers, how much of the move
+  was left, and which breaks (day high/low, the opening range) it would have noticed in time. Recorded only:
+  `data/mover_shadow/<src>_<day>.json` per day and `data/mover_shadow.json` in all; surfaced on the exit-shadow view.
+  No look-ahead: a bar stamped at minute t is knowable only from t+60.
+- **The bullet (rules/mover_shadow.json, dated from 2026-12-18):** `on`, `top_movers` 10, `inplay_top` 10,
+  `heat_top` 6, `price_top` 6, `rolling_min` 15, `window_min` 30, `tick_min` 5, `lead_min` 5, `min_move_pct` 1
+  (a day whose top name ranged under 1% has no movers: the recorder records nothing for it). Off or missing means
+  the recorder simply does nothing (shadow, no change to any live list).
+- **Wiring (no new connection):** `exitshadow.build_all` runs it after the other after-close shadow tests
+  (opening doors, regime, effort, opening facts, Greek check, then the mover shadow). It reuses the day's own
+  recording — no new feed or API call. Shown on the Paper page's shadow tests (the mover-timing table, five lists ×
+  movers listed per day / start → first listing / breaks noticed in time); the self-check entry is on System & logins.
+
+Tests: tests/test_mover_shadow_380.py (the five lists on a synthetic day; rolling and price-led list the movers
+earlier than the frozen list; no look-ahead; a day with no recording or no movers records nothing; the self-check
+entry and the exit-shadow wiring). Self-check `mover_shadow`.
+
 ## 3.79: a directional alert keeps its option streaming (17 Dec 2026)
 
 When a directional alert with an option idea fires, that option is subscribed to the Upstox option stream right at

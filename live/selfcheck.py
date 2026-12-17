@@ -598,6 +598,28 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{e60.get('z_min')} on {e60.get('tf')}-minute footprint candles; recorded only, nothing traded"))
     except Exception as e:
         out.append(_c("exit_shadow", "Exit shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.80: the mover-timing shadow (recorded only)
+        import inspect as _in80
+        from . import mover_shadow as _mv80, exitshadow as _xs80
+        mv80 = _mv80.cfg()
+        xs80 = inspect.getsource(_xs80.build_all)
+        lv80 = (Path(__file__).resolve().parents[1] / "webapp" / "live_api.py").read_text()
+        ok80 = bool(mv80.get("on")) and int(mv80.get("top_movers", 0)) > 0 and int(mv80.get("inplay_top", 0)) > 0 \
+            and int(mv80.get("price_top", 0)) > 0 and int(mv80.get("window_min", 0)) > 0 and int(mv80.get("lead_min", 0)) > 0 \
+            and mv80.get("valid_from") \
+            and '("Mover shadow", _mv.build)' in xs80 and '"movers": MV.summary(dd)' in lv80 \
+            and "def day_replay" in inspect.getsource(_mv80) and "def inplay_top" in inspect.getsource(_mv80)
+        out.append(_c("mover_shadow", "Mover-timing shadow: the day's top movers replayed minute by minute against five lists - "
+                                     "the frozen 09:20 in-play list (yardstick), the in-play formula on a rolling refresh, a "
+                                     "price-led list at any volume, and the nazar base with and without that source - recording "
+                                     "when each first listed each mover and which breaks it would have noticed in time (3.80)",
+                      ok80,
+                      f"{mv80.get('top_movers')} movers, in-play {mv80.get('inplay_top')} / heat {mv80.get('heat_top')} / "
+                      f"price {mv80.get('price_top')}; rolling refresh {mv80.get('rolling_min')} min, price window "
+                      f"{mv80.get('window_min')} min, noticed {mv80.get('lead_min')} min before a break; recorded only, "
+                      f"nothing traded; the switch is a later, approved change"))
+    except Exception as e:
+        out.append(_c("mover_shadow", "Mover-timing shadow", False, f"could not load: {e}"))
     try:                                                  # 3.69: Replay Lab and the morning model snapshots
         import inspect as _in69
         from lab import replaylab as _rl69, proc as _pr69

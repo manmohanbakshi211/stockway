@@ -1483,8 +1483,9 @@ function exitShadow(x) {
       ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days} day${a.days === 1 ? "" : "s"}</small></td>`).join("")}</tr>`).join("");
   return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
     ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
-    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json.</p>
+    <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json, rules/mover_shadow.json.</p>
     ${entryShadow(x, bk)}
+    ${moverShadow(x)}
     <p class="small">The day reads (opening doors, regime, opening size, effort vs result) are on <a href="#/dayread">Day read &gt; Today</a>.</p></details>`;
 }
 
@@ -1509,6 +1510,32 @@ function entryShadow(x, bk) {
     <p class="note">Same trades, nothing traded. Each way's top number: bought where that way buys (the option's recorded ask), then the main account's trail exit, to compare with "Real entry, trailed": only the entry differs. 2 / 5 min later: the ask that many minutes after the real buy. 1-min close past the level: the first 1-minute candle of the stock / index that closes past the alert's level its way within 5 minutes, else no trade. Retest: after a 1-minute close at least 0.15% past the level, the price comes back to it and a 1-minute candle closes past it its way, within 15 minutes; a close back through it, or no retest, means no trade. Limit 5% lower: a buy 5% below the price paid, filled if the ask reaches it within 10 minutes. For the two filters, "keeps" is the real result (own exit) of the trades they would have taken. Rules: rules/exit_shadow.json (entries).</p>`;
 }
 
+
+
+/* 3.80 mover-timing shadow (live/mover_shadow.py): the day's top movers replayed against five lists, recorded only -
+   when each first listed each mover and which breaks it would have noticed in time. Nothing trades; the switch to a
+   live rolling in-play refresh and/or the price-led nazar source is a later, approved change (champion vs challenger). */
+function moverShadow(x) {
+  const m = x.movers || {};
+  if (!m.days) return "";
+  const V = [
+    ["inplay_static", "In-play, frozen 09:20 (today's list)"],
+    ["inplay_rolling", "In-play on a rolling refresh"],
+    ["price_led", "Price-led (top 30-min move, any volume)"],
+    ["nazar_base", "Nazar base (09:20 in-play + heat movers)"],
+    ["nazar_priceled", "Nazar base + price-led source"],
+  ];
+  const pct = (v) => v == null ? "–" : `${(v * 100).toFixed(0)}%`;
+  const rows = V.map(([k, label]) => {
+    const v = m[k] || {};
+    return `<tr><td>${label}</td><td class="r">${v.movers_listed_per_day != null ? v.movers_listed_per_day : "–"} of 10</td>
+      <td class="r">${v.mean_minutes_start_to_listing != null ? (v.mean_minutes_start_to_listing > 0 ? "+" : "") + v.mean_minutes_start_to_listing + " min" : "–"}</td>
+      <td class="r">${pct(v.breaks_noticed_share)} <small class="muted">(${v.breaks_noticed || 0} of ${v.breaks_total || 0})</small></td></tr>`;
+  }).join("");
+  return `<h3>Mover-timing shadow ${m.made ? `<span class="muted small">· ${esc(m.days)} recorded days · made ${esc(madeAt(m.made))}</span>` : ""}</h3>
+    <p class="small muted">How much earlier a list that is <b>refreshed</b> (or led by price, at any volume) catches the day's top-10 movers, against the frozen 09:20 list. "Breaks noticed" = the list already held the stock ≥5 min before it broke its day high/low or its opening range. Recorded only: nothing trades, no live list changes; the switch is a later, approved change. Rules: rules/mover_shadow.json.</p>
+    <div class="table-wrap"><table><thead><tr><th>List</th><th class="r">Movers listed / day</th><th class="r">Start → first listing</th><th class="r">Breaks noticed in time</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
 
 
 /* 3.67 Day read (claude/fit_audit_1213.md items 4-5): the day reads lifted off the Paper card, shared by the Day read page */

@@ -1,0 +1,17 @@
+{
+  "about": "3.80 mover-timing shadow (live/mover_shadow.py, gun; the two 'list the day's movers earlier' ideas the recorded-day research cleared - data/archive/fable_p2/q12_v2.json). After the close, for each recorded day it replays five lists minute by minute from the day's own recording and records WHEN each first listed each of the day's top movers, how much of the move was left, and which breaks (day high/low, the opening range) it would have noticed in time: in-play static (the current frozen 09:20 list - the yardstick), in-play rolling (idea c: the 09:20 formula recomputed on a rolling cadence), price-led (idea i: top stocks by |return over the window| at any volume), the nazar base (the live nazar list's own scoring from rules/nazar.json - 09:20 in-play, heat movers, focus alerts - capped at 15), and that base plus the price-led source. The research: 09:20-only listed ~1.75 of the day's top-10 movers, rolling ~8.2; a price-led list raised the share of top movers noticed to a break from 0.77 to 0.94. Recorded only - data/mover_shadow/<src>_<day>.json and data/mover_shadow.json; nothing trades and no live list, alert or paper account changes. A live rolling in-play refresh and/or the price-led nazar source is a later, approved switch, champion vs challenger.",
+  "valid_from": "2026-12-18",
+  "on": true,
+  "top_movers": 10,
+  "inplay_top": 10,
+  "heat_top": 6,
+  "price_top": 6,
+  "rolling_min": 15,
+  "window_min": 30,
+  "tick_min": 5,
+  "lead_min": 5,
+  "move_start_pct": 1.0,
+  "min_move_pct": 1.0,
+  "list_start": "09:15",
+  "list_end": "15:25"
+}

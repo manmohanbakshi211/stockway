@@ -614,8 +614,9 @@ def build_all(data_dir, source: str = "upstox", log=print, today: str | None = N
     """3.60: the after-close shadow tests in order: opening doors (live/doors.py), effort vs result (live/effort.py),
     then the exit shadow (which uses the doors). Each runs on its own: one failing does not stop the others."""
     from . import doors as _dr, effort as _ef, greekcheck as _gk, openfacts as _of, regime as _rg
+    from . import mover_shadow as _mv
     for name, fn in (("Doors", _dr.build), ("Regime", _rg.build), ("Effort vs result", _ef.build),
-                     ("Opening facts", _of.build), ("Greek check", _gk.build)):      # 3.63
+                     ("Opening facts", _of.build), ("Greek check", _gk.build), ("Mover shadow", _mv.build)):      # 3.63, 3.80
         try:
             fn(data_dir, source, log, today)
         except Exception as e:
