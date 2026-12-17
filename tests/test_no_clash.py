@@ -58,6 +58,68 @@ def test_one_live_price_feed():
     assert not offenders, offenders
 
 
+def test_alert_stream_stays_inside_the_upstox_option_budget():
+    """3.79: when a directional alert fires, its option is kept streaming (live/engine.py _alert_stream) up to
+    rules/alert_stream.json "max_extra" alert options at once - and that cap is INSIDE the Upstox option budget
+    (a dated bullet). So a new alert option must be refused when (a) max_extra alert options are already being
+    kept, or (b) adding it would push the total streamed options past option_budget."""
+    import datetime as dt
+    import inspect
+    import json
+    import types
+    from live import engine as E
+    from live.clock import IST
+
+    src = inspect.getsource(E.LiveEngine._alert_stream)
+    assert "option_budget" in src and "max_extra" in src          # the cap is checked against the Upstox budget
+    assert "_seed_later" in src and "ensure_live" not in src      # a background seed, never a pin / synchronous quote
+    assert "_seed_later" in src and "ensure_live" not in src      # a background seed, never a pin / synchronous quote
+
+    cfg = json.loads((ROOT / "rules" / "alert_stream.json").read_text())
+    assert cfg.get("on") and int(cfg["max_extra"]) > 0 and int(cfg["keep_min"]) > 0 and cfg["valid_from"]
+
+    now = dt.datetime(2026, 12, 18, 10, 0, tzinfo=IST)           # on/after valid_from
+    a = {"id": 1, "sym": "N", "kind": "orb", "severity": 3, "direction": "up", "option": {"key": "K"}}
+
+    class _F:
+        def subscribe(self, keys, mode):
+            pass
+
+    class _C:
+        def ts(self):
+            return now.timestamp()
+
+        def now(self):
+            return now
+
+    def engine(opt_subs, holds):
+        e = object.__new__(E.LiveEngine)
+        e.opt_subs, e.pinned, e._alert_stream_holds = set(opt_subs), set(), dict(holds)
+        e.feed = _F()
+        e.rest = types.SimpleNamespace(quotes=lambda k: {})
+        e.state = types.SimpleNamespace(get=lambda k, d=None: None, set_baselines=lambda b: None, apply=lambda t, ts: None)
+        e.log = lambda m: None
+        e._seed = lambda q, newer_than=None: None
+        e._seed_later = lambda keys, why: None                  # 3.79: background seed, no-op here
+        e.clock = _C()
+        return e
+
+    real_cfg = E.alert_stream_cfg
+    E.alert_stream_cfg = lambda: {"on": True, "keep_min": 15, "max_extra": 2, "valid_from": cfg["valid_from"]}
+    try:
+        e = engine(set(), {"A1": now.timestamp() + 900, "A2": now.timestamp() + 900})
+        E.LiveEngine._alert_stream(e, a, now, {"option_budget": 1900})
+        assert "K" not in e.opt_subs                          # max_extra alert options already kept: the 3rd waits
+        e = engine({f"W{j}" for j in range(1900)}, {})        # the strike window already streams the whole budget
+        E.LiveEngine._alert_stream(e, a, now, {"option_budget": 1900})
+        assert "K" not in e.opt_subs and len(e.opt_subs) == 1900     # never pushed past the option budget
+        e = engine(set(), {})
+        E.LiveEngine._alert_stream(e, a, now, {"option_budget": 1900})
+        assert "K" in e.opt_subs and len(e.opt_subs) == 1       # the control: room to spare, it streams
+    finally:
+        E.alert_stream_cfg = real_cfg
+
+
 def test_system_page_endpoint(tmp_path, monkeypatch):
     import webapp.server as srv
     from fastapi.testclient import TestClient

@@ -156,6 +156,46 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.79: a directional alert keeps its option streaming (17 Dec 2026)
+
+When a directional alert with an option idea fires, that option is subscribed to the Upstox option stream right at
+that moment — so its price is live from the first second of the alert. The alert's own option is NOT guaranteed to
+be streaming yet: `_suggest` returns any option with a last price in the state, and that can be a REST seed or a
+stale print (17 Dec: the VBL options were not streaming — its 420 CE sat frozen at 7.65 from 11:30 to 12:00 while
+the stock went 418 -> 438 — so a subscribe, not a re-offer, is the point). No default, alert or trade changes: the
+stream keeps a price alive only; an old alert is NOT re-offered to a paper account when its quote arrives (offers
+fire on a new alert, deduped by the cooldown; the stream just keeps a price live).
+
+- **The bullet (rules/alert_stream.json, dated from 2026-12-18):** `{"on": true, "keep_min": 15, "max_extra": 12,
+  "valid_from": "2026-12-18"}` — the next open session. Sessions before it replay exactly as they were traded; the
+  file missing or broken means the stream is simply off (shadow, default off).
+- **live/engine.py `_alert_stream` (called from `_emit` after the main paper trade):** for a directional alert that
+  names an option, the option is held in `self._alert_stream_holds` until `keep_min` minutes past the alert; a
+  recenter in between keeps it live (`_kept_option_keys()` now unions the four keep-sets — open paper trades,
+  extra accounts' open keys, pinned, and the alert-stream wants — instead of four inline lines), and after the keep
+  window the next recenter un-subscribes it back.
+- **The subscribe is background, never a pin, never a synchronous quote (gate fix on be714f9):** the first draft
+  called `ensure_live`, which PINS the key (`self.pinned.add`) — a pinned key is kept live all session, so an alert
+  option would never drop after keep_min, `max_extra` would bound nothing, and the pinned set would grow toward the
+  option limit over a day. Now: `feed.subscribe([key], "option_greeks")`, `opt_subs.add(key)`,
+  `_seed_later([key], "alert")` — the REST seed runs in the background thread, so the alert path neither blocks on
+  a synchronous `rest.quotes` call nor spends REST budget on every alert.
+- **The cap is a second bullet on the first one:** at most `max_extra` alert options stream at once, and that cap
+  sits INSIDE the Upstox option budget — `len(opt_subs) + 1 > option_budget` refuses the stream, it is never
+  force-added past the limit. An option already streaming just extends its hold.
+- **A paper trade holds its own option on its own:** the recenter's paper-trade union is unchanged in behaviour,
+  so a kept option that a paper account takes never expires just because `keep_min` ran out.
+- **Nit folded in from 3.78:** `fill_gap_for` cached only non-None values, so before `valid_from` (returns None)
+  the file was re-read on every call — the cache now uses a sentinel so None is cached too, and the unused
+  `import time` is dropped.
+
+Tests: tests/test_alert_stream_379.py (the subscribe call at the alert, the cap, the drop after keep_min — the
+option is un-subscribed by the recenter and is NOT pinned and NOT in the kept set; a paper trade keeping its option
+live past keep_min; the background seed with no synchronous REST quote; a pre-valid_from day replaying as traded;
+the rules file missing or broken = off) and tests/test_no_clash.py `test_alert_stream_stays_inside_the_upstox_option_budget`
+(the new no-clash check: the cap inside the Upstox option budget, and the seed is a background `_seed_later`, never
+`ensure_live` / a pin). Self-check `alert_stream_379`.
+
 ## 3.78: void fills shown as void, a lagging quote never fills, one fidelity retry (17 Dec 2026)
 
 Four QA fixes from the 17 Dec session. Nothing changes a live trade, an alert or a default; the fill-gap guard is

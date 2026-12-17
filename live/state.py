@@ -111,15 +111,14 @@ def fill_gap_for(day: str, rules_path=None) -> float | None:
     the last price, −Rs 924 in three accounts. The rules file is read at most once per (day, mtime) — this runs on
     every tick of every book (3.78 fix-up)."""
     import json
-    import time
     from pathlib import Path
     f = Path(rules_path) if rules_path else Path(__file__).resolve().parents[1] / "rules" / "quotes.json"
     key = None
     try:
         key = (f, str(day), f.stat().st_mtime)
-        val = globals().setdefault("_fg_cache", {}).get(key)
-        if val is not None:
-            return val
+        cache = globals().setdefault("_fg_cache", {})
+        if key in cache:                                    # 3.79: a sentinel, so a cached None is returned too - the file is
+            return cache[key]                               # read at most once per (day, mtime), not re-read while it reads None
     except OSError:
         pass
     r = None
@@ -130,7 +129,7 @@ def fill_gap_for(day: str, rules_path=None) -> float | None:
             r = float(fg["pct"])
     except Exception:
         pass
-    if key is not None:                                  # the file was unreadable, so there is nothing to cache
+    if key is not None:                                     # the file was readable (stat succeeded): cache the answer, None included
         globals().setdefault("_fg_cache", {})[key] = r
     return r
 

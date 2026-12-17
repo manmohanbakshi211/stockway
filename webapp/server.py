@@ -1843,6 +1843,10 @@ APP_STARTED = time.time()
 ROLES = {
     "upstox": ["Live prices of indices, 218 F&O stocks and ~1,900 options (the live scanner, alerts, paper trades)",
                "Option chains, today's instrument list, 1-year daily candles",
+               "3.79: when a directional alert with an option idea fires, that option is subscribed to this stream "
+               "and seeded in the background, then kept for 15 minutes (rules/alert_stream.json) - at most 12 alert "
+               "options at once, inside the ~1,900 option budget; it is not pinned (a paper trade that takes it "
+               "holds it live on its own)",
                "Data vault (2.31): a full option chain of every F&O stock every 30 minutes, only with spare calls",
                "Login: once a day (Upstox rule)"],
     "dhan": ["200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",

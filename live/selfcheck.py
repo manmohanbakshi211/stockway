@@ -1179,6 +1179,25 @@ def static_checks(cfg: dict | None = None) -> list:
                              f"armed on the lagging quote and exited 15 % below the last price, -Rs 924 x 3 accounts)"))
     except Exception as e:
         out.append(_c("qa_378", "QA fixes 3.78", False, f"could not check: {e}"))
+    try:                                             # 3.79: an alert's option keeps streaming for keep_min minutes, inside the Upstox option budget
+        import json as _json79
+        from live import engine as _en79
+        as79 = _json79.loads((Path(__file__).resolve().parents[1] / "rules" / "alert_stream.json").read_text())
+        src79 = inspect.getsource(_en79.LiveEngine._alert_stream)
+        kept79 = inspect.getsource(_en79.LiveEngine._kept_option_keys)
+        ok79 = ("_alert_stream_holds" in inspect.getsource(_en79.LiveEngine._reset)
+                and "_alert_stream_want" in kept79 and "self._alert_stream(a, now, lc)" in inspect.getsource(_en79.LiveEngine._emit)
+                and "option_budget" in src79 and "max_extra" in src79                       # the cap is inside the Upstox budget
+                and "_seed_later" in src79 and "ensure_live" not in src79 and "pinned.add" not in src79
+                and as79.get("valid_from") and int(as79.get("max_extra") or 0) > 0 and int(as79.get("keep_min") or 0) > 0)
+        out.append(_c("alert_stream_379", "A directional alert's option keeps streaming for keep_min minutes at the alert, "
+                                          "at most max_extra alert options at once and inside the Upstox option budget; a paper "
+                                          "trade that takes it holds it live on its own; an old alert is not re-offered when its "
+                                          "quote arrives (3.79, rules/alert_stream.json)",
+                      ok79, f"{as79.get('keep_min')} min, at most {as79.get('max_extra')} alert options at once, from "
+                            f"{as79.get('valid_from')}"))
+    except Exception as e:
+        out.append(_c("alert_stream_379", "Alert option stream 3.79", False, f"could not check: {e}"))
     return out
 
 

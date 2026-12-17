@@ -119,6 +119,26 @@ def paper_exit() -> dict:
     return _PE["v"]
 
 
+_ASC: dict = {"m": None, "v": {}}
+
+
+def alert_stream_cfg() -> dict:
+    """3.79: rules/alert_stream.json - when a directional alert with an option idea fires, that option's price is
+    kept streaming for keep_min minutes (max_extra at once, inside the Upstox option budget). A dated bullet:
+    sessions from valid_from; the file missing / broken = off. Re-read when it changes."""
+    f = Path(__file__).resolve().parents[1] / "rules" / "alert_stream.json"
+    d = {"on": False, "keep_min": 15, "max_extra": 12, "valid_from": "2026-12-18"}
+    try:
+        m = f.stat().st_mtime
+        if _ASC.get("m") != m:
+            _ASC.update(m=m, v=json.loads(f.read_text()))
+        v = dict(d)
+        v.update(_ASC["v"])
+        return v
+    except Exception:
+        return d
+
+
 class LiveEngine:
     def __init__(self, get_cfg, data_dir: str | Path):
         self.get_cfg = get_cfg
@@ -276,6 +296,7 @@ class LiveEngine:
         self.pulse = {"lines": [], "ai": None, "ts": None}
         self._explaining = threading.Lock()
         self.pinned: set = set()                     # option keys you traded by hand: kept streaming
+        self._alert_stream_holds: dict = {}          # 3.79: option key -> the time its alert's stream must end (kept live, inside the budget)
         self.gift = GiftNifty(self.log)
         self.fact_bars: dict = {}                    # (sym, day) -> {bar: (atm iv, straddle %)} for Strategy Lab rules
         self.fact_fired: dict = {}                   # (rule, sym, day) -> times fired
@@ -888,11 +909,7 @@ class LiveEngine:
         want, windows = set(getattr(self, "desk", None).needed_keys() if getattr(self, "desk", None) else ()), {}
         if getattr(self, "expiry", None):
             want |= self.expiry.needed_keys()
-        if self.paper:                                   # open paper positions always keep a live price
-            want |= {t["opt_key"] for t in self.paper.open_trades()}
-        if getattr(self, "books", None) is not None:     # 2.49: and the extra paper accounts' positions
-            want |= self.books.open_keys()
-        want |= self.pinned
+        want |= self._kept_option_keys()               # open paper trades, pinned, and alert options in their keep window
         for sym, (exp, ks) in plan.items():
             u = self.uni.underlyings[sym]
             windows[sym] = ks
@@ -2584,6 +2601,71 @@ class LiveEngine:
         self.opt_subs.add(key)
         self._seed_later([key], "paper")                     # 2.72: in the background (the trade's own price is live)
 
+    def _alert_stream(self, a, now, lc):
+        """3.79: a directional alert with an option idea keeps that option streaming for keep_min minutes
+        (rules/alert_stream.json). The option's quote in the state may be a REST seed or a stale price - _suggest
+        returns any option with an ltp, not only a live one (17 Dec: the VBL options were not streaming, its 420 CE
+        frozen at 7.65 for 30 min while the stock went 418 -> 438) - so this SUBSCRIBES the option and seeds it in
+        the background, which is what makes its price live from the first second of the alert. It is held for
+        keep_min minutes, then the next strike-window recenter drops it - unless a paper trade holds it, in which
+        case the paper account keeps it live on its own. Two bullets: at most max_extra alert options stream at once,
+        and the cap is inside the Upstox option budget (over the cap / over the budget: the option waits, it is never
+        force-added past the limit). A background seed - never a pin (a pinned key would stay live all session and the
+        alert options would grow toward the option limit), never a synchronous REST quote (that would block the alert
+        path and spend the REST budget on every alert). The old alert is NOT re-offered to a paper account when its
+        quote arrives: offers fire only on a new alert (self.cool dedupes), this only keeps a price live. Shadow: the
+        whole thing is off when the rules file is missing / broken, and sessions before valid_from replay as traded."""
+        c = alert_stream_cfg()
+        if not c.get("on") or now.date().isoformat() < str(c.get("valid_from") or "9999-12-31"):
+            return
+        if a.get("direction") not in ("up", "down"):
+            return
+        key = (a.get("option") or {}).get("key")
+        if not key:
+            return
+        hold = now.timestamp() + int(float(c.get("keep_min") or 15)) * 60
+        stream = {k: e for k, e in (getattr(self, "_alert_stream_holds", None) or {}).items() if e > now.timestamp()}
+        self._alert_stream_holds = stream
+        if key in self.opt_subs:
+            stream[key] = hold                                # already streaming: keep it for the whole window
+            return
+        if len(stream) >= int(c.get("max_extra") or 12):
+            return                                             # 3.79: at most max_extra alert options kept at once
+        if len(self.opt_subs) + 1 > int((lc or {}).get("option_budget") or 1900):
+            return                                             # and inside the Upstox option budget: never pushed past it
+        stream[key] = hold
+        if self.feed:                                          # subscribe + background seed, NEVER pin (a pin stays live all session)
+            self.feed.subscribe([key], "option_greeks")
+            self.opt_subs.add(key)
+            self._seed_later([key], "alert")
+
+    def _alert_stream_want(self) -> set:
+        """3.79: the alert-stream options that are still in their keep window (live/engine.py _recenter keeps them;
+        the ones whose keep-time is over are pruned - the recenter's drop line un-subscribes them, a paper trade's
+        option is not pruned this way, it stays live on its own until the trade closes)."""
+        holds = getattr(self, "_alert_stream_holds", None) or {}
+        if not holds:
+            return set()
+        now_ts = self.clock.ts()
+        still = {k: e for k, e in holds.items() if e > now_ts}
+        for k in list(holds):
+            if k not in still:
+                del holds[k]
+        return set(still)
+
+    def _kept_option_keys(self) -> set:
+        """The options that always keep a live price regardless of the strike window: the open paper trades (main
+        account and the extra accounts), the options you traded by hand, and (3.79) the alert options still inside
+        their keep window. Everything else is dropped by the recenter's `opt_subs - want` line."""
+        out = set()
+        if self.paper:
+            out |= {t["opt_key"] for t in self.paper.open_trades()}
+        if getattr(self, "books", None) is not None:
+            out |= self.books.open_keys()
+        out |= self.pinned
+        out |= self._alert_stream_want()
+        return out
+
     def paper_open(self, key: str, direction: int, lots: int = 1) -> dict:
         """Paper Buy/Sell of one option from the option chain or the chart. Paper only: nothing reaches a broker."""
         if not self.running or not self.paper:
@@ -3085,6 +3167,11 @@ class LiveEngine:
             except Exception as e:
                 self.log(f"Paper trade failed: {e}")
         _t = self._ep("Main paper trade", _t)
+        try:                                         # 3.79: keep the alert's option streaming a while (shadow: price only, nothing trades on it)
+            self._alert_stream(a, now, lc)
+        except Exception as e:
+            if self._every("alert_stream_err", 600, clock_time=False):
+                self.log(f"Alert option stream skipped: {e}")
         if getattr(self, "books", None) is not None:   # 2.49: Best only / 3% a day look at the same alert
             try:
                 self.books.consider(a, self.state, now, main=main_trade)

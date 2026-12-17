@@ -1,0 +1,7 @@
+{
+  "about": "live/engine.py _alert_stream (3.79): when a directional alert with an option idea fires, that option is SUBSCRIBED to the Upstox option stream and seeded in the background, so its price is live from the first second - the alert's own option is not guaranteed to be streaming yet: _suggest returns any option with a last price in the state, which can be a REST seed or a stale print (17 Dec: VBL options were not streaming, 420 CE frozen at 7.65 from 11:30 to 12:00 while the stock went 418 -> 438). It is held in the stream for keep_min minutes after the alert, then dropped by the next strike-window recenter - unless a paper trade holds it, in which case the paper account keeps it live on its own (live/engine.py _recenter). The option is NEVER pinned (a pin would keep it live all session and the alert options would grow toward the option limit) and never seeded with a synchronous REST quote (that would block the alert path and spend REST budget on every alert). At most max_extra alert options stream at once, and that cap sits INSIDE the Upstox option budget: the alert options never push the total streamed options above option_budget (a dated bullet - sessions from valid_from; earlier days replay as they were traded, and the whole thing is off when the file is missing / broken). The old alert is NOT re-offered to a paper account when its quote arrives: the stream only keeps a live price, nothing re-takes the alert.",
+  "on": true,
+  "keep_min": 15,
+  "max_extra": 12,
+  "valid_from": "2026-12-18"
+}
