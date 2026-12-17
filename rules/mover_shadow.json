@@ -13,5 +13,8 @@
   "move_start_pct": 1.0,
   "min_move_pct": 1.0,
   "list_start": "09:15",
-  "list_end": "15:25"
+  "list_end": "15:25",
+  "dhan_top": 10,
+  "dhan_lists": ["price_gainers", "price_losers", "opt_volume", "fut_oi_gainers", "opt_oi_gainers"],
+  "dhan_why": "3.84: a sixth list - Dhan's own market movers (Data API Pro: F&O stocks' price gainers / losers, stock options' volume, futures' and options' OI gainers), fetched every minute by live/dhanintel.py and from 3.84 recorded with the time each refresh came (data/dhan_movers/<day>.jsonl). The shadow replays them like the other lists: at each minute the last refresh received by then, the lists taken in turn rank by rank until dhan_top names. Only days with a recording count for it (from the first session on 3.84)."
 }

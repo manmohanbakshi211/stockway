@@ -34,7 +34,8 @@ import pandas as pd
 RULES = Path(__file__).resolve().parents[1] / "rules" / "mover_shadow.json"
 DIR, FILE = "mover_shadow", "mover_shadow.json"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-DEFAULT = {"on": True, "top_movers": 10, "inplay_top": 10, "heat_top": 6, "price_top": 6,
+DEFAULT = {"on": True, "top_movers": 10, "inplay_top": 10, "heat_top": 6, "price_top": 6, "dhan_top": 10,
+           "dhan_lists": ["price_gainers", "price_losers", "opt_volume", "fut_oi_gainers", "opt_oi_gainers"],
            "rolling_min": 15, "window_min": 30, "tick_min": 5, "lead_min": 5,
            "move_start_pct": 1.0, "min_move_pct": 1.0, "list_start": "09:15", "list_end": "15:25"}
 INDICES = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "NIFTYNXT50"}
@@ -240,6 +241,47 @@ def price_led(close: dict, t: float, top: int, window_min: int) -> set:
 
 
 # ---------------------------------------------------------------- per-day replay
+VARIANTS = ["inplay_static", "inplay_rolling", "price_led", "nazar_base", "nazar_priceled", "dhan_movers"]
+
+
+def dhan_records(data_dir, day) -> list:
+    """3.84: the day's Dhan market-mover refreshes (live/dhanintel.py records each one): [(ts, {list: [sym, ...]})]."""
+    f = Path(data_dir) / "dhan_movers" / f"{day}.jsonl"
+    out = []
+    if not f.exists():
+        return out
+    for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+        try:
+            r = json.loads(line)
+            out.append((float(r["ts"]), r.get("lists") or {}))
+        except Exception:
+            continue
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def dhan_listed(recs: list, t: float, lists: list, top: int) -> set:
+    """3.84: what Dhan's market movers showed at t (the last refresh received by then - no look-ahead): the lists taken
+    in turn, rank by rank, until `top` names (a list as long as the others, not five lists' worth)."""
+    last = None
+    for ts, ls in recs:
+        if ts > t:
+            break
+        last = ls
+    if not last:
+        return set()
+    out, rank = [], 0
+    cols = [[str(x).upper() for x in (last.get(k) or [])] for k in lists]
+    while len(out) < top and any(rank < len(c_) for c_ in cols):
+        for c_ in cols:
+            if rank < len(c_) and c_[rank] not in out and c_[rank] not in INDICES:
+                out.append(c_[rank])
+                if len(out) >= top:
+                    break
+        rank += 1
+    return set(out)
+
+
 def day_replay(data_dir, source: str, day, c: dict | None = None) -> dict | None:
     """Replay one recorded day: when each list first listed each of the day's movers, and which breaks each would
     have noticed in time. Recorded only. None when the day has no recording or no movers."""
@@ -264,6 +306,8 @@ def day_replay(data_dir, source: str, day, c: dict | None = None) -> dict | None
     roll_step = max(60, int(float(c.get("rolling_min", 15))) * 60)
     w_ip, w_mv, w_fs, max_stocks = _nazar_weights()
     foc_ts = focus_events(data_dir, day)
+    drecs = dhan_records(data_dir, day)                              # 3.84: Dhan's market movers as they came
+    d_lists, d_top = list(c.get("dhan_lists") or DEFAULT["dhan_lists"]), int(c.get("dhan_top", 10))
 
     def focus(t: float) -> set:
         """The nazar focus source exactly as live: names with a focus-flagged directional alert within 90 min."""
@@ -298,9 +342,11 @@ def day_replay(data_dir, source: str, day, c: dict | None = None) -> dict | None
             return price_led(close, t, top_pl, win)                 # idea (i)
         if variant == "nazar_base":
             return nazar_scored(t, False)
+        if variant == "dhan_movers":
+            return dhan_listed(drecs, t, d_lists, d_top)            # 3.84: Dhan's own market movers
         return nazar_scored(t, True)                                 # nazar_priceled: the price-led idea on top
 
-    variants = ["inplay_static", "inplay_rolling", "price_led", "nazar_base", "nazar_priceled"]
+    variants = [v for v in VARIANTS if v != "dhan_movers" or drecs]   # 3.84: only a day Dhan's movers were recorded
     t0 = _epoch(day, c.get("list_start", "09:15"))
     t1 = _epoch(day, c.get("list_end", "15:25"))
     step = max(60, int(float(c.get("tick_min", 5))) * 60)
@@ -311,7 +357,7 @@ def day_replay(data_dir, source: str, day, c: dict | None = None) -> dict | None
                 if s not in first_list[v]:
                     first_list[v][s] = t
 
-    out = {"day": str(day), "movers": [], "variants": {}}
+    out = {"day": str(day), "movers": [], "variants": {}, "lists": variants}
     for m in movers:
         sym, base, extreme = m["sym"], m["base"], m["extreme"]
         base = base if base is not None else m["open"]
@@ -339,11 +385,13 @@ def day_replay(data_dir, source: str, day, c: dict | None = None) -> dict | None
 
 def summarise(rows: list, c: dict | None = None) -> dict:
     c = c or cfg()
-    variants = ["inplay_static", "inplay_rolling", "price_led", "nazar_base", "nazar_priceled"]
     out = {}
-    for v in variants:
+    for v in VARIANTS:
         listed, mins, left, noticed, total = [], [], [], 0, 0
-        for r in rows:
+        vrows = [r for r in rows if v in (r.get("lists") or VARIANTS[:5])]   # 3.84: days that had this list
+        if not vrows:
+            continue
+        for r in vrows:
             for sym, vr in (r.get("variants") or {}).items():
                 x = vr.get(v) or {}
                 if x.get("listed"):
@@ -354,8 +402,8 @@ def summarise(rows: list, c: dict | None = None) -> dict:
                         left.append(x["left_at_list"])
                 noticed += int(x.get("breaks_noticed") or 0)
                 total += int(x.get("breaks_total") or 0)
-        n = len(rows) or 1
-        out[v] = {"movers_listed_per_day": round(sum(listed) / n, 2) if listed else 0.0,
+        n = len(vrows) or 1
+        out[v] = {"days": len(vrows), "movers_listed_per_day": round(sum(listed) / n, 2) if listed else 0.0,
                   "mean_minutes_start_to_listing": round(float(np.mean(mins)), 1) if mins else None,
                   "mean_move_left_at_listing": round(float(np.mean(left)), 3) if left else None,
                   "breaks_noticed": noticed, "breaks_total": total,

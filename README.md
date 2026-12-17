@@ -156,6 +156,23 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.84: Dhan's market movers as a sixth list in the mover-timing shadow (18 Dec 2026)
+
+The 3.80 mover-timing shadow replays five lists after the close (frozen 09:20 in-play, rolling in-play, price-led,
+nazar base, nazar + price-led) to see which catches the day's top movers earliest. The app already fetches Dhan's own
+market movers every minute (Data API Pro: F&O stocks' price gainers / losers, stock options' volume, futures' and
+options' OI gainers - live/dhanintel.py, used by nazar's heat) but kept only the latest in memory, so it could not be
+replayed. VBL on 17 Dec (rank 72 of 218 at 09:20, then a big run on ordinary volume) is the kind of move this asks about.
+
+- live/dhanintel.py records each refresh (top 20 of each list, with the time it came) to
+  data/dhan_movers/<day>.jsonl. Record only.
+- live/mover_shadow.py `dhan_movers`: at each minute, the last refresh received by then (no look-ahead), the lists taken
+  in turn rank by rank until `dhan_top` (10) names - a list as long as the in-play list, not five lists' worth
+  (rules/mover_shadow.json `dhan_top`, `dhan_lists`). Only days with a recording count for it (from the first session
+  on 3.84); the Paper page's mover table shows its own day count.
+- Nothing trades; no live list, alert or paper account changes. Self-check `dhan_movers_384`; tests
+  `tests/test_dhan_movers_384.py`.
+
 ## 3.83: Dhan options feed, in shadow (18 Dec 2026)
 
 Mandeep (17 Dec): "shuru se bola hai ki live market mein saare stocks ka data live chahiye". Upstox streams ~1,900

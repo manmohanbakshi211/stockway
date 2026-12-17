@@ -670,6 +670,17 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{lc82.get('max_looks')} looks; function names only"))
     except Exception as e:
         out.append(_c("speed_382", "Screens off the event loop", False, f"could not load: {e}"))
+    try:                                                  # 3.84: Dhan's market movers as a sixth mover-shadow list
+        import inspect as _in84
+        from . import dhanintel as _di84, mover_shadow as _ms84
+        ok84 = "self._record_movers(out)" in _in84.getsource(_di84.DhanIntel.refresh_movers) \
+            and "dhan_movers" in _ms84.VARIANTS and "dhan_listed(drecs" in _in84.getsource(_ms84.day_replay)
+        c84 = _ms84.cfg()
+        out.append(_c("dhan_movers_384", "Mover-timing shadow: Dhan's market movers recorded each minute and replayed as "
+                                         "a sixth list, only on days with a recording; recorded only (3.84)", ok84,
+                      f"top {c84.get('dhan_top')} names from {', '.join(c84.get('dhan_lists') or [])}"))
+    except Exception as e:
+        out.append(_c("dhan_movers_384", "Dhan movers in the mover shadow", False, f"could not load: {e}"))
     try:                                                  # 3.69: Replay Lab and the morning model snapshots
         import inspect as _in69
         from lab import replaylab as _rl69, proc as _pr69

@@ -12,6 +12,7 @@ Nothing here orders anything or reads the trading account. The universe is never
 from __future__ import annotations
 
 import csv
+import json
 import datetime as dt
 import time
 from pathlib import Path
@@ -205,6 +206,21 @@ class DhanIntel:
             self.movers, self.movers_at = out, time.time()
             if not self._resting("movers"):
                 self._ok("movers")
+            self._record_movers(out)
+
+    def _record_movers(self, out: dict, keep: int = 20):
+        """3.84: each refresh's lists (top `keep` of each) appended to data/dhan_movers/<day>.jsonl with the time they
+        were received, so the mover-timing shadow can replay them after the close (live/mover_shadow.py). Record only;
+        a failure only skips the line."""
+        try:
+            now = time.time()
+            day = dt.datetime.fromtimestamp(now, dt.timezone(dt.timedelta(hours=5, minutes=30))).date().isoformat()
+            d = Path(self.cache_dir) / "dhan_movers"
+            d.mkdir(parents=True, exist_ok=True)
+            with open(d / f"{day}.jsonl", "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"ts": round(now, 1), "lists": {k: list(v)[:keep] for k, v in out.items()}}) + "\n")
+        except Exception:
+            pass
 
     def mover_rank(self, sym: str) -> dict:
         """Best (lowest) rank of a symbol across the mover lists, and which lists it is in."""

@@ -1524,11 +1524,13 @@ function moverShadow(x) {
     ["price_led", "Price-led (top 30-min move, any volume)"],
     ["nazar_base", "Nazar base (09:20 in-play + heat movers)"],
     ["nazar_priceled", "Nazar base + price-led source"],
+    ["dhan_movers", "Dhan market movers (price, option volume, OI lists)"],     // 3.84
   ];
   const pct = (v) => v == null ? "–" : `${(v * 100).toFixed(0)}%`;
   const rows = V.map(([k, label]) => {
     const v = m[k] || {};
-    return `<tr><td>${label}</td><td class="r">${v.movers_listed_per_day != null ? v.movers_listed_per_day : "–"} of 10</td>
+    if (k === "dhan_movers" && !v.days) return `<tr><td>${label}</td><td class="r muted" colspan="3">recorded from the first session on 3.84</td></tr>`;
+    return `<tr><td>${label}${v.days && v.days !== m.days ? ` <small class="muted">(${v.days} days)</small>` : ""}</td><td class="r">${v.movers_listed_per_day != null ? v.movers_listed_per_day : "–"} of 10</td>
       <td class="r">${v.mean_minutes_start_to_listing != null ? (v.mean_minutes_start_to_listing > 0 ? "+" : "") + v.mean_minutes_start_to_listing + " min" : "–"}</td>
       <td class="r">${pct(v.breaks_noticed_share)} <small class="muted">(${v.breaks_noticed || 0} of ${v.breaks_total || 0})</small></td></tr>`;
   }).join("");
