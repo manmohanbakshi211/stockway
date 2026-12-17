@@ -156,6 +156,14 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.88.1: the Dhan feed, hardened before its first session (18 Dec 2026)
+
+- The feed process gathers Dhan's packets for 50 ms and sends them to the app in one message (Dhan sends about one
+  instrument a message; one pipe message each would have cost the app more than the prices themselves).
+- "Token expired" from Dhan: the renewed token is handed to the feed process as soon as the app has it; the same
+  refused token is handed back only after 60 s - never a reconnect loop on a token Dhan just refused. Tested end to
+  end against the local Dhan-speaking server.
+
 ## 3.88: replay = live with Dhan's extra options (18 Dec 2026)
 
 From 3.85 a live day has the strikes only Dhan streams (every stock +-3, indices +-12) live, and the day's

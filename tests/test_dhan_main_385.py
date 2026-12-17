@@ -190,9 +190,9 @@ def test_without_dhan_the_router_is_exactly_as_before():
 class FakeDhanServer:
     """A local websocket server speaking Dhan's v2 feed: JSON requests in, binary packets out."""
 
-    def __init__(self, reason_after=None):
+    def __init__(self, reason_after=None, reason=806, once=False):
         self.reqs, self.conns, self.port, self.urls = [], 0, None, []
-        self.reason_after = reason_after
+        self.reason_after, self.reason, self.once = reason_after, reason, once
         self.ready = threading.Event()
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self._run, daemon=True).start()
@@ -218,8 +218,8 @@ class FakeDhanServer:
                         out += ticker(sid, 26000.0, int(time.time())) if x["ExchangeSegment"] == "IDX_I" \
                             else full(sid, 100.0 + sid % 7, int(time.time()), seg=2 if x["ExchangeSegment"] == "NSE_FNO" else 1)
                     await ws.send(out)
-                    if self.reason_after and len(self.reqs) >= self.reason_after:
-                        await ws.send(struct.pack("<BHBIH", 50, 10, 2, 0, 806))
+                    if self.reason_after and len(self.reqs) >= self.reason_after and not (self.once and self.conns > 1):
+                        await ws.send(struct.pack("<BHBIH", 50, 10, 2, 0, self.reason))
 
         async def main():
             async with websockets.serve(handler, "127.0.0.1", 0) as srv:
@@ -366,3 +366,36 @@ def test_a_day_recorded_with_dhan_replays_its_dhan_only_options(monkeypatch):
     assert {t["key"] for t in f.ticks(1_000_000.0, 1_000_020.0)} == {"NSE_FO|1", "NSE_FO|2"}
     old = RP.RecordingFeed(rec("2026-12-17"), None, uni, lambda t: None)      # recorded before Dhan was the main feed
     assert old.dhan is None and old.set_dhan_extra({"NSE_FO|2"}) == 0 and not old.dhan_healthy()
+
+
+def test_an_expired_token_is_handed_back_only_when_renewed_or_after_a_wait():
+    import queue
+    toks = ["OLD"]
+    f = DM.DhanMainFeed("1100", lambda: toks[0], None, lambda m: None, spawn=False)
+    f._token, f.cmd_q = "OLD", queue.Queue()
+    f._hand_token(wait_s=0.2)
+    assert f.cmd_q.empty()                                    # the same refused token: not at once
+    time.sleep(0.4)
+    assert f.cmd_q.get_nowait() == ("token", "OLD")           # only after the wait
+    toks[0] = "NEW"
+    f._hand_token(wait_s=60)
+    assert f.cmd_q.get_nowait() == ("token", "NEW") and f._token == "NEW"
+
+
+def test_an_expired_token_reconnects_with_the_renewed_one_end_to_end():
+    srv = FakeDhanServer(reason_after=1, reason=807, once=True)
+    toks = ["TOKEN-old"]
+    got, status = [], []
+    f = DM.DhanMainFeed("1100", lambda: toks[0], got.extend, status.append, n_conn=1, cap=10,
+                        url_fmt=f"ws://127.0.0.1:{srv.port}/?token={{token}}&clientId={{cid}}")
+    f.subscribe({"NSE_FO|1": ("NSE_FNO", 1, 21)})
+    f.start()
+    try:
+        assert _wait(lambda: srv.conns >= 1 and any("token expired" in s for s in status), 20), status
+        toks[0] = "TOKEN-new"                                  # the app renews it (TOTP)
+        assert _wait(lambda: srv.conns >= 2, 90), status        # handed over after the wait at the latest
+        assert any("TOKEN-new" in u for u in srv.urls[1:]) and f.dead is None
+        assert _wait(lambda: f.connected)
+    finally:
+        f.stop()
+    assert all("TOKEN-old" not in s and "TOKEN-new" not in s for s in status)

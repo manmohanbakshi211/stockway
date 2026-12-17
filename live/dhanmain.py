@@ -71,8 +71,11 @@ def sub_messages(code: int, items: list) -> list:
 
 
 # ----------------------------------------------------------------------------------------------- the feed process
-def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: int, url_fmt: str | None):
-    """Its own process: n_conn websockets, (re)subscriptions, decoding. Decoded packets go to the app through out_conn."""
+def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: int, url_fmt: str | None,
+           batch_s: float = 0.05):
+    """Its own process: n_conn websockets, (re)subscriptions, decoding. Decoded packets go to the app through out_conn,
+    gathered for batch_s (Dhan sends about one instrument a message: one pipe message each would cost the app more
+    than the prices themselves)."""
     import queue
 
     import websocket
@@ -83,6 +86,8 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
              for i in range(n_conn)]
     where: dict = {}                                     # (seg, sid) -> connection index
     lock, out_lock = threading.Lock(), threading.Lock()
+    buf: list = []
+    buf_lock = threading.Lock()
 
     def post(kind, payload):
         try:
@@ -160,6 +165,16 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                     x["need_token"] = False
     threading.Thread(target=commands, daemon=True, name="dhan-feed-commands").start()
 
+    def flusher():
+        while not st["stop"]:
+            time.sleep(batch_s)
+            with buf_lock:
+                if not buf:
+                    continue
+                out, buf[:] = list(buf), []
+            post("pk", (time.time(), out))
+    threading.Thread(target=flusher, daemon=True, name="dhan-feed-flush").start()
+
     def run(c):
         backoff = 2
         while not st["stop"] and not c["dead"]:
@@ -203,7 +218,8 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                         continue
                     out.append(p)
                 if out:
-                    post("pk", (c["last"], out))
+                    with buf_lock:
+                        buf.extend(out)
 
             def on_close(ws, code, msg):
                 c["connected"] = False
@@ -362,13 +378,7 @@ class DhanMainFeed:
                 self.error = f"Dhan closed connection {p[0] + 1}: {why}"
                 self.on_status(self.error)
             elif kind == "need_token":
-                tok = self.token_fn()
-                if tok:
-                    self._token = tok
-                    try:
-                        self.cmd_q.put(("token", tok))
-                    except Exception:
-                        pass
+                self._hand_token()
             elif kind == "dead":
                 self.dead = p[1]
                 self.conn_up[p[0]] = False
@@ -389,6 +399,28 @@ class DhanMainFeed:
             self._spawn()
         except Exception as e:
             self.error = f"could not restart the Dhan feed process ({e})"
+
+    def _hand_token(self, wait_s: float = 60.0):
+        """Dhan said the token expired: hand the process the renewed one. The same (still expired) token is handed
+        back only after wait_s - never a reconnect loop on a token Dhan just refused."""
+        tok = self.token_fn()
+        if tok and tok != self._token:
+            self._token = tok
+            try:
+                self.cmd_q.put(("token", tok))
+            except Exception:
+                pass
+            return
+        def later():
+            if not self.stop_flag.is_set():
+                self._token = self.token_fn() or self._token
+                try:
+                    self.cmd_q.put(("token", self._token))
+                except Exception:
+                    pass
+        t = threading.Timer(wait_s, later)
+        t.daemon = True
+        t.start()
 
     # -------------------------------------------------------------------- Dhan packets -> the app's ticks
     def _ltt_ms(self, ltt, recv) -> int | None:
