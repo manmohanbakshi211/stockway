@@ -1,0 +1,11 @@
+{
+ "about": "3.89 the rest of Dhan's Data APIs (Mandeep, 18 Dec 2026: 'dhan se jo bhi data mil sakta hai sab bana liya ya nahi agar nahi toh vo bhi banalo'). cas (live/dhancas.py): the closing auction (CAS Live Feed, Pro plan) recorded from start to end on trading days - every F&O stock's indicative equilibrium price, buy / sell quantity at it, imbalance, reference price and best bid / ask, each index's indicative close - a row per instrument every every_s to data/cas/<day>.parquet; one Live Market Feed connection (the main feed uses 2 of Dhan's 5). technical (live/dhanrecord.py): Dhan's own indicator values for the indices and the hot stocks every every_min to data/dhan_technical/<day>.jsonl - Dhan keeps no history of them, so recording is the only way they can ever be tested; the app's own indicators stay what it uses. company: each F&O stock's overview, return ratios and shareholding every refresh_days to data/company/<sym>.json (after 15:45 or before 08:45). quote_seed: an option only Dhan streams gets Dhan's current quote (one call a second, up to 1,000 instruments) when the app has no price for it yet - never over a live price. Record only except the first price. Not used: Expired Options Data (Mandeep's order of 11 Dec, kept), every trading / account API (never), the Global (US) stocks feed (it needs Dhan's US security list and a US account; the Indian ADRs would need it too).",
+ "valid_from": "2026-12-18",
+ "cas": {"on": true, "start": "15:28", "end": "15:45", "every_s": 5},
+ "technical": {"on": true, "every_min": 15, "max_syms": 20, "timeframes": ["5"],
+               "indicators": ["SMA_20", "SMA_50", "SMA_200", "EMA_10", "EMA_20", "EMA_50", "RSI_14", "MACD_HIST", "STOCH",
+                              "STOCHRSI_14", "ATR_14", "ADX_14", "UO", "ROC", "WILLR", "PIVOT_CLASSIC", "PIVOT_FIBONACCI",
+                              "PIVOT_CAMARILLA"]},
+ "company": {"on": true, "refresh_days": 7, "metrics": ["CO", "RATIOS", "SHP"]},
+ "quote_seed": {"on": true, "batch": 1000, "gap_s": 1.1}
+}

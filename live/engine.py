@@ -294,6 +294,8 @@ class LiveEngine:
         self.dhanfeed = None                         # 3.83: Dhan options feed, shadow: record only (live/dhanfeed.py)
         self.book = None                             # 3.86: Dhan 200-level slots + 20-level list (live/book.py), record only
         self.dhanchain = None                        # 3.87: Dhan option chains -> greeks for Dhan-only options
+        self.dhanrec = None                          # 3.89: Dhan technical / company records + first quotes (live/dhanrecord.py)
+        self.dhancas = None                          # 3.89: Dhan CAS Live Feed, the closing auction recorded (live/dhancas.py)
         self.dhan_intel = None                       # Dhan news headlines + market movers (live/dhanintel.py)
         self.ranker = None
         self.metrics = {}
@@ -394,6 +396,7 @@ class LiveEngine:
         if self.dhanchain is not None:
             self.dhanchain.stop()
             self.dhanchain = None
+        self._stop_dhan_extra()                          # 3.89 (only here: they run on after the close)
         if self.thread:
             self.thread.join(timeout=15)
         if self.status["state"] in ("running", "starting"):
@@ -668,6 +671,7 @@ class LiveEngine:
         self._start_depth()
         self._start_dhanfeed(self.cfg().get("lab") or {})     # 3.83: shadow, record only
         self._start_dhanchain(self.cfg().get("lab") or {})    # 3.87: greeks for the options only Dhan streams
+        self._start_dhan_extra(self.cfg().get("lab") or {})   # 3.89: CAS, technical, company, first quotes
         try:                                     # 2.74: a late start or a restart fills the day's earlier candles
             from . import gapfill
             gapfill.start(self)
@@ -1015,6 +1019,12 @@ class LiveEngine:
 
     def _set_dhan_extra(self, extra: set) -> set:
         self.feed.set_dhan_extra(extra)
+        rec = getattr(self, "dhanrec", None)
+        if rec is not None:                              # 3.89: a first price for the new ones (Dhan quote)
+            try:
+                rec.want_seed(extra)
+            except Exception:
+                pass
         return extra
 
     def _paper_watch(self, token):
@@ -2981,6 +2991,57 @@ class LiveEngine:
             self.dhanchain = None
             self.log(f"Dhan option chains (3.87) not started: {e}")
 
+    def _start_dhan_extra(self, lab: dict):
+        """3.89: the rest of Dhan's Data APIs (rules/dhan_extra.json): the closing auction recorded, Dhan's technical
+        values and company info recorded, and a first quote for the options only Dhan streams. Real market only; kept
+        running after the close (the auction is 15:30-15:40, company info after 15:45), stopped with the app."""
+        if is_practice(self.source) or not lab.get("dhan_client_id"):
+            return
+        try:
+            from lab.dhan import Dhan
+            from lab.dhan_token import latest
+            from . import dhanrecord as _dr
+            c = _dr.cfg()
+            tok = latest() or lab.get("dhan_token")
+            if self.dhanrec is None and any((c.get(k) or {}).get("on") for k in ("technical", "company", "quote_seed")):
+                q = Dhan(lab["dhan_client_id"], tok, per_sec=1.0 / max(1.0, float((c.get("quote_seed") or {}).get("gap_s") or 1.1)))
+                q.tries = 2
+                bg = Dhan(lab["dhan_client_id"], tok, per_sec=2.0)
+                bg.background, bg.tries = True, 2
+                self.dhanrec = _dr.DhanRecord(self, q, self.data_dir, self.log, bg_client=bg)
+                self.dhanrec.start()
+            if self.dhancas is None and (c.get("cas") or {}).get("on"):
+                from . import dhancas as _dcas
+                self.dhancas = _dcas.CASRecorder(lab["dhan_client_id"], latest, self.data_dir, self._cas_items,
+                                                 lambda: _dr.cfg().get("cas") or {}, self.log)
+                self.dhancas.start()
+            self.log("Dhan: closing auction recorder, technical / company records and first quotes for Dhan-only options on")
+        except Exception as e:
+            self.log(f"Dhan extras (3.89) not started: {e}")
+
+    def _cas_items(self) -> dict:
+        """3.89: what the closing auction recorder watches: every F&O stock (cash id) and the indices (Dhan ids)."""
+        from .feeds import dhan_cfg
+        imap = dhan_cfg().get("index_map") or {}
+        ex = getattr(self.uni, "ex_tok", None) or {}
+        out = {}
+        for sym, u in (self.uni.underlyings.items() if self.uni else []):
+            if u.is_index and imap.get(u.key):
+                out[("IDX_I", int(imap[u.key]))] = sym
+            elif not u.is_index and str(ex.get(u.key) or "").isdigit():
+                out[("NSE_EQ", int(ex[u.key]))] = sym
+        return out
+
+    def _stop_dhan_extra(self):
+        for name in ("dhanrec", "dhancas"):
+            x = getattr(self, name, None)
+            if x is not None:
+                try:
+                    x.stop()
+                except Exception:
+                    pass
+                setattr(self, name, None)
+
     def _stop_dhanfeed(self):
         if self.dhanfeed is not None:
             try:
@@ -4776,6 +4837,8 @@ class LiveEngine:
                          "options_feed": self.dhanfeed.view() if self.dhanfeed is not None else None,      # 3.83 shadow
                          "book": self.book.state() if self.book is not None else None,                      # 3.86
                          "chains": self.dhanchain.view() if self.dhanchain is not None else None,           # 3.87
+                         "records": self.dhanrec.view() if self.dhanrec is not None else None,             # 3.89
+                         "cas": self.dhancas.view() if self.dhancas is not None else None,                 # 3.89
                          "movers": {k: len(v) for k, v in self.dhan_intel.movers.items()} if self.dhan_intel else None,
                          "in_play": sorted({x for v in self.dhan_intel.movers.values() for x in v[:5]})[:12] if self.dhan_intel else [],
                          "errors": dict(self.dhan_intel.errors) if self.dhan_intel else {}} if (self.depth or self.dhan_intel) else None,

@@ -63,6 +63,20 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"+-{d85.get('index_strikes')} strikes beyond Upstox's budget, quiet after {d85.get('healthy_s')} s"))
     except Exception as e:
         out.append(_c("dhan_main_feed", "Dhan main feed", False, f"could not load: {e}"))
+    try:                                                  # 3.89: the rest of Dhan's Data APIs
+        from live import dhanrecord as _dr89, dhancas as _dc89, feeds as _fd89
+        c89 = _dr89.cfg()
+        conns = int(_fd89.dhan_cfg().get("connections") or 2) + (1 if (c89.get("cas") or {}).get("on") else 0)
+        src89 = inspect.getsource(_dr89)
+        ok89 = conns <= 5 and "//api-feed.dhan.co" in _dc89.URL and "import requests" not in src89 and ".post(" in src89 \
+            and float((c89.get("quote_seed") or {}).get("gap_s") or 0) >= 1.0
+        on89 = [k for k in ("cas", "technical", "company", "quote_seed") if (c89.get(k) or {}).get("on")]
+        out.append(_c("dhan_extras_389", "Dhan's other Data APIs: the closing auction recorded on its own socket (Live Market "
+                                          "Feed connections <= 5 in all), technical / company recorded and first quotes "
+                                          "through lab/dhan.py (3.89)", ok89,
+                      f"on: {', '.join(on89) or 'none'}; Live Market Feed connections in use: {conns} of 5"))
+    except Exception as e:
+        out.append(_c("dhan_extras_389", "Dhan extras", False, f"could not load: {e}"))
     try:                                                  # 3.87: Dhan option chains inside Dhan's one-call-in-3-s limit
         from live import dhanchain as _dc87, engine as _en87
         c87 = _dc87.cfg()

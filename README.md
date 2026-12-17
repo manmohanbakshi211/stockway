@@ -156,6 +156,28 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.89: the rest of Dhan's Data APIs (18 Dec 2026)
+
+Mandeep, 18 Dec 04:09: "dhan se jo bhi data mil sakta hai sab bana liya ya nahi agar nahi toh vo bhi banalo".
+
+- **Closing auction (CAS Live Feed, Pro plan) - live/dhancas.py:** 15:28-15:45 on trading days, one connection (the
+  main feed uses 2 of Dhan's 5): every F&O stock's indicative equilibrium price, buy / sell quantity at it, imbalance,
+  reference price and best bid / ask, each index's indicative close; a row per instrument every 5 s to
+  data/cas/<day>.parquet. Layout as the official DhanHQ-py 2.4.0rc1 CASFeed reads it (packets 9 / 10 / 50).
+- **Technical Data (Pro plan), recorded - live/dhanrecord.py:** Dhan's indicator values (SMA / EMA, RSI, MACD, Stoch,
+  ATR, ADX, pivots ...) for Nifty, Bank Nifty and up to 20 hot stocks every 15 minutes to
+  data/dhan_technical/<day>.jsonl. Dhan keeps no history of them; recording is the only way they can ever be tested.
+  The app's own indicators stay what it uses.
+- **Company Info, recorded:** each F&O stock's overview, return ratios and shareholding every 7 days to
+  data/company/<sym>.json (after 15:45 or before 08:45).
+- **Market Quote, a first price:** an option only Dhan streams gets Dhan's current quote (one call a second, up to
+  1,000 options) when the app has no price for it yet - never over a live price.
+- **Not used, on purpose:** Expired Options Data (Mandeep's order of 11 Dec), every trading / account API (orders,
+  funds, holdings - never), the Global (US) stocks feed (needs Dhan's US security list and a US account).
+- These keep running after the close (the auction, company info) and stop with the app. Self-check
+  `dhan_extras_389`; tests `tests/test_dhan_extra_389.py`; test_no_clash: the Live Market Feed connections in use
+  (main 2 + auction 1, the 3.83 shadow skipped) stay inside Dhan's 5.
+
 ## 3.88.2: your switch for the main feed; the price check no longer depends on Dhan's time format (18 Dec 2026)
 
 Mandeep (03:45): "aaj 18 dec ko kyu nahi chalegi?" - the release goes live today (pushed before 09:15, restart before

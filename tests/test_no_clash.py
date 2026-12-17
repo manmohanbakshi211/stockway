@@ -58,7 +58,9 @@ def test_one_live_price_feed():
     d = _json.loads((ROOT / "rules" / "feeds.json").read_text())["dhan"]
     sh = _json.loads((ROOT / "rules" / "dhan_feed.json").read_text())
     assert 1 <= int(d["connections"]) <= 5 and int(d["max_per_connection"]) <= 5000
-    assert int(d["connections"]) + int(sh.get("connections") or 1) <= 5      # even if both ran, inside Dhan's 5
+    ex = _json.loads((ROOT / "rules" / "dhan_extra.json").read_text())
+    cas = 1 if (ex.get("cas") or {}).get("on") else 0                      # 3.89: the closing auction, its own socket
+    assert int(d["connections"]) + int(sh.get("connections") or 1) + cas <= 5   # even if all ran, inside Dhan's 5
     assert s.count("FeedRouter(") == 1 and s.count("UpstoxFeed(") == 1 and "KiteFeed(" in s
     assert "ws.kite.trade" not in s and "api.kite.trade" not in s
     offenders = [p.name for p, t in _code() if ("ws.kite.trade" in t or "api.kite.trade" in t) and p.name != "kite.py"]
@@ -77,7 +79,8 @@ def test_dhan_options_feed_is_a_shadow_inside_dhans_limits():
     assert eng.count("DhanOptionFeed(") == 1 and "api-feed.dhan.co" not in eng
     src = (ROOT / "live" / "dhanfeed.py").read_text()
     assert "state.apply" not in src and ".ltp =" not in src and "setattr(" not in src
-    offenders = [p.name for p, t in _code() if "//api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "dhanmain.py", "selfcheck.py")]
+    offenders = [p.name for p, t in _code() if "//api-feed.dhan.co" in t
+                 and p.name not in ("dhanfeed.py", "dhanmain.py", "dhancas.py", "selfcheck.py")]
     assert not offenders, offenders
 
 
