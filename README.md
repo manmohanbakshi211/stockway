@@ -156,6 +156,15 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.88: replay = live with Dhan's extra options (18 Dec 2026)
+
+From 3.85 a live day has the strikes only Dhan streams (every stock +-3, indices +-12) live, and the day's
+recording keeps their minutes. A replay subscribed only Upstox's budget, so those options would have been missing
+from a replay of such a day (more replay-vs-live mismatches, Mandeep's open question). Now the replay feed
+(live/replay.py `RecordingFeed`) takes the same Dhan-only strikes from the engine's strike-window recenter and feeds
+their recorded minutes - only for days recorded with Dhan as the main feed (rules/feeds.json `dhan.valid_from` on);
+days before it replay exactly as before. Test: `tests/test_dhan_main_385.py`.
+
 ## 3.87: greeks and IV for the options only Dhan streams (18 Dec 2026)
 
 Since 3.85 Dhan streams every F&O stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out - but a

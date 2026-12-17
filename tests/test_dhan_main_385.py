@@ -339,3 +339,30 @@ def test_the_engine_adds_every_stocks_strikes_beyond_upstoxs_budget_to_dhan():
     assert syms == {"NIFTY", "RELIANCE"}
     ril = [k for k in extra if k.startswith("NSE_FO|5")]
     assert len(ril) == 2 * 7                                                         # RELIANCE +-3 strikes, both sides
+
+
+def test_a_day_recorded_with_dhan_replays_its_dhan_only_options(monkeypatch):
+    """3.88: replay = live - the strikes only Dhan streamed are in the day's recording; the replay feeds them too."""
+    import datetime as dt
+    import numpy as np
+    import pandas as pd
+    from live import replay as RP
+    monkeypatch.setattr(FD, "dhan_cfg", lambda: {**FD.DEFAULTS["dhan"], "main": True, "valid_from": "2026-12-18"})
+
+    def rec(day):
+        r = types.SimpleNamespace(bars={}, close_ts=2_000_000.0, open_ts=1_000_000.0, d=dt.date.fromisoformat(day))
+        r.m_ts = np.array([1_000_010.0, 1_000_010.0])
+        r.m_key = np.array(["NSE_FO|1", "NSE_FO|2"], dtype=object)
+        nan = float("nan")
+        r.m_val = [tuple([10.0] + [nan] * (len(RP.COLS) - 1)), tuple([20.0] + [nan] * (len(RP.COLS) - 1))]
+        r.c_ts, r.c, r.m_by_key = np.array([]), pd.DataFrame(), {"NSE_FO|1": 0, "NSE_FO|2": 1}
+        return r
+    uni = types.SimpleNamespace(underlyings={})
+    f = RP.RecordingFeed(rec("2026-12-21"), None, uni, lambda t: None)
+    f.subscribe(["NSE_FO|1"], "option_greeks")
+    assert f.dhan == "recorded" and f.dhan_healthy()
+    assert {t["key"] for t in f.ticks(1_000_000.0, 1_000_020.0)} == {"NSE_FO|1"}
+    assert f.set_dhan_extra({"NSE_FO|2"}) == 1
+    assert {t["key"] for t in f.ticks(1_000_000.0, 1_000_020.0)} == {"NSE_FO|1", "NSE_FO|2"}
+    old = RP.RecordingFeed(rec("2026-12-17"), None, uni, lambda t: None)      # recorded before Dhan was the main feed
+    assert old.dhan is None and old.set_dhan_extra({"NSE_FO|2"}) == 0 and not old.dhan_healthy()

@@ -662,6 +662,15 @@ class RecordingFeed:
         self.news_i = 0
         self.waits = 0
         self.end_ts = rec.close_ts + STEP_S
+        # 3.88: a day recorded with Dhan as the main feed (3.85) had the strikes only Dhan streams live: the replay
+        # feeds those recorded options too (the engine's strike-window recenter hands them over), so replay = live
+        self.dhan_extra: set = set()
+        try:
+            from .feeds import dhan_cfg
+            dc = dhan_cfg()
+            self.dhan = "recorded" if dc.get("main") and rec.d.isoformat() >= str(dc.get("valid_from") or "9999") else None
+        except Exception:
+            self.dhan = None
 
     def start(self):
         self.stop_flag.clear()
@@ -685,6 +694,17 @@ class RecordingFeed:
     def counts(self):
         return {m: len(v) for m, v in self.subs.items()}
 
+    def set_dhan_extra(self, keys) -> int:
+        """3.88: the recorded Dhan-only options are fed like the subscribed ones (only on a day recorded with Dhan)."""
+        if not self.dhan:
+            return 0
+        with self.lock:
+            self.dhan_extra = set(keys)
+        return len(self.dhan_extra)
+
+    def dhan_healthy(self, now=None) -> bool:
+        return bool(self.dhan)
+
     def progress(self) -> float:
         span = self.rec.close_ts - self.rec.open_ts
         return round(max(0.0, min(1.0, (self.clock.ts() - self.rec.open_ts) / span)) * 100, 1)
@@ -692,7 +712,7 @@ class RecordingFeed:
     def ticks(self, t0: float, t1: float) -> list:
         """What the feed sends for the clock moving from t0 to t1 (t1 is the clock now)."""
         with self.lock:
-            subs = set().union(*self.subs.values())
+            subs = set().union(*self.subs.values()) | self.dhan_extra
         out = []
         ltt = int(t1 * 1000)
         barred = set()
