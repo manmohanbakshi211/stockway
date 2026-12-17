@@ -1870,7 +1870,9 @@ ROLES = {
              "every stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out; Upstox is the backup",
              "200-level order book of Nifty / Bank Nifty futures (live); 3.86: 3 more 200-level sockets follow the newest "
              "alerts' stocks and one 20-level socket carries up to 50 books (in-play, nazar, recent alerts) - recorded to "
-             "data/book/ and kept on each alert (record only)", "News headlines and market movers (live)",
+             "data/book/ and kept on each alert (record only)",
+             "3.87: option chains (one every ~3 s, Dhan's limit): delta, gamma, theta, vega and IV for the options only "
+             "Dhan streams (Upstox's own options keep Upstox's greeks)", "News headlines and market movers (live)",
              "3.83: options feed in shadow (rules/dhan_feed.json): one Live Market Feed connection (Dhan allows 5 x 5,000 "
              "instruments) streams every F&O stock's strikes +-3 and the indices' +-12, near expiry, and records them with "
              "Upstox's quote next to them (data/dhanfeed/); nothing alerts or trades on it",
@@ -1966,6 +1968,7 @@ def system_view():
                      calls_today=dhan_budget.used(), cap=dhan_budget.DAY_LIMIT,
                      depth={k: v for k, v in (dp.status.items() if dp else [])},
                      book=(e.book.state() if getattr(e, "book", None) is not None else None),                 # 3.86
+                     chains=(e.dhanchain.view() if getattr(e, "dhanchain", None) is not None else None),      # 3.87
                      news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
                      options_feed=(e.dhanfeed.view() if getattr(e, "dhanfeed", None) is not None else None),   # 3.83 shadow
                      main_feed=_dhan_main_view(e),                                                            # 3.85

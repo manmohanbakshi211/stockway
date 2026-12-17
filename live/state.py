@@ -177,6 +177,22 @@ class MarketState:
             i = self.insts[key] = Inst(key)
         return i
 
+    def set_greeks(self, rows: dict) -> int:
+        """3.87: greeks / IV from another source (Dhan's option chain) for instruments already in the state: only those
+        fields, never a price, never the last-update time (a greek is not a fresh price). Returns how many were set."""
+        n = 0
+        with self.lock:
+            for k, g in rows.items():
+                i = self.insts.get(k)
+                if i is None:
+                    continue
+                for f in ("delta", "gamma", "theta", "vega", "iv"):
+                    v = g.get(f)
+                    if v is not None:
+                        setattr(i, f, v)
+                n += 1
+        return n
+
     def get(self, key) -> Inst | None:
         return self.insts.get(key)
 

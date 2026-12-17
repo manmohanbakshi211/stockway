@@ -293,6 +293,7 @@ class LiveEngine:
         self.depth = None                            # Dhan 200-level order book for index futures (live/dhandepth.py)
         self.dhanfeed = None                         # 3.83: Dhan options feed, shadow: record only (live/dhanfeed.py)
         self.book = None                             # 3.86: Dhan 200-level slots + 20-level list (live/book.py), record only
+        self.dhanchain = None                        # 3.87: Dhan option chains -> greeks for Dhan-only options
         self.dhan_intel = None                       # Dhan news headlines + market movers (live/dhanintel.py)
         self.ranker = None
         self.metrics = {}
@@ -390,6 +391,9 @@ class LiveEngine:
             self.depth = None
         self._stop_dhanfeed()
         self._stop_book()
+        if self.dhanchain is not None:
+            self.dhanchain.stop()
+            self.dhanchain = None
         if self.thread:
             self.thread.join(timeout=15)
         if self.status["state"] in ("running", "starting"):
@@ -663,6 +667,7 @@ class LiveEngine:
         self.feed.subscribe(base_keys, "full")
         self._start_depth()
         self._start_dhanfeed(self.cfg().get("lab") or {})     # 3.83: shadow, record only
+        self._start_dhanchain(self.cfg().get("lab") or {})    # 3.87: greeks for the options only Dhan streams
         try:                                     # 2.74: a late start or a restart fills the day's earlier candles
             from . import gapfill
             gapfill.start(self)
@@ -1561,6 +1566,9 @@ class LiveEngine:
             self.depth = None
         self._stop_dhanfeed()
         self._stop_book()
+        if self.dhanchain is not None:
+            self.dhanchain.stop()
+            self.dhanchain = None
 
     def _watchdog(self, now):
         if not self.feed or is_practice(self.source) or not is_market_hours(now):
@@ -2949,6 +2957,28 @@ class LiveEngine:
         except Exception as e:
             self.dhanfeed = None
             self.log(f"Dhan options feed (shadow) not started: {e}")
+
+    def _start_dhanchain(self, lab: dict):
+        """3.87: Dhan's option chain, one underlying every ~3 s, puts greeks / IV on the options only Dhan streams
+        (rules/dhan_chain.json). Real market only, while Dhan is the main feed (3.85)."""
+        if is_practice(self.source) or self.dhanchain is not None or getattr(self.feed, "dhan", None) is None:
+            return
+        try:
+            from . import dhanchain as _dc
+            c = _dc.cfg()
+            if not c.get("on") or not lab.get("dhan_client_id"):
+                return
+            from lab.dhan import Dhan
+            from lab.dhan_token import latest
+            from .feeds import dhan_cfg
+            cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0 / float(c.get("gap_s") or 3.1))
+            cl.tries = 2
+            self.dhanchain = _dc.DhanChains(self, cl, self.log, index_map=dhan_cfg().get("index_map"))
+            self.dhanchain.start()
+            self.log("Dhan option chains: greeks and IV for the options only Dhan streams (one chain every ~3 s)")
+        except Exception as e:
+            self.dhanchain = None
+            self.log(f"Dhan option chains (3.87) not started: {e}")
 
     def _stop_dhanfeed(self):
         if self.dhanfeed is not None:
@@ -4744,6 +4774,7 @@ class LiveEngine:
                 "dhan": {"depth": dict(self.depth.status) if self.depth else None,
                          "options_feed": self.dhanfeed.view() if self.dhanfeed is not None else None,      # 3.83 shadow
                          "book": self.book.state() if self.book is not None else None,                      # 3.86
+                         "chains": self.dhanchain.view() if self.dhanchain is not None else None,           # 3.87
                          "movers": {k: len(v) for k, v in self.dhan_intel.movers.items()} if self.dhan_intel else None,
                          "in_play": sorted({x for v in self.dhan_intel.movers.values() for x in v[:5]})[:12] if self.dhan_intel else [],
                          "errors": dict(self.dhan_intel.errors) if self.dhan_intel else {}} if (self.depth or self.dhan_intel) else None,

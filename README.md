@@ -156,6 +156,20 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.87: greeks and IV for the options only Dhan streams (18 Dec 2026)
+
+Since 3.85 Dhan streams every F&O stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out - but a
+live feed has no greeks (Upstox streams them only for its own ~1,900 options). Those options had no delta or IV: the
+five accounts' chart-reward check fell back to delta 0.5, and the alert's option card showed no IV.
+
+- **live/dhanchain.py (gun) + rules/dhan_chain.json (on):** Dhan's option chain (Data API; one call every 3 s, kept
+  at 3.1 s) gives every strike's delta, gamma, theta, vega and IV. One underlying a call, the most overdue first:
+  indices every 2 min, stocks alerted in the last hour or in play every 3 min, every other stock with Dhan-only
+  options every 15 min (~19 calls a minute, ~7,000 a day of Dhan's 100,000, through lab/dhan.py's shared pace).
+- Only the Dhan-only options get them (`MarketState.set_greeks`: never a price, never the last-update time); the
+  options Upstox streams keep Upstox's greeks. Real market only, while Dhan is the main feed.
+- Self-check `dhan_option_chains`; tests `tests/test_dhanchain_387.py`.
+
 ## 3.86: the order book - all of Dhan's depth (18 Dec 2026)
 
 Mandeep, 18 Dec: "dhan ka pura use karo 200 level wala or baaki sab bhi ... pura fayda lo". Dhan's Pro plan gives 5

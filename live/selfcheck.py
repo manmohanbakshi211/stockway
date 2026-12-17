@@ -63,6 +63,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"+-{d85.get('index_strikes')} strikes beyond Upstox's budget, quiet after {d85.get('healthy_s')} s"))
     except Exception as e:
         out.append(_c("dhan_main_feed", "Dhan main feed", False, f"could not load: {e}"))
+    try:                                                  # 3.87: Dhan option chains inside Dhan's one-call-in-3-s limit
+        from live import dhanchain as _dc87, engine as _en87
+        c87 = _dc87.cfg()
+        e87 = (Path(__file__).resolve().parents[1] / "live" / "engine.py").read_text()
+        ok87 = float(c87.get("gap_s") or 0) >= 3.0 and e87.count("_dc.DhanChains(") == 1 \
+            and "from lab.dhan import Dhan" in inspect.getsource(_en87.LiveEngine._start_dhanchain)
+        out.append(_c("dhan_option_chains", "Dhan option chains: one call every >= 3 s through lab/dhan.py, greeks only on "
+                                            "the options only Dhan streams (3.87)", ok87,
+                      f"{'on' if c87.get('on') else 'off'}: a chain every {c87.get('gap_s')} s; indices every "
+                      f"{c87.get('index_every_s')} s, hot stocks {c87.get('hot_every_s')} s, others {c87.get('all_every_s')} s"))
+    except Exception as e:
+        out.append(_c("dhan_option_chains", "Dhan option chains", False, f"could not load: {e}"))
     try:                                                  # 3.83: Dhan options feed (shadow): inside Dhan's limits, records only
         from live import dhanfeed as _dfe
         dfc = _dfe.cfg()
