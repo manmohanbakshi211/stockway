@@ -620,6 +620,27 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"nothing traded; the switch is a later, approved change"))
     except Exception as e:
         out.append(_c("mover_shadow", "Mover-timing shadow", False, f"could not load: {e}"))
+    try:                                                  # 3.81: the decision log and the replay's live in-play list
+        import inspect as _in81
+        from lab import replaylab as _rl81
+        from . import engine as _en81, store as _st81
+        dl81 = _en81.decision_log_cfg()
+        rl81 = _rl81.cfg()
+        emit81 = _in81.getsource(_en81.LiveEngine._emit) if hasattr(_en81.LiveEngine, "_emit") else _in81.getsource(_en81)
+        ip81 = _in81.getsource(_en81.LiveEngine._inplay_tick)
+        prep81 = _in81.getsource(_rl81.prepare)
+        ok81 = "CREATE TABLE IF NOT EXISTS decisions" in _st81.SCHEMA and "self._log_decisions(a, now, main_why, book_why)" in emit81 \
+            and "decisions" in (rl81.get("trim_tables") or []) and 'self.source == "replay"' in ip81 \
+            and "copy_live_inplay(data_dir, day" in prep81 and str(rl81.get("redo_before_version")) >= "3.81" \
+            and "def _quiet" in _in81.getsource(__import__("live.paper", fromlist=["PaperBook"]).PaperBook)
+        out.append(_c("decisions_381", "Decision log: every paper account's answer to each directional alert ('taken' or "
+                                       "its reason) kept in live.db, record only; a replay loads the live day's own 09:20 "
+                                       "in-play list and trims the replayed day's decisions from its copy (3.81)", ok81,
+                      f"decision log {'on' if dl81.get('on') else 'off'}, kept {dl81.get('keep_days')} days; replay in-play "
+                      f"{'from the live day' if rl81.get('live_inplay') else 're-ranked'}; days replayed before "
+                      f"{rl81.get('redo_before_version')} are replayed again"))
+    except Exception as e:
+        out.append(_c("decisions_381", "Decision log", False, f"could not load: {e}"))
     try:                                                  # 3.69: Replay Lab and the morning model snapshots
         import inspect as _in69
         from lab import replaylab as _rl69, proc as _pr69

@@ -1,0 +1,5 @@
+{
+  "about": "3.81 (Mandeep, 18 Dec 2026): every paper account's answer to each directional alert with an option - 'taken' or the reason it said no (e.g. 'technical grade B (needs A or better)', 'no live bid / ask for the option', 'one trade per stock a day') - one row per account in live.db's decisions table. Record only: nothing trades on it. It answers 'why did no account take this alert?' (17 Dec VBL) and lets a replay's answers be compared with the live day's, alert by alert (the Replay Lab trims the replayed day's rows from its copy, like the alerts). Rows older than keep_days are dropped once a day.",
+  "on": true,
+  "keep_days": 30
+}

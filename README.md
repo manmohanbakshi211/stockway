@@ -156,6 +156,49 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.81: why each account said no is recorded; a replay uses the live day's in-play list (18 Dec 2026)
+
+Mandeep, 18 Dec ("baaki sab ab tum fix karo"): replay = live, after a correct diagnosis of the 14-17 Dec replays (five
+accounts, 99 trades one side took and the other did not). The causes, measured alert by alert against the live day:
+
+| cause | share |
+|---|---|
+| the alert came on both sides within 2 min, the replayed account said no, and **no reason was recorded anywhere** | 30% |
+| the alert never fired on the other side (+/-10 min) | 18% |
+| one trade per stock a day: an earlier difference moved a later trade | 12% |
+| the technical grade differed (A vs B / C) | 12% |
+| the alert fired more than 2 min apart (real timing) | 9% |
+| the In play account's 09:20 list differed | 7% |
+
+On 8,638 alert pairs (same stock, kind and direction within 2 min) the technical checks that differ most are the last
+15 minutes' trend (796), order flow (719) and VWAP (428): a replay sends 4 prices a minute and the minute's own flow,
+not every tick. The replay's VWAP already comes from the recorded minute values (3.69); the rest needs tick-level
+recording, not in this version.
+
+- **Decision log** (rules/decision_log.json, live.db table `decisions`): every paper account's answer to each
+  directional alert with an option — `taken` or the reason it said no (main account included). Record only, kept
+  `keep_days` (30). It answers "why did no account take VBL?" directly, and a replay records its own answers in its own
+  folder, so live and replay can be compared alert by alert. The Replay Lab trims the replayed day's rows from its copy
+  (like the alerts).
+- **The silent "no" gets its exact rule.** A paper account's try_open said no in nine places without counting a reason
+  (all trade slots full, already holding the stock, the day guard - loss limit / profit lock / over-trading / cool-off,
+  the risk check, no option quote yet, outside the entry time, severity, kind, automatic trades off); the accounts'
+  answer was then "account rules (open trades, trades a day, time)" - the 30% "unknown". 3.81 keeps the rule in
+  `last_why` (live/paper.py `_quiet`) and the decision log records it. It returns None in exactly the same places, the
+  skipped counters and the accounts' "why not" counts on the page keep their old words: no trade changes.
+- **A replay uses the live day's own 09:20 in-play list** (rules/replay_lab.json `live_inplay`): it was made at 09:20 from
+  that morning's prices, so it carries nothing from later in the day; the replayed engine loads it (never before its
+  own 09:20) instead of ranking the stocks again on the replayed prices (14-16 Dec: 4-6 of the 10 names differed).
+  A live session and a sim make the list exactly as before.
+- Days replayed before 3.81 are replayed again (`redo_before_version` 3.81); the old results are kept in
+  data/replay_lab/before_3.81/.
+- Fable's 5a report (68% "timing") was a classifier artifact: it counted any alert of the same stock as "timing".
+  The corrected table above comes from the replays' own databases; the 14 Dec BPCL case: live ORB 09:40:16 traded by
+  three accounts, the replay's ORB at 09:40:55 (39 s later), grade A, risk pass, option quoted 7.6 / 7.7 — and no trade,
+  with no recorded reason. The decision log closes that gap.
+
+Self-check `decisions_381`; tests `tests/test_decisions_381.py`.
+
 ## 3.80: a shadow that lists the day's movers earlier (18 Dec 2026)
 
 The in-play list is picked once at 09:20 and frozen for the day. The recorded-day research (data/archive/fable_p2,

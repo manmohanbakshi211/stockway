@@ -139,6 +139,26 @@ def alert_stream_cfg() -> dict:
         return d
 
 
+_DLC: dict = {}
+
+
+def decision_log_cfg() -> dict:
+    """3.81: rules/decision_log.json - every paper account's answer to each directional alert ("taken" or its reason) is
+    kept in live.db's decisions table for keep_days. Record only: nothing reads it to trade. Missing / broken file = on
+    with the defaults (it only records). Re-read when it changes."""
+    f = Path(__file__).resolve().parents[1] / "rules" / "decision_log.json"
+    d = {"on": True, "keep_days": 30}
+    try:
+        m = f.stat().st_mtime
+        if _DLC.get("m") != m:
+            _DLC.update(m=m, v=json.loads(f.read_text()))
+        v = dict(d)
+        v.update(_DLC["v"])
+        return v
+    except Exception:
+        return d
+
+
 class LiveEngine:
     def __init__(self, get_cfg, data_dir: str | Path):
         self.get_cfg = get_cfg
@@ -1849,10 +1869,16 @@ class LiveEngine:
             day = now.date().isoformat()
             if getattr(self, "_inplay_day", None) == day:
                 return
-            if not is_practice(self.source):
+            if not is_practice(self.source) or self.source == "replay":
+                # 3.81: a replay loads the live day's own list when the Replay Lab put it in its folder (live_inplay)
                 x = _ip.load(self.data_dir, day)
+                if x and self.source == "replay" and now.strftime("%H:%M") < str(x.get("at") or _ip.cfg()["at"]):
+                    return                             # live had it only from its own time (09:20)
                 if x:
                     self.inplay, self._inplay_day = {r["sym"]: r["rank"] for r in x.get("rows") or []}, day
+                    if self.source == "replay":
+                        self.log("In play today (the live day's 09:20 list): "
+                                 + ", ".join(r["sym"] for r in x.get("rows") or []))
                     return
             if now.strftime("%H:%M") < str(_ip.cfg()["at"]):
                 return
@@ -2601,6 +2627,26 @@ class LiveEngine:
         self.opt_subs.add(key)
         self._seed_later([key], "paper")                     # 2.72: in the background (the trade's own price is live)
 
+    def _log_decisions(self, a, now, main_why, book_why):
+        """3.81 (Mandeep, 18 Dec 2026: replay vs live - 30% of the trades one side took and the other did not had no
+        recorded reason): every paper account's answer to a directional alert with an option - "taken" or the reason it
+        said no - one row per account in live.db's decisions table (rules/decision_log.json). Record only. A replay keeps
+        its own in its own folder's live.db, so live and replay answers can be compared alert by alert. Rows older than
+        keep_days are dropped once a day."""
+        c = decision_log_cfg()
+        if not c.get("on") or a.get("direction") not in ("up", "down") or not a.get("option") or not a.get("id"):
+            return
+        rows = []
+        if main_why is not None:
+            rows.append(("main", main_why))
+        rows += [(bid, why) for bid, why in (book_why or {}).items()]
+        self.store.add_decisions(a, rows)
+        day = now.date().isoformat()
+        if getattr(self, "_decisions_pruned", None) != day:
+            self._decisions_pruned = day
+            keep = max(1, int(c.get("keep_days") or 30))
+            self.store.prune_decisions((now.date() - dt.timedelta(days=keep)).isoformat())
+
     def _alert_stream(self, a, now, lc):
         """3.79: a directional alert with an option idea keeps that option streaming for keep_min minutes
         (rules/alert_stream.json). The option's quote in the state may be a REST seed or a stale price - _suggest
@@ -3158,13 +3204,21 @@ class LiveEngine:
             self.log(f"Shadow exits failed: {e}")
         _t = self._ep("Tracker and shadow exits", _t)
         main_trade = None
+        main_why = "muted" if muted else None           # 3.81: the main account's answer, for the decision log
         if not muted:
             try:
+                before = dict(getattr(self.paper, "skipped", None) or {})
                 tid = self.paper.try_open(a, self.state, now)
                 if tid:                                 # 2.56.2: what the main account took, for accounts that mirror it
                     main_trade = next(({"id": t["id"], "lots": t["lots"]} for t in self.paper.open_trades() if t["id"] == tid),
                                       {"id": tid, "lots": 1})
+                    main_why = "taken"
+                else:
+                    new = [k for k, v in (getattr(self.paper, "skipped", None) or {}).items() if v > before.get(k, 0)]
+                    main_why = new[0] if new else (getattr(self.paper, "last_why", None)
+                                                   or "account rules (open trades, trades a day, time)")
             except Exception as e:
+                main_why = f"error: {e}"
                 self.log(f"Paper trade failed: {e}")
         _t = self._ep("Main paper trade", _t)
         try:                                         # 3.79: keep the alert's option streaming a while (shadow: price only, nothing trades on it)
@@ -3172,13 +3226,19 @@ class LiveEngine:
         except Exception as e:
             if self._every("alert_stream_err", 600, clock_time=False):
                 self.log(f"Alert option stream skipped: {e}")
+        book_why = {}
         if getattr(self, "books", None) is not None:   # 2.49: Best only / 3% a day look at the same alert
             try:
-                self.books.consider(a, self.state, now, main=main_trade)
+                book_why = self.books.consider(a, self.state, now, main=main_trade) or {}
             except Exception as e:
                 if self._every("books_err", 600, clock_time=False):
                     self.log(f"Extra paper accounts skipped an alert: {e}")
         _t = self._ep("Other paper accounts", _t)
+        try:                                         # 3.81: every account's answer to this alert (record only)
+            self._log_decisions(a, now, main_why, book_why)
+        except Exception as e:
+            if self._every("decisions_err", 600, clock_time=False):
+                self.log(f"Decision log skipped: {e}")
         if self.bench is not None:                   # every directional alert, Focus or not, demoted or not
             try:
                 self._bench_add(a, now)

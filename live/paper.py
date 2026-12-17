@@ -147,9 +147,17 @@ class PaperBook:
         self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
         self._rv: dict = {}             # 3.30: trade id -> the stock's / index's candle in progress (reversal confirmation)
         self._ho: dict = {}             # 3.45: trade id -> dual-chart hand-off state (lab/handoff_exit.py)
+        self.last_why = None            # 3.81: why the last try_open said no (decision log)
 
     def _skip(self, why: str):
         self.skipped[why] = self.skipped.get(why, 0) + 1
+        self.last_why = why                               # 3.81: for the decision log
+        return None
+
+    def _quiet(self, why: str):
+        """3.81: a "no" that is not counted in skipped (as before) but keeps its reason in last_why for the decision log
+        (live.db decisions). Returns None exactly where try_open returned None before: nothing else changes."""
+        self.last_why = why
         return None
 
     def market_ok(self, state, now, opt_key=None, und_key=None) -> str | None:
@@ -190,21 +198,23 @@ class PaperBook:
         leg (3.05): one part of a trade split in two by its exit ("book" / "trail"); the second leg may open on a symbol
         the first leg already holds, nothing else differs."""
         c = self.cfg
+        self.last_why = None                              # 3.81: why this call said no (decision log)
         opt = alert.get("option")
         if not opt:
-            return None
+            return self._quiet("no option for this alert")
         aggressive = False
         if not manual:
             if not c["auto"]:
-                return None
+                return self._quiet("automatic paper trades are off")
             if c.get("aggressive") and alert.get("direction") in ("up", "down") \
                     and alert["severity"] >= int(c.get("aggressive_min_severity") or 2):
                 aggressive = True
             elif alert["severity"] < c["min_severity"] or (c["kinds"] != "all" and alert["kind"] not in c["kinds"]):
-                return None
+                return self._quiet(f"severity {alert['severity']} under {c['min_severity']}" if alert["severity"] < c["min_severity"]
+                                   else "alert kind not traded by this account")
             hm = now.strftime("%H:%M")
             if hm < "09:16" or hm >= (c["exit_time"] if aggressive else c["no_entry_after"]):
-                return None                               # never on pre-open or after-close prices
+                return self._quiet("outside the entry time")  # never on pre-open or after-close prices
         opens = self.open_trades()
         cap = int(c.get("aggressive_max_open") or 15) if aggressive else int(c["max_open"])
         held = any(t["sym"] == alert["sym"] and not (leg and str(t.get("mode") or "").startswith("leg:") and (
@@ -212,7 +222,7 @@ class PaperBook:
             or (alert.get("id") is None and abs(float(t.get("entry_ts") or 0) - now.timestamp()) < 1)))   # 3.08: legs of a signal
                    for t in opens)
         if held or (not manual and len(opens) >= cap):
-            return None
+            return self._quiet("already holds this stock" if held else f"all {cap} trade slots full")
         keep = int(c.get("index_slots") or 0)             # 2.59: slots kept for the indices (0 = as before)
         if keep and not manual and not alert.get("is_index"):
             idx = self._index_syms(alert)
@@ -220,14 +230,16 @@ class PaperBook:
                 return self._skip(f"{keep} slot{'s' if keep > 1 else ''} kept for Nifty / Bank Nifty")
         risk = (alert.get("data") or {}).get("risk")
         if not aggressive:
-            if self.guard(now)["blocked"]:
-                return None
+            g_ = self.guard(now)
+            if g_["blocked"]:
+                return self._quiet("day guard: " + str(g_.get("why") or "blocked"))
             if risk and risk.get("verdict") != "PASS":
-                if not (manual and override and risk.get("can_override")):
-                    return None                           # the risk gate said no: no paper trade
+                if not (manual and override and risk.get("can_override")):   # the risk gate said no: no paper trade
+                    return self._quiet("risk check " + str(risk.get("verdict") or "") + ": "
+                                       + "; ".join(str(x) for x in (risk.get("reasons") or ["not PASS"])[:1]))
         inst = state.get(opt["key"])
         if not inst or not inst.ltp:
-            return None
+            return self._quiet("no option quote yet")
         why = self.market_ok(state, now, opt["key"], alert.get("und_key"))
         if why:
             return self._skip(why)

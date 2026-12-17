@@ -140,6 +140,21 @@ def _stash_old_result(data_dir: Path, day: str, c: dict) -> None:
     f.rename(dest)
 
 
+def copy_live_inplay(data_dir, day: str, target: Path, c: dict | None = None) -> bool:
+    """3.81: the LIVE day's own 09:20 in-play list into the replay's folder (live_inplay bullet). It was made at 09:20 from
+    that morning's prices, so it carries nothing from later in the day; the replayed engine loads it instead of ranking
+    the stocks again on the replayed prices (14-16 Dec: 4-6 of the 10 names differed, and the In play account trades only
+    those). False when the bullet is off or the day has no list."""
+    c = c or cfg()
+    src = Path(data_dir) / "inplay" / f"{str(day)[:10]}.json"
+    if not c.get("live_inplay") or not src.exists():
+        return False
+    dst = Path(target) / "inplay" / src.name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    return True
+
+
 def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
     """The day's own folder: the replay tool's copy, then that day and later cut from the copy of live.db, then the
     morning's snapshot over today's model files."""
@@ -151,6 +166,7 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
     if work.exists():
         shutil.rmtree(work, ignore_errors=True)
     RC._prepare(Path(data_dir), work)
+    copy_live_inplay(data_dir, day, work / "data", c)
     db = work / "data" / "live.db"
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row

@@ -66,6 +66,8 @@ def _unreal(t: dict, state) -> float:
     return (t.get("dir") or 1) * (px - t["entry"]) * t["lot"] * t["lots"]
 
 
+_GENERIC_NO = "account rules (open trades, trades a day, time)"   # 3.81: try_open said no without a counted reason
+
 class Books:
     def __init__(self, source: str, store, main_cfg: dict, user_books: dict | None = None, log=print, on_open=None,
                  risk_for=None, data_dir=None):
@@ -314,8 +316,9 @@ class Books:
                         why = None if tid else (new[0] if new else "account rules (open trades, trades a day, time)")
                         if tid and (sp.get("pick") or {}).get("skip_against_trend_day"):
                             self._note_paused(bid, a, now, tid)
-                self._count(bid, now, why)
-                out[bid] = "taken" if why is None else why
+                self._count(bid, now, why)                # the page's counts keep the same words as before
+                out[bid] = "taken" if why is None else (   # 3.81: the exact rule for the decision log
+                    (getattr(bk, "last_why", None) or why) if why == _GENERIC_NO else why)
             except Exception as e:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} skipped an alert: {e}")

@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS paper (
   exit_ts REAL, exit REAL, reason TEXT, status TEXT, gross REAL, costs REAL, net REAL, manual INTEGER);
 CREATE INDEX IF NOT EXISTS paper_status ON paper(status);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, ts REAL, alert_id INTEGER, source TEXT,
+  sym TEXT, kind TEXT, direction TEXT, book TEXT, why TEXT);
+CREATE INDEX IF NOT EXISTS decisions_day ON decisions(day, alert_id);
 """
 
 ALERT_COLS = ("id", "ts", "day", "source", "sym", "kind", "direction", "severity", "title", "detail",
@@ -118,6 +122,31 @@ class Store:
         with self.lock:
             self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", (k, json.dumps(v)))
             self.db.commit()
+
+    # ---------------- decisions (3.81)
+    def add_decisions(self, a: dict, rows: list):
+        """3.81 (Mandeep, 18 Dec 2026: replay vs live - why did an account not take an alert?): every paper account's answer
+        to one directional alert - "taken" or the reason it said no - one row per account. Record only."""
+        if not rows:
+            return
+        with self.lock:
+            self.db.executemany(
+                "INSERT INTO decisions(day, ts, alert_id, source, sym, kind, direction, book, why) VALUES (?,?,?,?,?,?,?,?,?)",
+                [(a.get("day"), a.get("ts"), a.get("id"), a.get("source"), a.get("sym"), a.get("kind"), a.get("direction"),
+                  str(book), str(why)[:200]) for book, why in rows])
+            self.db.commit()
+
+    def decisions(self, day: str, alert_id: int | None = None) -> list:
+        q, args = "SELECT * FROM decisions WHERE day=?", [day]
+        if alert_id is not None:
+            q, args = q + " AND alert_id=?", args + [alert_id]
+        return [dict(r) for r in self._read(q + " ORDER BY id", tuple(args))]
+
+    def prune_decisions(self, before_day: str) -> int:
+        with self.lock:
+            n = self.db.execute("DELETE FROM decisions WHERE day < ?", (before_day,)).rowcount
+            self.db.commit()
+        return n
 
     # ---------------- alerts
     def add_alert(self, a: dict) -> int:
