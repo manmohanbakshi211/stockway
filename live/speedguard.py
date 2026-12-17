@@ -172,7 +172,21 @@ class Guard:
         st = getattr(self.e, "status", None) or {}
         return {"day": self.day, "last_check": self.last_check, "rows": rows, "sustain": c.get("sustain_checks"),
                 "every_s": c.get("check_every_s"), "slow_now": [x["name"] for x in rows if x["slow"]],
-                "scan_parts": st.get("scan_parts"), "alert_drain": st.get("alert_drain"), "bar_to_trade": st.get("bar_to_trade")}
+                "scan_parts": st.get("scan_parts"), "alert_drain": st.get("alert_drain"), "bar_to_trade": st.get("bar_to_trade"),
+                "slow_calls": self._slow_calls()}
+
+    def _slow_calls(self) -> list:
+        """3.82: today's slow screen calls with the look at every thread taken while each ran (webapp/perf.py), so the
+        day's file says why, not only which call (kept in memory, newest 60; saved with the day)."""
+        if not self.day:
+            return []
+        try:
+            from webapp import perf
+            from .clock import IST
+            since = dt.datetime.fromisoformat(self.day).replace(tzinfo=IST).timestamp()
+            return [x for x in perf.slow_calls(since) if not x.get("startup")]
+        except Exception:
+            return []
 
     def summary_line(self) -> str:
         """One line for the day's Telegram summary."""

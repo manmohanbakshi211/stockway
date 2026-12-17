@@ -416,6 +416,16 @@ def _hm(s):
     return dt.time(int(h), int(m))
 
 
+
+def _read_rows(store, q, args=()):
+    """3.82: a screen's read on the store's own reader (WAL, live/store.py `_read`: never waits for the writer's lock),
+    or, for a store without one, under its lock as before."""
+    rd = getattr(store, "_read", None)
+    if rd is not None:
+        return rd(q, args)
+    with store.lock:
+        return store.db.execute(q, args).fetchall()
+
 class Cast:
     """Loads the trained models, predicts every stage of the forming candle, grades it at the close, serves the chart."""
 
@@ -666,9 +676,8 @@ class Cast:
             q += " AND day=?"
             args.append(day)
         q += " GROUP BY k ORDER BY k"
-        try:
-            with self.e.store.lock:
-                rs = self.e.store.db.execute(q, args).fetchall()
+        try:                                     # 3.82: the screens' reader (WAL), not the writer's lock
+            rs = _read_rows(self.e.store, q, args)
         except Exception:
             rs = []
         pc = lambda a, b: round(100.0 * a / b, 1) if b else None

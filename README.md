@@ -156,6 +156,36 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.82: screens off the event loop; every slow screen call says why (18 Dec 2026)
+
+The speed files of 14-17 Dec: screens 1.9-2.6 s at their slowest (60-75 slow checks a day; the slowest call was
+mostly the Paper page's, also Alerts, timeframes, Fortune and the board), while the same calls take 3-150 ms alone
+(measured on a 17 Dec replay with the real 17 Dec database: Paper 4 ms, Paper accounts 4 ms, Alerts 3 ms, chart
+37 ms, timeframes 143 ms). The time is lost when calls meet: on that replay, 14 calls at once took up to 1.7 s, and a
+profile showed the web server's single event loop - the thread that also carries every page's prices - doing work for
+other calls ~15% of the time:
+
+- **The async screens made their JSON on the event loop.** The timeframe view (~360 KB: 12 ms clean + 27 ms encode +
+  8 ms write), Fortune, candles, MindGame, market read, footprint and the lens ran their work in a worker thread but
+  then cleaned and encoded the answer on the loop. 3.82 does both in the worker (`_run_json`, the 3.00 fastjson way
+  for the async ones). Same bytes.
+- **The Fortune chart's next-candle view ran on the loop and waited for the writer's lock.** Its three reads
+  (`live_stats`, `recent`, `graded`) and the candle-forecast stats took `store.lock` - the lock every alert, paper mark
+  and grade write holds - so while the 5-minute scan was writing, the loop (and every page) waited. The view now runs
+  in the worker and reads on the screens' own reader (WAL, 2.99), like every other screen. Same rows.
+- **A slow call says why** (rules/speed.json `slow_look`): a screen call still running after 1 s gets a look at what
+  every thread of the app is doing (function names and lines only, never a value; up to 3 looks, 0.5 s apart). The
+  look is kept with the slow call, shown under it on System & logins → Speed, and saved in the day's speed file
+  (`slow_calls`), so the next slow day names the work that held the screens.
+
+Measured (17 Dec replay at 5x, 14 screens asked at once every 2 s for 4 minutes, 3.81 vs 3.82 on the same data):
+every call p95 402 → 277 ms; the page refresh (snapshot) p95 364 → 169 ms, slowest 740 → 277 ms; the Paper calls p95
+~260 → ~150 ms, slowest ~750 → ~230 ms; chart p95 377 → 331 ms. The Fortune chart itself p95 640 → 784 ms: its own work
+now waits its turn in a worker instead of holding every other call. The 14 async answers were compared byte for byte
+(3.81 vs 3.82 server on the same data, errors included): identical.
+
+Nothing the user sees or trades changes. Self-check `speed_382`; tests `tests/test_speed_382.py`.
+
 ## 3.81: why each account said no is recorded; a replay uses the live day's in-play list (18 Dec 2026)
 
 Mandeep, 18 Dec ("baaki sab ab tum fix karo"): replay = live, after a correct diagnosis of the 14-17 Dec replays (five

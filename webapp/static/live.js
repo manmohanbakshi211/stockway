@@ -5256,7 +5256,13 @@ function speedBudgets(g) {
 function speedPanel(p) {
   if (!p || p.error) return "";
   const t = (ts) => ts ? new Date(ts * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "–";
-  const slow = (p.slow || []).slice(0, 8).map((x) => `<tr><td class="small">${t(x.at)}${x.startup ? ` <span class="muted">just after start</span>` : ""}</td><td class="small"><code>${esc(x.path.length > 60 ? x.path.slice(0, 60) + "…" : x.path)}</code></td><td class="r small"><b class="down">${(x.ms / 1000).toFixed(1)} s</b></td></tr>`).join("");
+  const busyAt = (x) => {                        // 3.82: what every thread was doing while this call ran (its first look)
+    const lk = (x.looks || [])[0];
+    if (!lk) return "";
+    const th = (lk.threads || []).slice(0, 3).map((c) => esc(c.length > 90 ? c.slice(0, 90) + "…" : c)).join("<br>");
+    return `<br><span class="muted">at ${(lk.at_ms / 1000).toFixed(1)} s: ${lk.busy} thread${lk.busy === 1 ? "" : "s"} busy, ${lk.calls} call${lk.calls === 1 ? "" : "s"} running${th ? `<br>${th}` : ""}</span>`;
+  };
+  const slow = (p.slow || []).slice(0, 8).map((x) => `<tr><td class="small">${t(x.at)}${x.startup ? ` <span class="muted">just after start</span>` : ""}</td><td class="small"><code>${esc(x.path.length > 60 ? x.path.slice(0, 60) + "…" : x.path)}</code>${busyAt(x)}</td><td class="r small"><b class="down">${(x.ms / 1000).toFixed(1)} s</b></td></tr>`).join("");
   const top = (p.slowest || []).slice(0, 6).map((x) => `<tr><td class="small"><code>${esc(x.call)}</code></td><td class="r small">${x.avg_ms} ms</td><td class="r small muted">max ${x.max_ms} ms · ${x.n}×</td></tr>`).join("");
   const lab = p.lab_last;
   return `<div class="panel tight" style="margin-top:12px"><h3>Speed <span class="pill ${p.slow_last_hour_running ? "p-down" : p.slow_last_hour ? "p-amber" : "p-up"}">${p.slow_last_hour ? `${p.slow_last_hour} slow in the last hour${p.slow_last_hour_running == 0 ? " (all just after start)" : ""}` : "quick"}</span></h3>

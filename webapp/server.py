@@ -2166,11 +2166,23 @@ async def _no_stale_ui(request, call_next):
     """The browser must re-check the app's own files on every load, so an update is never hidden by its cache.
     2.38: every /api call is timed (webapp/perf.py), so slow screens show on the System page."""
     t0 = time.perf_counter()
-    resp = await call_next(request)
     p = request.url.path
+    tok = None
+    try:                                         # 3.82: a call still running after 1 s gets a look at every thread
+        from webapp import perf
+        tok = perf.begin(request.method, p)
+    except Exception:
+        pass
+    try:
+        resp = await call_next(request)
+    finally:
+        try:
+            look = perf.end(tok) if tok is not None else None
+        except Exception:
+            look = None
     try:
         from webapp import perf
-        perf.record(request.method, p, request.url.query, (time.perf_counter() - t0) * 1000, resp.status_code)
+        perf.record(request.method, p, request.url.query, (time.perf_counter() - t0) * 1000, resp.status_code, look)
     except Exception:
         pass
     if p == "/" or (p.startswith("/static/") and not p.startswith(("/static/vendor/", "/static/lib/"))):

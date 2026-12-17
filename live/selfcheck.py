@@ -641,6 +641,22 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{rl81.get('redo_before_version')} are replayed again"))
     except Exception as e:
         out.append(_c("decisions_381", "Decision log", False, f"could not load: {e}"))
+    try:                                                  # 3.82: screens' JSON off the event loop; a look at slow calls
+        import inspect as _in82
+        from webapp import live_api as _la82, perf as _pf82
+        srv82 = (Path(__file__).resolve().parents[1] / "webapp" / "server.py").read_text()
+        lc82 = _pf82.look_cfg()
+        async82 = [n for n in ("live_fortune", "live_mtf", "live_candles", "live_mind", "live_market_read", "live_footprint")
+                   if "_run_json(" not in _in82.getsource(getattr(_la82, n))]
+        ok82 = not async82 and "perf.begin(request.method, p)" in srv82 and bool(lc82.get("on"))
+        out.append(_c("speed_382", "Screens: the timeframe, Fortune, candle and MindGame answers made in the worker thread "
+                                   "(not the event loop that carries every page's prices); a screen call past "
+                                   f"{lc82.get('after_ms')} ms gets a look at every thread, saved with the day (3.82)", ok82,
+                      ("on the event loop still: " + ", ".join(async82)) if async82 else
+                      f"look at slow calls {'on' if lc82.get('on') else 'off'}: after {lc82.get('after_ms')} ms, up to "
+                      f"{lc82.get('max_looks')} looks; function names only"))
+    except Exception as e:
+        out.append(_c("speed_382", "Screens off the event loop", False, f"could not load: {e}"))
     try:                                                  # 3.69: Replay Lab and the morning model snapshots
         import inspect as _in69
         from lab import replaylab as _rl69, proc as _pr69

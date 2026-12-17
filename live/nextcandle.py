@@ -286,6 +286,16 @@ def words(tf: str, sub: str, after: int, s: dict, where: str) -> list:
 
 
 # ------------------------------------------------------------------ the live tracker
+
+def _read_rows(store, q, args=()):
+    """3.82: a screen's read on the store's own reader (WAL, live/store.py `_read`: never waits for the writer's lock),
+    or, for a store without one, under its lock as before."""
+    rd = getattr(store, "_read", None)
+    if rd is not None:
+        return rd(q, args)
+    with store.lock:
+        return store.db.execute(q, args).fetchall()
+
 class NextCandle:
     """Builds each (symbol, timeframe)'s pool of past moments once a day (in its own thread), predicts the forming
     candle as its small candles close, grades every prediction when the candle closes, and serves the chart / report."""
@@ -566,9 +576,8 @@ class NextCandle:
         if day:
             q += " AND day=?"
             args.append(day)
-        try:
-            with self.e.store.lock:
-                rs = self.e.store.db.execute(q, args).fetchall()
+        try:                                     # 3.82: the screens' reader (WAL), not the writer's lock
+            rs = _read_rows(self.e.store, q, args)
         except Exception:
             rs = []
         pr = pairs().get(tf) or {}
@@ -586,10 +595,9 @@ class NextCandle:
         return summary(res)
 
     def recent(self, sym, tf, n=12) -> list:
-        try:
-            with self.e.store.lock:
-                rs = self.e.store.db.execute("SELECT start, k, pred, actual, right, in68 FROM nextcandle WHERE sym=? AND tf=? "
-                                             "ORDER BY start DESC, k LIMIT ?", (sym, tf, n)).fetchall()
+        try:                                     # 3.82: the screens' reader (WAL), not the writer's lock
+            rs = _read_rows(self.e.store, "SELECT start, k, pred, actual, right, in68 FROM nextcandle WHERE sym=? AND tf=? "
+                                          "ORDER BY start DESC, k LIMIT ?", (sym, tf, n))
         except Exception:
             rs = []
         out = []
@@ -602,10 +610,9 @@ class NextCandle:
     def graded(self, sym, tf, k, n=400) -> list:
         """2.40.1: every live prediction made at k small candles (the first call), oldest first, with the real close: the
         Fortune chart's own market from live predictions."""
-        try:
-            with self.e.store.lock:
-                rs = self.e.store.db.execute("SELECT start, pred, actual FROM nextcandle WHERE sym=? AND tf=? AND k=? "
-                                             "ORDER BY start DESC LIMIT ?", (sym, tf, k, n)).fetchall()
+        try:                                     # 3.82: the screens' reader (WAL), not the writer's lock
+            rs = _read_rows(self.e.store, "SELECT start, pred, actual FROM nextcandle WHERE sym=? AND tf=? AND k=? "
+                                          "ORDER BY start DESC LIMIT ?", (sym, tf, k, n))
         except Exception:
             rs = []
         out = []

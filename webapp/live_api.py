@@ -802,7 +802,7 @@ async def live_footprint(sym: str, tf: int = 5, n: int | None = None, row: float
         raise HTTPException(400, "day must be YYYY-MM-DD")
     n = max(5, min(200, int(n))) if n else None
     row = float(row) if row and 0 < float(row) <= 10000 else None
-    return clean(await _run_blocking(footprint.view, engine(), sym.upper(), tf, n, row, day, mode))
+    return await _run_json(footprint.view, engine(), sym.upper(), tf, n, row, day, mode)     # 3.82: JSON off the loop
 
 
 @router.get("/api/live/fortune/{sym}")
@@ -812,20 +812,24 @@ async def live_fortune(sym: str, tf: str = "15m"):
     from live.mtf import MAIN_TFS
     if tf not in MAIN_TFS:
         raise HTTPException(400, f"Timeframe must be one of {', '.join(MAIN_TFS)}")
-    out = await _run_blocking(_fortune().compute, _mtf(), sym.upper(), tf)
-    try:                                       # 2.39: the shadow next candle from the smaller ones + the smart report
-        _mtf()
-        out["next"] = engine().next_candle().view(sym.upper(), tf)
-    except Exception as ex:
-        out["next"] = {"cascade": False, "error": str(ex)[:160]}
-    return clean(out)
+    fo, m = _fortune(), _mtf()
+
+    def work():                                # 3.82: the next-candle view and the JSON in the worker too (was the loop)
+        out = fo.compute(m, sym.upper(), tf)
+        try:                                   # 2.39: the shadow next candle from the smaller ones + the smart report
+            _mtf()
+            out["next"] = engine().next_candle().view(sym.upper(), tf)
+        except Exception as ex:
+            out["next"] = {"cascade": False, "error": str(ex)[:160]}
+        return out
+    return await _run_json(work)
 
 
 @router.get("/api/live/mtf/{sym}")
 async def live_mtf(sym: str, tfs: str | None = None):
     """All timeframes of one symbol: candles, markings, higher-timeframe levels, confluence and the trend strip."""
     m = _mtf()
-    return clean(await _run_blocking(m.view, sym.upper(), tfs.split(",") if tfs else None))
+    return await _run_json(m.view, sym.upper(), tfs.split(",") if tfs else None)          # 3.82: JSON off the loop
 
 
 def _mind():
@@ -840,14 +844,14 @@ def _mind():
 async def live_market_read(sym: str):
     """3.23 Market read (live/marketread.py): every direction read for this symbol side by side, with its record."""
     from live import marketread as MR
-    return clean(await _run_blocking(MR.read, engine(), sym.upper(), _mind()))
+    return await _run_json(MR.read, engine(), sym.upper(), _mind())                     # 3.82: JSON off the loop
 
 
 @router.get("/api/live/mind/{sym}")
 async def live_mind(sym: str):
     """2.70 MindGame (on trial): the buyer / seller scene on 1m / 3m / 5m, the bigger timeframes' scenes (from the
     timeframe charts), and one short combined message: AI (fast tier, own allowance) when ready, else the system's."""
-    return clean(await _run_blocking(_mind().view, sym.upper()))
+    return await _run_json(_mind().view, sym.upper())                                   # 3.82: JSON off the loop
 
 
 @router.get("/api/live/mind_record")
@@ -883,10 +887,14 @@ async def live_candles(sym: str, tf: str = "5m", before: float | None = None, ta
         return clean(d)
     if tf not in MAIN_TFS:
         raise HTTPException(400, f"Timeframe must be one of {', '.join(list(SEC_TFS) + list(MAIN_TFS))}")
-    d = await _run_blocking(_mtf().candles, sym.upper(), tf, before, 1500, tail)
-    if not d["candles"] and not before and not tail:
-        raise HTTPException(404, "No price history for this symbol yet (Dhan, Yahoo and the app's own history had none).")
-    return clean(d)
+    mt = _mtf()
+
+    def work():                                # 3.82: the JSON in the worker thread too
+        d = mt.candles(sym.upper(), tf, before, 1500, tail)
+        if not d["candles"] and not before and not tail:
+            raise HTTPException(404, "No price history for this symbol yet (Dhan, Yahoo and the app's own history had none).")
+        return d
+    return await _run_json(work)
 
 
 @router.websocket("/ws/ticks")
@@ -1112,7 +1120,7 @@ async def live_mtf_overlay(sym: str, id: str, days: int = 10):
     """Where a strategy would have fired on the last `days` sessions (apply on the chart; remove = just stop drawing)."""
     if ":" not in id:
         raise HTTPException(400, "Unknown strategy")
-    return clean(await _run_blocking(_mtf().overlay, sym.upper(), id, max(1, min(20, days))))
+    return await _run_json(_mtf().overlay, sym.upper(), id, max(1, min(20, days)))       # 3.82: JSON off the loop
 
 
 def _lens():
@@ -1128,7 +1136,7 @@ async def live_lens(sym: str):
     """Options lens for one symbol: straddle, call vs put premium, IV, PCR, PE-CE OI change, OI by strike.
     2.48: a failure is shown on the page as a message (was 'Request failed (500)')."""
     try:
-        return clean(await _run_blocking(_lens().symbol, sym.upper()))
+        return await _run_json(_lens().symbol, sym.upper())                             # 3.82: JSON off the loop
     except Exception as ex:
         engine().log(f"Options lens {sym}: {ex}")
         return {"sym": sym.upper(), "series": {}, "strikes": [], "empty": f"Options lens could not read the recording: {ex}"}
@@ -1138,7 +1146,7 @@ async def live_lens(sym: str):
 async def live_lens_market():
     """Market lens: breadth through the day, futures buildup heatmap, IV grid, sectors, contributors, FII / DII."""
     try:
-        return clean(await _run_blocking(_lens().market))
+        return await _run_json(_lens().market)                                          # 3.82: JSON off the loop
     except Exception as ex:
         engine().log(f"Market lens: {ex}")
         return {"session": None, "breadth": [], "buildup": {}, "iv_grid": [], "sectors": [], "contributors": {}, "flows": {},
@@ -2361,6 +2369,24 @@ async def ai_test():
 async def _run_blocking(fn, *args):
     import asyncio
     return await asyncio.get_running_loop().run_in_executor(None, lambda: fn(*args))
+
+
+async def _run_json(fn, *args):
+    """3.82: an async screen's work, its clean() AND its JSON in the worker thread, not on the event loop (the loop also
+    carries every page's prices and every other answer; a 360 KB timeframe view held it ~50 ms a call, and the Fortune
+    chart's next-candle view ran its reads there). Same bytes as `return clean(fn(*args))` (webapp/fastjson.render uses
+    Starlette's JSON settings); what plain JSON can't take goes FastAPI's usual way."""
+    from webapp.fastjson import render
+
+    def work():
+        c = clean(fn(*args))
+        if isinstance(c, (dict, list)):
+            try:
+                return Response(render(c), media_type="application/json")
+            except (ValueError, TypeError):
+                return c
+        return c
+    return await _run_blocking(work)
 
 
 @router.get("/api/company/{sym}")

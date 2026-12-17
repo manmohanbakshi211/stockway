@@ -4,6 +4,8 @@
  "check_every_s": 30,
  "sustain_checks": 3,
  "notify_every_min": 30,
+ "slow_look": {"on": true, "after_ms": 1000, "every_ms": 500, "max_looks": 3, "threads": 8,
+  "why": "3.82: a screen call still running after after_ms gets a look at what every thread of the app is doing (function names and lines only), up to max_looks every every_ms; kept with the slow call and saved in the day's speed file. 14-17 Dec: 60-75 slow checks a day, 1.9-2.6 s, while the same calls take 3-150 ms alone."},
  "budgets": [
   {"id": "feed_lag", "name": "Live prices reach the app", "budget_ms": 1500, "what": "delay from the exchange's trade time to the app (Upstox feed)"},
   {"id": "feed_apply", "name": "Prices processed (each batch from the feed)", "budget_ms": 50, "what": "the slowest batch of prices in the last 30 seconds: state, buyer / seller, footprint"},
