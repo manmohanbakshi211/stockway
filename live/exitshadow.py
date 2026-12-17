@@ -539,6 +539,34 @@ def _days(db_path, source: str, c: dict) -> list:
         con.close()
 
 
+def _cache_fp(db_path, source: str, day: str, c: dict) -> str:
+    """3.78: the fingerprint of the day's counted set — the (id, status) of every paper row of the shadow accounts. When a
+    trade becomes void, it changes, so the day's cache (built from closed trades only) is remade and the void drops out."""
+    import hashlib
+    from . import store as _store
+    srcs = [f"{source}#{a}" for a in (c.get("accounts") or [])]
+    if not srcs:
+        return ""
+    con = _store.db_ro(db_path)
+    try:
+        rows = con.execute(f"SELECT id, status FROM paper WHERE day=? AND source IN ({','.join('?' * len(srcs))}) "
+                           "ORDER BY id", (day, *srcs)).fetchall()
+    finally:
+        con.close()
+    return hashlib.md5("|".join(f"{i}:{s}" for i, s in rows).encode()).hexdigest()
+
+
+def day_cache_rows(path) -> list:
+    """3.78: the rows of one day's cache file, for either shape - the 3.78 `{"fp": ..., "rows": [...]}` (the cache knows
+    the set of trades it was built from) or the older plain list. App code never reads these files directly; this
+    reader is for the tests and any tooling. A missing / broken file gives [] (the day will be remade)."""
+    try:
+        old = json.loads(Path(path).read_text())
+        return (old.get("rows") or []) if isinstance(old, dict) else (old or [])
+    except Exception:
+        return []
+
+
 def build(data_dir, source: str = "upstox", log=print, today: str | None = None) -> dict:
     """Every day not done yet (today's again once the session is over), then data/exit_shadow.json."""
     data_dir = Path(data_dir)
@@ -552,11 +580,14 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
         rows, made = [], 0
         for day in _days(db, source, c):
             fp = cache / f"{source}_{day}.json"
+            cur = _cache_fp(db, source, day, c)
             if fp.exists() and day != today:
                 try:
                     old = json.loads(fp.read_text())
-                    if not c.get("entries") or any(r.get("en") for r in old) or all(r.get("skipped") for r in old):
-                        rows += old                       # 3.73: a day made before the entry shadow is made again
+                    old_rows, old_fp = (old.get("rows") or [], old.get("fp") or "") if isinstance(old, dict) else (old, "")
+                    if old_fp == cur and (not c.get("entries") or any(r.get("en") for r in old_rows)
+                                          or all(r.get("skipped") for r in old_rows)):
+                        rows += old_rows            # 3.73: a day made before the entry shadow is made again
                         continue
                 except Exception:
                     pass
@@ -566,7 +597,7 @@ def build(data_dir, source: str = "upstox", log=print, today: str | None = None)
                 log(f"Exit shadow: {day} skipped: {e}")
                 continue
             if rr:
-                fp.write_text(json.dumps(rr))
+                fp.write_text(json.dumps({"fp": cur, "rows": rr}))       # 3.78: the cache knows the set it counts
                 made += 1
             rows += rr
         out = {"made": time.time(), "source": source, "style": c.get("style"), **aggregate(rows, c),

@@ -99,7 +99,9 @@ def _setup(tmp_path, with_rec=True):
 def test_build_puts_both_challengers_next_to_the_real_result(tmp_path):
     ids = _setup(tmp_path)
     out = X.build(tmp_path, "upstox", log=lambda m: None)
-    rows = {r["id"]: r for r in json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())}
+    dayfile = json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())
+    rows = {r["id"]: r for r in dayfile["rows"]}                   # 3.78: the day file keeps its fingerprint
+    assert dayfile["fp"] == X._cache_fp(tmp_path / "live.db", "upstox", DAY, X.cfg())
     assert set(rows) == {ids["three"], ids["one"]}                 # the main account and your own trade are not in it
     r3 = rows[ids["three"]]
     x = r3["trail_px"]
@@ -121,6 +123,24 @@ def test_no_recording_no_rows_and_nothing_changes(tmp_path):
     out = X.build(tmp_path, "upstox", log=lambda m: None)
     assert out["total"]["trades"] == 0 and not list((tmp_path / "exit_shadow").glob("*.json"))
     assert Store(tmp_path / "live.db").trades(limit=50) == before
+
+
+def test_a_voided_trade_drops_out_of_the_cached_day(tmp_path):
+    """3.78: the cache is tied to a fingerprint of the counted set; when a trade becomes void the day is remade
+    and the void drops out of every figure (a void is kept in the table, not counted)."""
+    ids = _setup(tmp_path)
+    fp = tmp_path / "exit_shadow" / f"upstox_{DAY}.json"
+    out1 = X.build(tmp_path, "upstox", log=lambda m: None)
+    assert out1["total"]["trades"] == 2 and fp.exists()
+    out2 = X.build(tmp_path, "upstox", log=lambda m: None)          # nothing changed: the cache is kept
+    assert out2["total"]["trades"] == 2 and json.loads(fp.read_text())["fp"] == X._cache_fp(tmp_path / "live.db", "upstox", DAY, X.cfg())
+    st2 = Store(tmp_path / "live.db")                                # the fill was at a frozen quote (3.76)
+    st2.update_trade(ids["one"], status="void", reason="void: filled at a frozen quote")
+    out3 = X.build(tmp_path, "upstox", log=lambda m: None)
+    rows = {r["id"] for r in json.loads(fp.read_text())["rows"]}
+    assert ids["one"] not in rows and ids["three"] in rows           # the void dropped out, the day was remade
+    assert out3["total"]["trades"] == 1 and out3["total"]["actual"] == 50.0
+    assert X.summary(tmp_path)["total"]["actual"] == 50.0
 
 
 def test_due_once_after_the_close_and_on_weekends():

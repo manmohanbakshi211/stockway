@@ -255,7 +255,58 @@ def test_a_scoring_bug_never_loses_the_replayed_day(tmp_path, monkeypatch):
     assert out is not None and out["fidelity"] == {"error": "IndexError: list index out of range"}
     saved = json.loads((tmp_path / RL.DIR / f"{day}.json").read_text())
     assert saved["fidelity"]["error"].startswith("IndexError")
+    assert saved.get("fidelity_tries") == 1                          # 3.78: the 1st failure: one retry is allowed
     assert RL._done_enough(saved, {"redo_before_version": "3.77"}) is False   # not 'done': the next redo re-scores it
+
+
+def test_a_failing_fidelity_retries_once_then_counts_as_done(tmp_path, monkeypatch):
+    """3.78: _done_enough used to treat every error-fidelity as not-done, so a day whose scoring keeps failing would
+    be re-replayed every night (~49 min each). Now a day carries a fidelity_tries count: the 1st failure allows one
+    retry; after the 2nd failure it counts as done, with the error shown on the day's file and the Replay Lab page."""
+    import subprocess
+    from lab import replaylab as RL
+    c = dict(RL.cfg())
+    day = "2026-12-15"
+
+    def _mk_run():
+        work = tmp_path / RL.DIR / "work" / day
+        (work / "data").mkdir(parents=True, exist_ok=True)
+        (work / f"{day}.json").write_text(json.dumps({"status": "done", "paper": [
+            {"source": "replay#five_conviction", "sym": "AAA", "net": 100.0, "status": "closed"}]}))
+        monkeypatch.setattr(RL, "prepare", lambda *a, **k: {"live_paper": [
+            {"source": "upstox#five_conviction", "sym": "AAA", "dir": 1, "entry_ts": 1000.0, "net": 100.0, "status": "void"}]})
+
+        class _P:
+            def poll(self):
+                return 0
+            def terminate(self):
+                pass
+            def wait(self, *a):
+                return 0
+            def kill(self):
+                pass
+        monkeypatch.setattr(RL.subprocess, "Popen", lambda *a, **k: _P())
+        monkeypatch.setattr(RL, "trades_of", lambda *a, **k: ([], {"_all": {"trades": 1, "actual": 100}}))
+        monkeypatch.setattr(RL, "day_pattern", lambda *a, **k: {"key": "big · up", "size": "big"})
+
+        def _boom(*a, **k):
+            raise IndexError("list index out of range")
+        monkeypatch.setattr(RL, "fidelity", _boom)                  # the scoring step blows up, every time
+
+    # 1st failure: the day file gets fidelity_tries 1 and is not done
+    _mk_run()
+    o1 = RL.run_day(tmp_path, day, c)
+    assert o1["fidelity"]["error"].startswith("IndexError") and o1["fidelity_tries"] == 1
+    s1 = json.loads((tmp_path / RL.DIR / f"{day}.json").read_text())
+    assert s1["fidelity_tries"] == 1 and RL._done_enough(s1, {"redo_before_version": "3.77"}) is False
+    # 2nd failure: the day file gets fidelity_tries 2 and NOW counts as done
+    _mk_run()
+    o2 = RL.run_day(tmp_path, day, c)
+    assert o2["fidelity_tries"] == 2
+    s2 = json.loads((tmp_path / RL.DIR / f"{day}.json").read_text())
+    assert s2["fidelity_tries"] == 2 and s2["fidelity"]["error"].startswith("IndexError")
+    assert RL._done_enough(s2, {"redo_before_version": "3.77"}) is True    # done: not re-replayed every night
+
 
 
 def test_a_day_replayed_by_an_older_version_is_replayed_again(tmp_path):

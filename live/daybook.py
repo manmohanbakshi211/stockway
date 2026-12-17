@@ -121,10 +121,15 @@ def calendar(store, data_dir, base: str, month: str, today: dict | None = None) 
     names = {"main": "Main account", **book_names()}
     days: dict = {}
     for r in rows:
-        d = days.setdefault(r["day"], {"day": r["day"], "net": 0.0, "n": 0, "won": 0, "open": 0, "accounts": {}, "expiry": False})
-        a = d["accounts"].setdefault(_acct(r["source"], base), {"net": 0.0, "n": 0, "won": 0})
+        d = days.setdefault(r["day"], {"day": r["day"], "net": 0.0, "n": 0, "won": 0, "open": 0, "void": 0,
+                                       "accounts": {}, "expiry": False})
+        a = d["accounts"].setdefault(_acct(r["source"], base), {"net": 0.0, "n": 0, "won": 0, "void": 0})
         if parse_label(r["label"], r["day"])["same_day"]:
             d["expiry"] = True
+        if r["status"] == "void":                      # 3.78: kept but not counted — neither open nor closed
+            d["void"] += 1
+            a["void"] += 1
+            continue
         if r["status"] != "closed":
             d["open"] += 1
             continue
@@ -135,11 +140,11 @@ def calendar(store, data_dir, base: str, month: str, today: dict | None = None) 
             x["n"] += 1
             x["won"] += net > 0
     for day, extra in (today or {}).items():
-        d = days.setdefault(day, {"day": day, "net": 0.0, "n": 0, "won": 0, "open": 0, "accounts": {}, "expiry": False})
+        d = days.setdefault(day, {"day": day, "net": 0.0, "n": 0, "won": 0, "open": 0, "void": 0, "accounts": {}, "expiry": False})
         for acct, pnl in (extra or {}).items():
             if pnl:
                 d["net"] += float(pnl)
-                d["accounts"].setdefault(acct, {"net": 0.0, "n": 0, "won": 0})["net"] += float(pnl)
+                d["accounts"].setdefault(acct, {"net": 0.0, "n": 0, "won": 0, "void": 0})["net"] += float(pnl)
                 d["open_pnl"] = round(d.get("open_pnl", 0) + float(pnl), 0)
     closes = _daily_closes(data_dir, "nifty")
     ks = sorted(closes)
@@ -255,19 +260,21 @@ def diagnose(t: dict, alert: dict | None, px: _Px | None, day_end_ts, c: dict, g
     pct = ((float(last) / entry - 1) * 100 * d_opt) if entry and last is not None else None
     peak_pct = ((float(t["peak"]) / entry - 1) * 100) if entry and t.get("peak") and d_opt > 0 else None
     chips = []
-    reason = t.get("reason") or ("open" if t.get("status") != "closed" else "")
+    reason = t.get("reason") or ("open" if t.get("status") == "open" else "")
     held = round(((t.get("exit_ts") or time.time()) - t["entry_ts"]) / 60, 1) if t.get("entry_ts") else None
     net = float(t.get("net") or 0)
-    if reason == "target":
+    if t.get("status") == "void":                                        # 3.78: a frozen-quote fill is kept but not counted
+        chips.append(_chip("void", f"Not counted: {reason}" if reason else "Not counted: filled at a frozen quote", "bad"))
+    elif reason == "target":
         chips.append(_chip("target", f"Target hit in {held:g} min", "good"))
     elif reason == "stop loss":
         chips.append(_chip("stop", f"Stop hit after {held:g} min", "bad"))
     elif reason:
         chips.append(_chip("exit", f"Closed: {reason}" + (f" after {held:g} min" if held is not None else ""), "info"))
     a_ts = (alert or {}).get("ts")
-    if a_ts and t.get("entry_ts") and t["entry_ts"] - a_ts > float(c["delay_s"]):
+    if a_ts and t.get("entry_ts") and t.get("status") != "void" and t["entry_ts"] - a_ts > float(c["delay_s"]):
         chips.append(_chip("delay", f"Entered {round(t['entry_ts'] - a_ts):,} s after the alert", "bad"))
-    if px is not None and t.get("entry_ts"):
+    if px is not None and t.get("entry_ts") and t.get("status") != "void":
         m0 = px.move(t["entry_ts"] - 60 * float(c["chase_min"]), t["entry_ts"])
         lim = float((c["chase_pct"] or {}).get(seg, 1.0))
         if m0 is not None and m0 * d_und >= lim:
@@ -287,7 +294,7 @@ def diagnose(t: dict, alert: dict | None, px: _Px | None, day_end_ts, c: dict, g
             if net < 0 and after is not None and after * d_und >= lim2:
                 chips.append(_chip("after", f"After we were out, the price went {after * d_und:.2f}% our way: right idea, "
                                             "wrong timing", "bad"))
-    if lab["same_day"]:
+    if lab["same_day"] and t.get("status") != "void":
         chips.append(_chip("expiry", "Same-day expiry option: time decay is fastest", "bad" if net < 0 else "info"))
     if reason == "stop loss" and t.get("stop") and exitp is not None and d_opt > 0:
         past = (float(t["stop"]) - float(exitp)) / entry * 100 if entry else 0
@@ -295,13 +302,15 @@ def diagnose(t: dict, alert: dict | None, px: _Px | None, day_end_ts, c: dict, g
             gap = next((g for g in gaps if g[0] - 60 <= t["exit_ts"] and g[1] >= t["entry_ts"]), None)
             chips.append(_chip("late", f"Exit {past:.0f}% of the premium past the stop" +
                                (f" (the app was not running {_hm(gap[0])}–{_hm(gap[1])})" if gap else " (late exit)"), "bad"))
-    if peak_pct is not None and peak_pct >= float(c["giveback_peak_pct"]) and net <= 0:
+    if peak_pct is not None and peak_pct >= float(c["giveback_peak_pct"]) and net <= 0 and t.get("status") != "void":
         chips.append(_chip("giveback", f"Was +{peak_pct:.0f}% at best, closed {pct:.0f}%: no profit lock", "bad"))
     if dup > 1:
         chips.append(_chip("dup", f"Same signal in {dup} accounts", "info"))
     bad = [x for x in chips if x["tone"] == "bad" and x["code"] not in ("stop",)]
     good = [x for x in chips if x["tone"] == "good"]
-    if net > 0:
+    if t.get("status") == "void":                                # its "why" is its own note (3.78)
+        why = next(c["text"] for c in chips if c["code"] == "void")
+    elif net > 0:
         why = good[0]["text"] if good else "Closed in profit"
         if len(good) > 1:
             why += "; " + good[1]["text"][0].lower() + good[1]["text"][1:]
@@ -387,11 +396,13 @@ def build(store, data_dir, base: str, day: str, live_bars: dict | None = None, g
     acc = {}
     for t in trades:
         x = acc.setdefault(t["account"], {"account": t["account"], "name": t["account_name"], "n": 0, "won": 0, "net": 0,
-                                          "open": 0})
+                                          "open": 0, "void": 0})
         if t["status"] == "closed":
             x["n"] += 1
             x["won"] += t["net"] > 0
             x["net"] += t["net"]
+        elif t["status"] == "void":            # 3.78: kept but not counted
+            x["void"] += 1
         else:
             x["open"] += 1
     for k, v in (open_pnl or {}).items():
@@ -412,10 +423,12 @@ def build(store, data_dir, base: str, day: str, live_bars: dict | None = None, g
         lessons.append({"code": code, "what": words, "n": len(xs), "net": round(net),
                         "extra": round(extra) if extra else None,
                         "text": f"{words}: {len(xs)} trade(s), net {_rs(net)}" + (f"; about {_rs(extra)} {more}" if extra else "")})
+    n_void = sum(1 for t in trades if t["status"] == "void")          # 3.78: void fills are kept but not counted
     rep = {"day": day, "base": base, "made": dt.datetime.now(IST).isoformat(timespec="seconds"), "market": market(bars),
            "accounts": sorted(acc.values(), key=lambda x: x["net"]), "trades": trades,
            "net": round(sum(t["net"] for t in closed)), "n": len(closed), "won": sum(t["net"] > 0 for t in closed),
-           "open": len(trades) - len(closed), "lessons": lessons, "gaps": [[_hm(a), _hm(b)] for a, b in (gaps or [])]}
+           "open": len(trades) - len(closed) - n_void, "void": n_void, "lessons": lessons,
+           "gaps": [[_hm(a), _hm(b)] for a, b in (gaps or [])]}
     rep["missed"] = missed(store, base, day, pxs, trades, c)
     if not accounts or "main" in accounts:               # 3.04: what the main account's day locks stopped
         try:

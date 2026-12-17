@@ -231,6 +231,10 @@ class PaperBook:
         why = self.market_ok(state, now, opt["key"], alert.get("und_key"))
         if why:
             return self._skip(why)
+        from .state import fill_gap_for, quote_lagged                    # 3.78: rules/quotes.json "fill_gap"
+        fg = fill_gap_for(now.date().isoformat())
+        if fg is not None and quote_lagged(inst, fg):
+            return self._skip("quote far from the last price, waiting for a fresh one")
         entry = inst.ask or inst.ltp
         if override:
             lots = 1
@@ -543,6 +547,8 @@ class PaperBook:
 
     def _update(self, state, now, force_close, fast):
         c = self.cfg
+        from .state import fill_gap_for, quote_lagged      # 3.78: rules/quotes.json "fill_gap"
+        fg = fill_gap_for(now.date().isoformat())
         closed = []
         for t in self.open_trades():
             d = t.get("dir") or 1
@@ -553,12 +559,16 @@ class PaperBook:
                     self._close(t, t["last"] or t["entry"], now, "market closed", und)
                 continue
             px = (inst.bid or inst.ltp) if d > 0 else (inst.ask or inst.ltp)       # what you would get closing now
+            lagged = quote_lagged(inst, fg)   # 3.78: the quote ran off from the last price: no trail / target / profit this minute
             try:                                          # 3.45: the option's candles for the chart page
                 from .optbars import OB
                 OB.update(str(self.source).split("#")[0], t["opt_key"], now.timestamp(), inst.ltp, inst.bid)
             except Exception:
                 pass
-            peak = max(t["peak"] or 0, inst.ltp) if d > 0 else min(t["peak"] or inst.ltp, inst.ltp)
+            if lagged:
+                peak = t["peak"]                                  # 3.78: a lagging print must not move the best price
+            else:
+                peak = max(t["peak"] or 0, inst.ltp) if d > 0 else min(t["peak"] or inst.ltp, inst.ltp)
             held = (now.timestamp() - t["entry_ts"]) / 60
             reason = None
             lp = None
@@ -592,21 +602,27 @@ class PaperBook:
                               "premium trail": "trailing stop (premium)"}.get(why) if why else None
             if reason:
                 pass
+            elif (d > 0 and px <= t["stop"]) or (d < 0 and px >= t["stop"]):
+                reason = "stop loss"                            # the stop loss keeps working on a lagging quote
+            elif lagged:                                    # 3.78: the quote is far from the last price — trail / target / profit
+                pass                                        # checks wait for a fresh one (the stop loss above and the chart stops keep working)
             elif (d > 0 and px >= t["target"]) or (d < 0 and px <= t["target"]):
                 reason = "target"
-            elif (d > 0 and px <= t["stop"]) or (d < 0 and px >= t["stop"]):
-                reason = "stop loss"
             elif t.get("trail") and d > 0 and t["entry"]:
                 ts_, keep = (float(x) for x in t["trail"].split(","))
                 pk = (peak / t["entry"] - 1) * 100
                 if pk >= ts_ and (px / t["entry"] - 1) * 100 <= pk * keep:
                     reason = "trailing stop"
-            if not reason and c.get("keeper") and d > 0 and t.get("manual") != 4:
-                reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
-            if not reason and c.get("handoff") and d > 0 and t.get("manual") != 4:
+            if not reason and not lagged:
+                if c.get("keeper") and d > 0 and t.get("manual") != 4:
+                    reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
+            if not reason and not lagged and c.get("handoff") and d > 0 and t.get("manual") != 4:
                 reason = self._handoff(t, und, inst, px, now)  # 3.45: the option takes over as the gain grows
             if not reason and (c.get("reversal") or '"lvl"' in str(t.get("plan") or "")) and d > 0 and t.get("manual") != 4:
                 reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade / its level broke
+                # 3.78 fix-up: _reversal runs even on a lagged minute - for the "lvl" plans it IS the chart stop
+                # ("chart stop (5-min close)"), and it builds the underlying's 5-min candles on every call; the
+                # peak is frozen above on a lagged minute, so a lagging print still cannot arm the reversal
             if reason:
                 pass
             elif force_close or now.strftime("%H:%M") >= c["exit_time"]:

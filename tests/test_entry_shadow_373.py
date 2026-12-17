@@ -99,10 +99,14 @@ def test_rules_and_page():
 
 def test_a_day_made_before_the_entry_shadow_is_made_again(tmp_path):
     from tests.test_exit_shadow_359 import DAY, _setup
-    _setup(tmp_path)
+    ids = _setup(tmp_path)
     (tmp_path / "exit_shadow").mkdir()
     old = [{"id": 1, "acct": "five_index", "sym": "S1", "lots": 3, "actual": 50.0, "half_trail": 1.0, "day": DAY}]
     (tmp_path / "exit_shadow" / f"upstox_{DAY}.json").write_text(json.dumps(old))
     out = X.build(tmp_path, "upstox", log=lambda m: None, today="2026-12-20")
-    rows = json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())
+    rows = X.day_cache_rows(tmp_path / "exit_shadow" / f"upstox_{DAY}.json")   # 3.78: the reader handles both shapes
     assert all("en" in r for r in rows if not r.get("skipped")) and out["entries"]["total"]["trades"] == 2
+    # 3.78: the old plain-list cache never matches the day's fingerprint, so the day is remade and the file takes
+    # the new shape, built from the day's real trades (the old id-1 row is gone)
+    j = json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())
+    assert isinstance(j, dict) and j["fp"] and sorted(r["id"] for r in j["rows"]) == sorted([ids["three"], ids["one"]])

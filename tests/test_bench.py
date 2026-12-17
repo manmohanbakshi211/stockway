@@ -53,6 +53,61 @@ def test_bench_fills_like_the_paper_account(tmp_path):
     assert rows["spread"]["exit"] is None or rows["spread"]["exit"] == 131 - 61
 
 
+# 3.78: the fill-gap bullet (rules/quotes.json "fill_gap") applies to the bench's update loop too. While a leg's quote
+# mid and its last price are more than pct apart, the bench must not take a target / trail exit off that lagging print
+# (a lagging quote must not move the best price or arm the trail); the stop loss, force / end-of-day and time limit
+# keep working.
+class L:
+    def __init__(self, ltp, bid, ask):
+        self.ltp, self.bid, self.ask = ltp, bid, ask
+
+
+def test_a_lagging_quote_does_not_exit_a_bench_trade(tmp_path):
+    st = St(CE800=I(99, 100), CE850=I(74, 75), CE900=I(54, 55))
+    e = _engine(st)
+    now = dt.datetime(2026, 12, 18, 10, 0, tzinfo=IST)         # on/after the fill-gap bullet's valid_from
+    b = B.Bench(Store(tmp_path / "live.db"), "upstox")
+    n = b.add({"sym": "NIFTY", "kind": "orb", "direction": "up", "option": OPT, "id": 9}, e, now, CFG)
+    assert n >= 1
+    buy = next(r for r in b.open if r["style"] == "buy")
+    assert buy["entry"] == 100 and buy["target"] == 130 and buy["stop"] == 80
+    # a lagging print: the close value clears the target, but the last price has run ahead of the quote
+    st["CE800"] = L(ltp=150.0, bid=131.0, ask=133.0)
+    b.update(st, now.timestamp() + 60)
+    with b.bdb.lock:
+        rows = {r["style"]: dict(r) for r in b.bdb.db.execute("SELECT * FROM bench_trades").fetchall()}
+    assert rows["buy"]["exit"] is None and rows["buy"]["reason"] is None      # no target exit off a lagging quote
+    # the stop loss still works on a lagging quote: a fresh bench, the close value falls through the stop
+    b2 = B.Bench(Store(tmp_path / "live.db"), "upstox#2")
+    b2.add({"sym": "NIFTY", "kind": "orb", "direction": "up", "option": OPT, "id": 10}, e, now, CFG)
+    st["CE800"] = L(ltp=150.0, bid=70.0, ask=75.0)
+    b2.update(st, now.timestamp() + 60)
+    with b2.bdb.lock:
+        rows = {r["style"]: dict(r) for r in b2.bdb.db.execute(
+            "SELECT * FROM bench_trades WHERE source='upstox#2'").fetchall()}
+    assert rows["buy"]["reason"] == "stop loss" and rows["buy"]["exit"] == 70
+
+
+# 3.78 fix-up: on a lagged leg only the target and the trail wait for a fresh quote - the stop loss, force (market
+# close), "end of day" and "time limit" all keep working. So force=True still closes a trade whose quote is lagged,
+# instead of leaving it open past the close.
+def test_force_closes_even_on_a_lagging_quote(tmp_path):
+    st = St(CE800=I(99, 100), CE850=I(74, 75), CE900=I(54, 55))
+    e = _engine(st)
+    open_at = dt.datetime(2026, 12, 18, 14, 0, tzinfo=IST)       # within the entry window
+    b = B.Bench(Store(tmp_path / "live.db"), "upstox#3")
+    b.add({"sym": "NIFTY", "kind": "orb", "direction": "up", "option": OPT, "id": 11}, e, open_at, CFG)
+    buy = next(r for r in b.open if r["style"] == "buy")
+    assert buy["target"] == 130 and buy["stop"] == 80
+    st["CE800"] = L(ltp=150.0, bid=131.0, ask=133.0)             # lagged: 131 clears the target but the quote ran off
+    force_at = dt.datetime(2026, 12, 18, 14, 30, tzinfo=IST)     # before the 15:15 exit time: only force can close it
+    b.update(st, force_at.timestamp(), force=True)
+    with b.bdb.lock:
+        rows = {r["style"]: dict(r) for r in b.bdb.db.execute(
+            "SELECT * FROM bench_trades WHERE source='upstox#3'").fetchall()}
+    assert rows["buy"]["reason"] == "end of day" and rows["buy"]["exit"] == 131   # force still closes a lagged trade
+
+
 def test_bench_respects_the_entry_window(tmp_path):
     e = _engine(St(CE800=I(99, 100)))
     b = B.Bench(Store(tmp_path / "live.db"), "upstox")

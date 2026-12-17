@@ -156,6 +156,48 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.78: void fills shown as void, a lagging quote never fills, one fidelity retry (17 Dec 2026)
+
+Four QA fixes from the 17 Dec session. Nothing changes a live trade, an alert or a default; the fill-gap guard is
+a dated bullet (from 18 Dec, the next open session) and earlier days replay as they were traded.
+
+- **A void fill is shown as void, not "open" (live/daybook.py, webapp/static/live.js):** 3.76 voids a fill at a frozen
+  bid / ask and keeps it out of every money figure - but the day book still showed it under "open" (calendar, the
+  day build, the trade rows) and the Pro day detail called its "why" the closed-trade text. Now: the calendar and
+  the per-account day figures count `"void": n` on its own (open stays open-only), a void trade's "why" is its own
+  reason note ("Not counted: filled at a frozen quote"), the void gets a bad chip of its own instead of the
+  late / giveback / decay chips, and the JS shows "N void" (title "filled at a frozen quote: kept, not counted") in
+  the calendar cell, the day header, the account chips and the trade-row status cell - and in the Pro month-grid
+  cells too (Mandeep, 17 Dec: yes). The per-account void count rides on `calendar()`'s account dicts. Money figures
+  stay closed-only.
+- **The exit shadow drops a voided day when its trades change (live/exitshadow.py):** the per-day cache file is now
+  tied to a fingerprint of the day's COUNTED set - the (id, status) of every paper row of that day - so when a trade
+  becomes void the cache is remade instead of holding the voided trade. A void never enters the shadow. The cache
+  shape is `{"fp": ..., "rows": ...}`; the old plain-list files never match a fingerprint and are remade once.
+- **A quote far from its last price never fills (rules/quotes.json "fill_gap", live/state.py, live/paper.py,
+  live/bench.py):** the 17 Dec APLAPOLLO case - the option's bid / ask had run off from its last price (the quote
+  lagged the market ~15 %); the trail armed on the lagging quote's best price and the exit fired at a bid 15 %
+  below the last price: -Rs 924 on each of the three accounts (5 such trades since 11 Dec, -Rs 5,768). New dated
+  bullet `"fill_gap": {"pct": 10, "valid_from": "2026-12-18"}`: while the option's quote mid and its last price are
+  more than `pct` apart, (1) a new open never fills on that quote - the paper open skips with "quote far from the
+  last price, waiting for a fresh one" (the automatic path only; a manual open is the user's own call), and
+  (2) the open trades' trail / target / profit checks skip that minute - the lagging quote must not move the best
+  price or arm the trail. **The stop loss keeps working on a lagging quote, and so does the lvl chart stop**
+  (`_reversal` runs even on a lagged minute - for the five accounts' "lvl" plans it IS the chart stop, and it is
+  what builds the underlying's 5-min candles; the frozen peak above still cannot arm the reversal). The bench's
+  `force` (market close), "end of day" and "time limit" keep working on a lagged leg too - only the target and the
+  trail wait. The rules file is read at most once per (day, mtime), not on every tick.
+- **A day whose fidelity keeps failing scores one more time, then counts as done (lab/replaylab.py):** a saved
+  result whose fidelity is `{"error": ...}` used to be "not done" every night, so a day with a scoring bug
+  re-replayed every night (~49 min each). Now the day's file carries `fidelity_tries`; the 1st failure schedules
+  one more replay to re-score, after the 2nd the day counts as done. The Replay Lab page shows the day's error
+  ("Not scored: ...", with which retry it was) and a "N days not scored" line in the summary.
+
+Tests: tests/test_daybook.py (a void is kept, not open, not counted), tests/test_exit_shadow_359.py (the voided
+trade drops out of the cached day), tests/test_paper_account.py (the dated bullet, a lagging quote does not open,
+does not arm the trail, the stop loss still works), tests/test_bench.py (the bench takes the same guard),
+tests/test_replay_fidelity_377.py (the one-retry counter, the day done after the 2nd failure). Self-check `qa_378`.
+
 ## 3.77: replay = live (fidelity): the day's own order flow, trade counts, rebuilt early chains, a bar against its live self (16 Dec 2026)
 
 Phase 1, sub-step 1d (Mandeep, 15 Dec: "replay = live"). A replay of a recorded day must reproduce the LIVE day — its

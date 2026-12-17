@@ -103,6 +103,54 @@ def quote_max_age_for(day: str, rules_path=None) -> float | None:
     return None
 
 
+def fill_gap_for(day: str, rules_path=None) -> float | None:
+    """3.78: the maximum % gap between an option's quote mid and its last price for the session day
+    (rules/quotes.json "fill_gap"): beyond it, the quote has run off from the price and no fill is read from it
+    (a new open is skipped; an open trade's trail / target / profit checks skip the minute). None before valid_from /
+    when broken. 17 Dec 2026: APLAPOLLO's trail armed on the lagging quote's best price and exited at a bid 15 % under
+    the last price, −Rs 924 in three accounts. The rules file is read at most once per (day, mtime) — this runs on
+    every tick of every book (3.78 fix-up)."""
+    import json
+    import time
+    from pathlib import Path
+    f = Path(rules_path) if rules_path else Path(__file__).resolve().parents[1] / "rules" / "quotes.json"
+    key = None
+    try:
+        key = (f, str(day), f.stat().st_mtime)
+        val = globals().setdefault("_fg_cache", {}).get(key)
+        if val is not None:
+            return val
+    except OSError:
+        pass
+    r = None
+    try:
+        q = json.loads(f.read_text())
+        fg = q.get("fill_gap") or {}
+        if str(day) >= str(fg.get("valid_from") or "9999-12-31") and fg.get("pct"):
+            r = float(fg["pct"])
+    except Exception:
+        pass
+    if key is not None:                                  # the file was unreadable, so there is nothing to cache
+        globals().setdefault("_fg_cache", {})[key] = r
+    return r
+
+
+def quote_lagged(inst, pct) -> bool:
+    """3.78: True when the option's quote mid and its last price are more than pct % apart — the quote has run off
+    from the price (rules/quotes.json "fill_gap"). No fill is read from such a quote: a new open skips it, and an open
+    trade's trail / target / profit checks skip the minute (the stop loss and the chart stops keep working)."""
+    if pct is None or inst is None:
+        return False
+    ltp = getattr(inst, "ltp", None)
+    bid, ask = getattr(inst, "bid", None), getattr(inst, "ask", None)
+    if not ltp or not bid or not ask:
+        return False
+    mid = (float(bid) + float(ask)) / 2
+    if mid <= 0:
+        return False
+    return abs(float(ltp) - mid) / mid * 100 > pct
+
+
 class MarketState:
     def __init__(self):
         self.lock = threading.RLock()

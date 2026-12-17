@@ -1564,6 +1564,11 @@ async function pageReplayLab() {
   /* 3.77: a day's fidelity against its own live day (the five paper accounts: same trades? P&L gap?) - shadow, shown only */
   const fCell = (r) => {
     const f = r.fidelity;
+    if (f && f.error) {                                           // 3.78: the fidelity could not be scored; its error is shown, and one retry is allowed
+      const tries = r.fidelity_tries || 1;
+      return `<td class="small down" title="${esc(String(f.error))}">Not scored: ${esc(String(f.error).slice(0, 50))}<br>
+        <small class="muted">${tries >= 2 ? "2nd failure: it counts as done, shown here" : "one more replay will re-score it"}</small></td>`;
+    }
     if (!f || (!f.live_trades && !f.replay_trades)) return `<td class="muted">–</td>`;
     const tag = f.pass ? `<span class="chip up">pass</span>` : `<span class="chip down">below bar</span>`;
     return `<td class="small">${f.live_trades ? `${f.matched}/${f.live_trades} live reproduced · ${f.replay_trades ? `${f.matched}/${f.replay_trades} replay were live` : "no replay trades"} (${f.both_ways_pct ?? "–"}%)` : `live traded nothing${f.replay_trades ? ` · ${f.replay_trades} replay trades` : ""}`}<br>
@@ -1579,7 +1584,7 @@ async function pageReplayLab() {
   const fSum = () => {
     const F = v.fidelity || {};
     if (!F.days) return "Fidelity vs the live day (the five accounts: same trades, P&L gap): no day checked yet.";
-    return `<b>Fidelity vs the live day</b> (${F.days} days): ${F.pass_days || 0} pass the bar (${esc(String(R.fidelity_min_match_pct ?? 90))}% of trades matched both ways, P&L gap &le; ${esc(String(R.fidelity_max_pnl_gap_pct ?? 15))}% of that day's total |trade P&L|) · average both-ways ${F.avg_both_pct ?? "–"}% · average P&L gap ${F.avg_gap_pct ?? "–"}%. Shadow only: it is shown, nothing trades on it.`;
+    return `<b>Fidelity vs the live day</b> (${F.days} days): ${F.pass_days || 0} pass the bar (${esc(String(R.fidelity_min_match_pct ?? 90))}% of trades matched both ways, P&L gap &le; ${esc(String(R.fidelity_max_pnl_gap_pct ?? 15))}% of that day's total |trade P&L|) · average both-ways ${F.avg_both_pct ?? "–"}% · average P&L gap ${F.avg_gap_pct ?? "–"}%${F.unscored_days ? ` · <span class="down">${F.unscored_days} day${F.unscored_days > 1 ? "s" : ""} not scored (see the day's row)</span>` : ""}. Shadow only: it is shown, nothing trades on it.`;
   };
 
   /* 3.70: every way (exit shadow branches, written stacks, the AI's stacks) against the own exits, fair days apart */
@@ -5423,7 +5428,7 @@ function calGrid(c) {
     cells.push(`<button class="cal-day ${CAL.day === key ? "sel" : ""}" data-cal="${key}" style="${bg}" aria-label="${key}: ${rupees(net)}">
       <span class="d"><span>${dd}${key === c.today ? `<span class="x"> · today</span>` : ""}</span><span class="tags">${tags}</span></span>
       <span class="n">${net ? kRs(net) : "₹0"}</span>
-      <span class="x">${d.n} closed${d.open ? ` · ${d.open} open` : ""}${d.nifty_chg != null ? ` · Nifty ${d.nifty_chg > 0 ? "+" : ""}${d.nifty_chg}%` : ""}</span></button>`);
+      <span class="x">${d.n} closed${d.open ? ` · ${d.open} open` : ""}${d.void ? ` · <span title="filled at a frozen quote: kept, not counted">${d.void} void</span>` : ""}${d.nifty_chg != null ? ` · Nifty ${d.nifty_chg > 0 ? "+" : ""}${d.nifty_chg}%` : ""}</span></button>`);
   }
   return `<div class="cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri"].map((w) => `<div class="cal-head">${w}</div>`).join("")}${cells.join("")}</div>`;
 }
@@ -5449,7 +5454,7 @@ async function calShowDay(day) {
   const revHtml = revs.length ? calReview(revs[0], notes) : `<p class="small muted">No AI review for this day yet: it is written at ${esc((CAL.data && CAL.data.times || []).join(" and "))} on market days, or now with the button.</p>`;
   const older = revs.slice(1).map((r) => `<details><summary class="small muted">Earlier review (${esc(/^\d{4}$/.test(String(r.slot)) ? `${String(r.slot).slice(0, 2)}:${String(r.slot).slice(2)}` : r.slot)})</summary>${calReview(r, {})}</details>`).join("");
   const dt_ = new Date(day + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const acc = (b.accounts || []).map((a) => `<span class="chip ${a.net > 0 ? "good" : a.net < 0 ? "bad" : ""}">${esc(a.name)} ${rupees(a.net)}${a.open_pnl ? ` · open ${rupees(a.open_pnl)}` : ""}</span>`).join("");
+  const acc = (b.accounts || []).map((a) => `<span class="chip ${a.net > 0 ? "good" : a.net < 0 ? "bad" : ""}">${esc(a.name)} ${rupees(a.net)}${a.open_pnl ? ` · open ${rupees(a.open_pnl)}` : ""}${a.void ? ` · <span title="filled at a frozen quote: kept, not counted">${a.void} void</span>` : ""}</span>`).join("");
   const nf = (v) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 1 });
   const mk = (b.market || []).map((m) => `<tr><td><b>${esc(m.sym)}</b></td><td class="r">${nf(m.open)}</td><td class="r">${nf(m.last)} <small class="muted">${esc(m.last_at)}</small></td>
       <td class="r ${m.chg_from_open >= 0 ? "up" : "down"}">${m.chg_from_open > 0 ? "+" : ""}${m.chg_from_open}%</td><td class="small nw">high ${nf(m.high)} at ${esc(m.high_at)}<br>low ${nf(m.low)} at ${esc(m.low_at)}</td><td>${calSpark(m.path)}</td></tr>`).join("");
@@ -5461,14 +5466,14 @@ async function calShowDay(day) {
     return `<tr><td class="small nw">${esc(t.entry_at)}–${esc(t.exit_at)}</td><td class="small">${esc(t.account_name)}</td><td><b>${esc(t.label || t.sym)}</b><div class="small muted">${seg}</div></td>
       <td class="small">${esc(t.kind_name || t.kind || "")}${t.alert_at && t.alert_at !== "–" ? ` <span class="muted">alert ${esc(t.alert_at)}</span>` : ""}</td>
       <td class="r small">${t.entry} → ${t.exit != null ? t.exit : "open"}${pc}${t.peak_pct != null ? `<div class="muted">best ${t.peak_pct > 0 ? "+" : ""}${t.peak_pct}%</div>` : ""}</td>
-      <td class="r nw ${t.net > 0 ? "up" : t.net < 0 ? "down" : ""}"><b>${t.status === "closed" ? rupees(t.net) : "open"}</b></td>
+      <td class="r nw ${t.net > 0 ? "up" : t.net < 0 ? "down" : ""}"><b>${t.status === "closed" ? rupees(t.net) : t.status === "void" ? `<span title="filled at a frozen quote: kept, not counted">void</span>` : "open"}</b></td>
       <td class="small"><div>${esc(t.why)}</div><div>${chips}</div>${note}</td></tr>`;
   }).join("");
   const missed = (b.missed || []).map((m) => `<li>${esc(m.text)}</li>`).join("");
   const lessons = (b.lessons || []).map((x) => `<li>${esc(x.text)}</li>`).join("");
   el.innerHTML = `<div class="panel" style="margin-top:14px">
     <h2 style="margin:0 0 4px">${esc(dt_)} <span class="${b.net >= 0 ? "up" : "down"}">${rupees(b.net)}</span></h2>
-    <p class="small muted" style="margin:0 0 8px">${b.n} closed (${b.won} won)${b.open ? ` · ${b.open} open` : ""} · every paper account, after charges${(b.gaps || []).length ? ` · app not running: ${b.gaps.map((g) => esc(g.join("–"))).join(", ")}` : ""}</p>
+    <p class="small muted" style="margin:0 0 8px">${b.n} closed (${b.won} won)${b.open ? ` · ${b.open} open` : ""}${b.void ? ` · ${b.void} void` : ""} · every paper account, after charges${(b.gaps || []).length ? ` · app not running: ${b.gaps.map((g) => esc(g.join("–"))).join(", ")}` : ""}</p>
     <div style="margin-bottom:10px">${acc || `<span class="muted small">No paper trades this day.</span>`}</div>
     ${mk ? `<h3 style="margin:10px 0 4px">The market</h3><div class="table-wrap"><table class="mini"><thead><tr><th>Index</th><th class="r">Open</th><th class="r">Last</th><th class="r">Day</th><th>Range</th><th>Path</th></tr></thead><tbody>${mk}</tbody></table></div>` : ""}
     <h3 style="margin:14px 0 4px">AI review</h3>${revHtml}${older}
@@ -5658,7 +5663,7 @@ function proCalGrid(c) {
     cells.push(`<button class="cal-day ${PRO.calDay === key ? "sel" : ""}" data-pcal="${key}" style="${bg}" aria-label="${key}: Pro ${v.pro ? rupees(net) : "no trade"}, main ${rupees(ms)}">
       <span class="d"><span>${dd}</span><span class="tags">${d.expiry ? `<span class="cal-tag">Expiry</span>` : ""}</span></span>
       <span class="n">${v.pro ? kRs(net) : "–"}</span>
-      <span class="x">Main ${v.mainSeg ? kRs(ms) : "–"}${v.pro ? ` · ${v.pro.n} closed` : ""}</span><span class="pcal-m">M ${v.mainSeg ? kRs(ms) : "–"}</span></button>`);
+      <span class="x">Main ${v.mainSeg ? kRs(ms) : "–"}${v.pro ? ` · ${v.pro.n} closed` : ""}${v.pro && v.pro.void ? ` · <span title="filled at a frozen quote: kept, not counted">${v.pro.void} void</span>` : ""}</span><span class="pcal-m">M ${v.mainSeg ? kRs(ms) : "–"}</span></button>`);
   }
   return `<div class="cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri"].map((w) => `<div class="cal-head">${w}</div>`).join("")}${cells.join("")}</div>`;
 }
@@ -5694,7 +5699,7 @@ async function proCalDay(day) {
     const note = notes[t.id] ? `<div class="small" style="margin-top:3px"><b>AI:</b> ${esc(notes[t.id])}</div>` : "";
     return `<tr><td class="small nw">${esc(t.entry_at)}–${esc(t.exit_at)}</td><td><b>${esc(t.label || t.sym)}</b><div class="small muted">${t.seg === "index" ? "Index" : "Stock"} ${esc(t.side || "")}${t.same_day ? ` <span class="cal-tag">expiry today</span>` : ""}</div></td>
       <td class="r small">${t.entry} → ${t.exit != null ? t.exit : "open"}${pc}${t.peak_pct != null ? `<div class="muted">best ${t.peak_pct > 0 ? "+" : ""}${t.peak_pct}%</div>` : ""}</td>
-      <td class="r nw ${t.net > 0 ? "up" : t.net < 0 ? "down" : ""}"><b>${t.status === "closed" ? rupees(t.net) : "open"}</b></td>
+      <td class="r nw ${t.net > 0 ? "up" : t.net < 0 ? "down" : ""}"><b>${t.status === "closed" ? rupees(t.net) : t.status === "void" ? `<span title="filled at a frozen quote: kept, not counted">void</span>` : "open"}</b></td>
       <td class="small"><div>${esc(t.why)}</div><div>${chips}</div>${note}</td></tr>`;
   }).join("");
   const s = (sg || {}).signals || {};

@@ -102,7 +102,7 @@ def test_exit_shadow_doors_and_gap_wait(tmp_path):
     _write_days(tmp_path)
     early, late = _five_trade_setup(tmp_path)
     out = X.build_all(tmp_path, "upstox", log=lambda m: None)
-    rows = {r["id"]: r for r in json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())}
+    rows = {r["id"]: r for r in X.day_cache_rows(tmp_path / "exit_shadow" / f"upstox_{DAY}.json")}
     e, l_ = rows[early], rows[late]
     assert e["doors_exit"] == e["actual"] and e["notes"]["doors_exit"] == "own exit"        # before the 09:45 read
     assert l_["doors_exit"] == l_["all_trail"] and l_["notes"]["doors_exit"] == "trail (door: trend)"

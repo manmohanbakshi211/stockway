@@ -168,7 +168,7 @@ def test_size_switch_and_greek_gate(tmp_path):
     (tmp_path / "open_facts").mkdir()
     (tmp_path / "open_facts" / "upstox_reads.json").write_text(json.dumps({DAY: {"S1": {"size": "big", "ratio": 1.6}}}))
     X.build(tmp_path, "upstox", log=lambda m: None)
-    rows = {r["id"]: r for r in json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())}
+    rows = {r["id"]: r for r in X.day_cache_rows(tmp_path / "exit_shadow" / f"upstox_{DAY}.json")}
     r3, r1 = rows[ids["three"]], rows[ids["one"]]
     assert r3["size15"] == r3["all_trail"] and r3["notes"]["size15"] == "trail (big opening)"      # 09:50 entry
     assert r1["size15"] == r1["actual"] and r1["notes"]["size15"] == "own exit (big opening)"       # 09:15 entry

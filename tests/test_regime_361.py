@@ -105,7 +105,7 @@ def test_delta_gate_and_regime_trail(tmp_path):
     (tmp_path / "regime" / f"upstox_{DAY}.json").write_text(json.dumps(
         [{"sym": "S1", "day": DAY, "windows": [[_ts(DAY, 9, 45), "trending", 1]], "reads": {}}]))
     X.build(tmp_path, "upstox", log=lambda m: None)
-    rows = {r["id"]: r for r in json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())}
+    rows = {r["id"]: r for r in X.day_cache_rows(tmp_path / "exit_shadow" / f"upstox_{DAY}.json")}
     e, l_ = rows[early], rows[late]
     assert e["delta_with"] == 0.0 and e["notes"]["delta_with"].startswith("skipped (delta -")   # 09:15 candle sold
     assert l_["delta_with"] == 0.0 and l_["notes"]["delta_with"].startswith("skipped (delta -")  # 09:55 candle sold
@@ -118,7 +118,7 @@ def test_delta_gate_takes_a_trade_the_flow_agrees_with(tmp_path):
     early, late = _five_trade_setup(tmp_path)
     _footprint(tmp_path, "S1", [1] * 21)
     X.build(tmp_path, "upstox", log=lambda m: None)
-    rows = {r["id"]: r for r in json.loads((tmp_path / "exit_shadow" / f"upstox_{DAY}.json").read_text())}
+    rows = {r["id"]: r for r in X.day_cache_rows(tmp_path / "exit_shadow" / f"upstox_{DAY}.json")}
     assert rows[late]["delta_with"] == rows[late]["actual"] and rows[late]["notes"]["delta_with"].startswith("taken (delta +")
     assert rows[late]["notes"]["regime_exit"] == "own exit (no regime read)"
 

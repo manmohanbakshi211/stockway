@@ -8,5 +8,10 @@
     "min_moves": 5,
     "gap_pct": 10,
     "from_day": "2026-12-11"
+  },
+  "fill_gap": {
+    "about": "live/paper.py + live/bench.py (3.78; 17 Dec 2026, APLAPOLLO: the trail armed on the lagging quote's best price and exited at a bid 15 % below the last price, −Rs 924 x 3 accounts): while the option's quote mid and its last price are more than pct apart, that quote has run off from the price — a new open never fills on it (the alert waits for a fresh quote), and an open trade's trail / target / profit checks skip that minute (a lagging quote must not move the best price or arm the trail); the stop loss and the chart stops keep working. A dated bullet: sessions from valid_from; earlier days replay as they were traded.",
+    "pct": 10,
+    "valid_from": "2026-12-18"
   }
 }

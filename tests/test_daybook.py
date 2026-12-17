@@ -114,6 +114,32 @@ def test_calendar_adds_every_account_and_marks_days(tmp_path):
     assert D.calendar(st, tmp_path, "upstox", "2026-10")["days"] == []
 
 
+# 3.78: a trade filled at a frozen quote is status "void" (live/badfill.py): kept in the table, dropped from every
+# money figure, and never shown as "open".
+def test_a_void_fill_is_kept_not_open_and_not_counted(tmp_path):
+    st = _store(tmp_path)
+    aid = st.add_alert({"ts": ts("11:00"), "day": DAY, "source": "upstox", "sym": "AUBANK", "kind": "reclaim",
+                        "direction": "up", "severity": 3, "title": "AUBANK up", "detail": "", "data": {}})
+    base = {"alert_id": aid, "day": DAY, "sym": "AUBANK", "kind": "reclaim", "label": "AUBANK 960 CE 30 Nov",
+            "side": "BUY", "lot": 30, "lots": 3, "qty": 90, "entry_ts": ts("10:57"), "entry": 21.2, "stop": 18.0,
+            "target": 25.0, "status": "open", "dir": 1}
+    st.add_trade({**base, "source": "upstox#main2", "status": "void", "reason": "void: filled at a frozen quote (its bid / ask had not changed for 45 min while the price moved; price then 16.5)", "exit_ts": ts("10:57"), "exit": 21.0, "net": -3500.0, "costs": 50.0})
+    st.add_trade({**base, "source": "upstox#open1", "exit_ts": None, "exit": None, "peak": None, "reason": "", "net": 0.0, "costs": 0.0})
+    c = D.calendar(st, tmp_path, "upstox", "2026-11")
+    d = next(x for x in c["days"] if x["day"] == DAY)
+    assert d["void"] == 1 and d["open"] == 1 and d["n"] == 2                    # void: kept, not open; money unchanged
+    b = D.build(st, tmp_path, "upstox", DAY)
+    assert b["void"] == 1 and b["open"] == 1 and b["n"] == 2 and b["net"] == 6880 - 13790        # void in neither figure
+    tr = {t["id"]: t for t in b["trades"]}
+    vd = [t for t in b["trades"] if t["status"] == "void"][0]
+    assert vd["why"].startswith("Not counted:") and "frozen quote" in vd["why"]     # its "why" is its own note
+    assert not any(x["code"] in ("late", "giveback", "decay") for x in vd["chips"])
+    open_t = [t for t in b["trades"] if t["status"] == "open"][0]
+    assert open_t["why"] == "Open"
+    acc = {a["account"]: a for a in b["accounts"]}
+    assert acc["main2"]["void"] == 1 and acc["open1"]["open"] == 1 and acc["main"]["n"] == 1
+
+
 def test_build_one_day_from_the_recording(tmp_path):
     st = _store(tmp_path)
     rec = tmp_path / "recordings"

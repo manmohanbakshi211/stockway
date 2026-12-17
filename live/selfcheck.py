@@ -1147,6 +1147,38 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"P&L gap <= {rcfg.get('fidelity_max_pnl_gap_pct')}% of that day's total |trade P&L| (Replay Lab page, shadow - it shows, nothing trades on it)"))
     except Exception as e:
         out.append(_c("replay_fidelity_377", "Replay fidelity (3.77)", False, f"could not check: {e}"))
+    try:                                             # 3.78: voids shown as void, a lagging quote never fills, the fidelity scores one retry
+        import json as _json78
+        from live import daybook as _db78, exitshadow as _xs78, paper as _pp78, bench as _bn78, state as _st78
+        from lab import replaylab as _rl78
+        q78 = _json78.loads((Path(__file__).resolve().parents[1] / "rules" / "quotes.json").read_text())
+        fg78 = q78.get("fill_gap") or {}
+        src_db = inspect.getsource(_db78.calendar) + inspect.getsource(_db78.build)
+        src_xs = inspect.getsource(_xs78.build)
+        src_pp_u = inspect.getsource(_pp78.PaperBook._update)
+        src_bn_u = inspect.getsource(_bn78.Bench.update)
+        ok78 = ('"void"' in src_db and "void" in src_db            # daybook: voids counted as void, not open
+                and "_cache_fp" in src_xs and "day_cache_rows" in dir(_xs78)   # the day cache is tied to the counted set
+                and fg78.get("valid_from") == "2026-12-18" and float(fg78.get("pct") or 0) > 0
+                and _st78.fill_gap_for("2026-12-18") == 10.0        # the dated bullet is live from 18 Dec
+                and _st78.fill_gap_for("2026-12-17") is None        # and quiet before that
+                and "quote_lagged" in inspect.getsource(_pp78.PaperBook.try_open)      # paper: a lagging quote never fills a new open
+                and "quote_lagged" in src_bn_u
+                and "reason = self._reversal(t, und, peak, now)" in src_pp_u          # the lvl chart stop runs even on a lagged minute
+                and 'not lagged and (c.get("reversal")' not in src_pp_u
+                and "end of day" in src_bn_u and "time limit" in src_bn_u            # bench: force / end-of-day / time limit survive a lag
+                and "fidelity_tries" in inspect.getsource(_rl78._done_enough)
+                and "unscored_days" in inspect.getsource(_rl78.build_summary)
+                and "_fg_cache" in inspect.getsource(_st78.fill_gap_for))            # the rules file is read once per day, not per tick
+        out.append(_c("qa_378", "A void fill is shown as void (kept, never counted as open or in the money, the Pro month "
+                                "cells included) and a quote far from its last price never fills a new open and skips the "
+                                "trail / target / profit checks that minute - the stop loss, the lvl chart stop, the bench "
+                                "force / end-of-day / time limit all keep working (rules/quotes.json fill_gap); a day whose "
+                                "fidelity keeps failing scores one more time, then counts as done with its error shown (3.78)",
+                      ok78, f"fill gap {fg78.get('pct')} % from {fg78.get('valid_from')} (the 17 Dec APLAPOLLO case: the trail "
+                             f"armed on the lagging quote and exited 15 % below the last price, -Rs 924 x 3 accounts)"))
+    except Exception as e:
+        out.append(_c("qa_378", "QA fixes 3.78", False, f"could not check: {e}"))
     return out
 
 

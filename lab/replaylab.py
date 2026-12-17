@@ -105,12 +105,14 @@ def _done_enough(r: dict, c: dict) -> bool:
     """3.77: is this saved result good enough, or must the day be replayed with the current code?
     A day needs its fidelity key AND a version at least redo_before_version (the two fidelity fixes - the day's own
     order flow and the rebuilt early chains - changed what a replay does, so an older replay of the same day does not
-    count)."""
+    count). 3.78: a day whose fidelity could not be scored (an "error") gets one retry: while fidelity_tries is under 2
+    the day is re-replayed; after the 2nd failure it counts as done - a day that keeps failing its scoring must not be
+    re-replayed every night (~49 min each); its error stays on the day file and is shown on the Replay Lab page."""
     if "fidelity" not in r:
         return False
     fid = r["fidelity"]
-    if isinstance(fid, dict) and fid.get("error"):                  # a day whose fidelity could not be scored (3.77: the
-        return False                                                 # scoring bug must not lose the day, and the next redo re-scores it)
+    if isinstance(fid, dict) and fid.get("error"):
+        return int(r.get("fidelity_tries") or 1) >= 2
     req = str(c.get("redo_before_version") or "").strip()
     if not req:
         return True
@@ -336,6 +338,13 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
     work_root = data_dir / DIR / "work"
     work = work_root / day
     t0 = time.time()
+    prev = None                                             # 3.78: the day file's fidelity_tries (how many times scoring has failed)
+    pf = data_dir / DIR / f"{day}.json"
+    if pf.exists():
+        try:
+            prev = json.loads(pf.read_text())
+        except Exception:
+            prev = None
     _stash_old_result(data_dir, day, c)                             # 3.77: a redo moves the stale result first (kept, not deleted)
     prep = prepare(data_dir, day, work, c)
     cmd = [sys.executable, str(ROOT / "tools" / "replay_check.py"), "--one", day, "--out", str(work_root),
@@ -383,12 +392,19 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
                        [t for t in rr.get("paper") or [] if t.get("net") is not None], c)
     except Exception as e:
         # 3.77: a replay takes tens of minutes - a scoring bug must never lose the day. The day is saved with
-        # its fidelity marked as an error (the summary skips it; the next redo re-scores it).
+        # its fidelity marked as an error (the summary skips it; 3.78: one retry via fidelity_tries, then done).
         fid = {"error": f"{type(e).__name__}: {e}"}
-        log(f"Replay Lab: {day} fidelity not scored ({type(e).__name__}: {e}); the day is saved without it")
     out = {"day": day, "version": _version(), "at": time.time(), "seconds": int(time.time() - t0), "status": rr.get("status"),
            **prep, "fidelity": fid, "alerts": int(alerts), "accounts": {k: {"trades": v["trades"], "net": round(v["net"])} for k, v in acc.items()},
            "branches": br, "pattern": day_pattern(data_dir, day, c=c), "trades": trades}
+    if isinstance(fid, dict) and fid.get("error"):
+        # 3.78: the fidelity could not be scored - this is scoring try N. _done_enough allows one retry: while the
+        # count is under 2 the day is replayed again (a fix may re-score it); after the 2nd failure it counts as
+        # done and the error is shown on the day's file and the Replay Lab page.
+        out["fidelity_tries"] = int((prev or {}).get("fidelity_tries") or 0) + 1
+        log(f"Replay Lab: {day} fidelity not scored (try {out['fidelity_tries']}); "
+            + ("it counts as done after this failure" if out["fidelity_tries"] >= 2
+               else "it will be replayed once more to re-score it"))
     (data_dir / DIR).mkdir(parents=True, exist_ok=True)
     (data_dir / DIR / f"{day}.json").write_text(json.dumps(out))
     if not c.get("keep_work"):
@@ -471,7 +487,8 @@ def summarise(days: dict, c: dict | None = None, stacks: list | None = None) -> 
                      "actual": b.get("actual"), "pick": choice, "why": why, "picked": vals.get(choice),
                      "best": max(vals, key=lambda n: vals[n]), "best_value": max(vals.values()),
                      "accounts": r.get("accounts"), "alerts": r.get("alerts"), "version": r.get("version"),
-                     "by_branch": {n: b[n] for n in nm}, "by_stack": sv, "fidelity": r.get("fidelity")})
+                     "by_branch": {n: b[n] for n in nm}, "by_stack": sv, "fidelity": r.get("fidelity"),
+                     "fidelity_tries": r.get("fidelity_tries")})    # 3.78: how many times the scoring failed (its error is shown)
         hist.append({"day": r["day"], "pattern": r["pattern"], "vals": vals})
 
     def score(rs):
@@ -554,6 +571,7 @@ def build_summary(data_dir, c: dict | None = None) -> dict:
     out["ai"] = {"asks": load_ideas(data_dir)["asks"][-5:][::-1], "ideas": sum(1 for st in stacks if st["by"] == "AI")}
     fids = [(r.get("fidelity") or {}) for r in out["rows"]]
     fids = [f for f in fids if f.get("live_trades")]                # 3.77: the fidelity so far (None before 3.77: skipped)
+    unscored = sum(1 for r in out["rows"] if (r.get("fidelity") or {}).get("error"))   # 3.78: a day whose scoring failed
     if fids:
         out["fidelity"] = {
             "days": len(fids),
@@ -561,9 +579,10 @@ def build_summary(data_dir, c: dict | None = None) -> dict:
             "avg_both_pct": round(float(np.mean([f["both_ways_pct"] for f in fids if f.get("both_ways_pct") is not None])), 1),
             "avg_gap_pct": round(float(np.mean([f["pnl_gap_pct"] for f in fids])), 1),
             "min_match_pct": fids[0].get("min_match_pct"), "max_gap_pct": fids[0].get("max_gap_pct"),
+            "unscored_days": unscored,
         }
     else:
-        out["fidelity"] = {"days": 0}
+        out["fidelity"] = {"days": 0, "unscored_days": unscored}
     try:
         out["waiting"] = pending(data_dir, c)
     except Exception:

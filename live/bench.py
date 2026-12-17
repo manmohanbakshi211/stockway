@@ -423,6 +423,8 @@ class Bench:
         import datetime as _dt
         from .clock import IST
         hm = _dt.datetime.fromtimestamp(now_ts, IST).strftime("%H:%M")
+        from .state import fill_gap_for, quote_lagged     # 3.78: rules/quotes.json "fill_gap"
+        fg = fill_gap_for(_dt.datetime.fromtimestamp(now_ts, IST).date().isoformat())
         keep, done = [], []
         for r in self.open:
             if bad is not None and not force and any(bad(k) for k, _ in r["_legs"]):
@@ -436,17 +438,28 @@ class Bench:
                     keep.append(r)
                     continue
             r["_last"] = v
-            r["_peak"], r["_low"] = max(r["_peak"], v), min(r["_low"], v)
+            lagged = any(quote_lagged(state.get(k), fg) for k, _ in r["_legs"])    # 3.78: a leg's quote far from its price
+            if not lagged:
+                r["_peak"], r["_low"] = max(r["_peak"], v), min(r["_low"], v)     # 3.78: a lagging print must not move the best price
             held = (now_ts - r["ts"]) / 60
             tr = r.get("_trail")
-            if tr:                                    # 3.05: trail_pct of the premium paid behind the best price
+            if tr and not lagged:                      # 3.05: trail_pct of the premium paid behind the best price
                 b0 = r.get("_basis") or abs(r["entry"]) or 1
                 if r["_peak"] - r["entry"] >= tr[0] * b0:
                     ts_ = r["_peak"] - tr[1] * b0
                     if ts_ > r["stop"]:
                         r["stop"], r["_trailing"] = round(ts_, 2), True
-            why = ("target" if v >= r["target"] else ("trailing stop" if r.get("_trailing") else "stop loss") if v <= r["stop"] else
-                   "end of day" if force or hm >= exit_time else "time limit" if held >= r["hold_min"] else None)
+            if lagged:                                 # 3.78: the quote is far from the last price — the target and the
+                why = None                             # trail (armed above) wait for a fresh one; the stop loss,
+                if v <= r["stop"]:                     # force / end-of-day and time limit keep working
+                    why = "stop loss"
+                elif force or hm >= exit_time:
+                    why = "end of day"
+                elif held >= r["hold_min"]:
+                    why = "time limit"
+            else:
+                why = ("target" if v >= r["target"] else ("trailing stop" if r.get("_trailing") else "stop loss") if v <= r["stop"] else
+                       "end of day" if force or hm >= exit_time else "time limit" if held >= r["hold_min"] else None)
             if not why:
                 keep.append(r)
                 continue
