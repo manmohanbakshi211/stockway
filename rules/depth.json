@@ -1,0 +1,13 @@
+{
+ "about": "3.86 the order book - all of Dhan's depth (live/book.py). Mandeep, 18 Dec 2026: 'dhan ka pura use karo 200 level wala or baaki sab bhi ... pura fayda lo'. Dhan's Pro plan gives 5 sockets of 200-level depth (one instrument each) and 5 sockets of 20-level depth (50 instruments each); the app used 2 of the 200-level ones (Nifty and Bank Nifty futures, live/dhandepth.py) and none of the 20-level. slots: more 200-level sockets (2 + slots <= 5) that follow the stocks with the newest directional alerts (cash market book), each held at least hold_min before it moves to a newer alert's stock. d20_connections: 20-level sockets (<= 5); its list is today's in-play, the nazar list and the stocks alerted in the last recent_min, at most d20_max, rebuilt every list_every_s (a changed list reconnects, at most once per min_reconnect_s). fresh_s: a book older than this is not used. Every minute one row per book goes to data/book/<day>.parquet and a directional alert keeps its stock's book (a['data']['book']). Record only: no rule, model or account trades on it until a tested, approved change.",
+ "valid_from": "2026-12-18",
+ "on": true,
+ "slots": 3,
+ "hold_min": 15,
+ "d20_connections": 1,
+ "d20_max": 50,
+ "list_every_s": 300,
+ "min_reconnect_s": 60,
+ "recent_min": 60,
+ "fresh_s": 30
+}

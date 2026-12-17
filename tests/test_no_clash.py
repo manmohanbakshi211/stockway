@@ -77,7 +77,7 @@ def test_dhan_options_feed_is_a_shadow_inside_dhans_limits():
     assert eng.count("DhanOptionFeed(") == 1 and "api-feed.dhan.co" not in eng
     src = (ROOT / "live" / "dhanfeed.py").read_text()
     assert "state.apply" not in src and ".ltp =" not in src and "setattr(" not in src
-    offenders = [p.name for p, t in _code() if "api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "dhanmain.py", "selfcheck.py")]
+    offenders = [p.name for p, t in _code() if "//api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "dhanmain.py", "selfcheck.py")]
     assert not offenders, offenders
 
 

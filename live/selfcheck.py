@@ -35,8 +35,19 @@ def static_checks(cfg: dict | None = None) -> list:
     out.append(_c("upstox_budget", "Upstox live options stay under Upstox's 2,000 limit", budget <= 2000,
                   f"option budget {budget:,}"))
     from live import dhandepth
-    out.append(_c("dhan_depth_sockets", "Dhan 200-level order book uses at most 5 sockets",
-                  "full-depth-api" in dhandepth.URL, "one socket per index future (Nifty, Bank Nifty)"))
+    try:                                                  # 3.86: 2 fixed + the rotating slots <= Dhan's 5 sockets
+        from live import book as _bk86
+        b86 = _bk86.cfg()
+        n200 = 2 + int(b86.get("slots") or 0) if b86.get("on") else 2
+        ok_d = "full-depth-api" in dhandepth.URL and n200 <= 5 and int(b86.get("d20_connections") or 0) <= 5 \
+            and int(b86.get("d20_max") or 0) <= 50 * max(1, int(b86.get("d20_connections") or 1))
+        out.append(_c("dhan_depth_sockets", "Dhan order book: 200-level sockets <= 5 (one instrument each), 20-level <= 5 "
+                                            "x 50 instruments (3.86)", ok_d,
+                      f"200 levels: Nifty, Bank Nifty futures + {b86.get('slots') if b86.get('on') else 0} sockets "
+                      f"following the alerts' stocks; 20 levels: {b86.get('d20_connections') if b86.get('on') else 0} "
+                      f"socket(s), up to {b86.get('d20_max')} books; record only"))
+    except Exception as e:
+        out.append(_c("dhan_depth_sockets", "Dhan order book sockets", False, f"could not load: {e}"))
     try:                                                  # 3.85: Dhan the main live feed, Upstox the backup
         from live import dhanmain as _dm85, feeds as _fd85
         d85 = _fd85.dhan_cfg()

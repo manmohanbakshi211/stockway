@@ -156,6 +156,25 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.86: the order book - all of Dhan's depth (18 Dec 2026)
+
+Mandeep, 18 Dec: "dhan ka pura use karo 200 level wala or baaki sab bhi ... pura fayda lo". Dhan's Pro plan gives 5
+sockets of 200-level depth (one instrument each) and 5 of 20-level depth (50 instruments each). The app used 2 of the
+200-level sockets (Nifty and Bank Nifty futures) and none of the 20-level ones.
+
+- **live/book.py (gun) + rules/depth.json (bullet, on):** 3 more 200-level sockets follow the stocks with the newest
+  directional alerts (their cash market book), each held at least 15 minutes before it moves to a newer alert's stock;
+  one 20-level socket carries up to 50 books: today's in-play list, the nazar list and the stocks alerted in the last
+  hour, rebuilt every 5 minutes (a changed list reconnects at most once a minute).
+- Every minute one row per book to data/book/<day>.parquet (bid vs ask quantity, the imbalance near the price, the
+  biggest walls - the same reading as the index books); a directional alert keeps its stock's book at that moment
+  (`a["data"]["book"]`; 200 levels when the stock has a slot, else 20).
+- **Record only:** no rule, model or account trades on it - the conviction model still reads only the Nifty / Bank
+  Nifty books it was trained on. Using a stock's book in a rule is a later, approved change after a test on the
+  recorded days. System & logins → Dhan shows the slots and the 20-level list.
+- Self-check `dhan_depth_sockets` (200 levels <= 5 sockets in all, 20 levels <= 5 x 50); tests
+  `tests/test_book_386.py` (Dhan's 20-level layout, a local websocket server speaking Dhan's depth protocol).
+
 ## 3.85: Dhan is the main live price feed, Upstox the backup (18 Dec 2026)
 
 Mandeep, 18 Dec (asked: trial first or live?): "jo dhan se aa rha hai vo sab main karo or upstox wala backup mein

@@ -292,6 +292,7 @@ class LiveEngine:
         self._run_token = None
         self.depth = None                            # Dhan 200-level order book for index futures (live/dhandepth.py)
         self.dhanfeed = None                         # 3.83: Dhan options feed, shadow: record only (live/dhanfeed.py)
+        self.book = None                             # 3.86: Dhan 200-level slots + 20-level list (live/book.py), record only
         self.dhan_intel = None                       # Dhan news headlines + market movers (live/dhanintel.py)
         self.ranker = None
         self.metrics = {}
@@ -388,6 +389,7 @@ class LiveEngine:
                 pass
             self.depth = None
         self._stop_dhanfeed()
+        self._stop_book()
         if self.thread:
             self.thread.join(timeout=15)
         if self.status["state"] in ("running", "starting"):
@@ -1342,6 +1344,15 @@ class LiveEngine:
                     self.depth.tick(now)
                 except Exception:
                     pass
+            if self.book is not None:                    # 3.86: Dhan depth, record only; a failure never stops the loop
+                try:
+                    self.book.tick(now)
+                    from . import book as _bk
+                    if self._every("book_list", float(_bk.cfg()["list_every_s"]), clock_time=False):
+                        self._book_list(now)
+                except Exception as e:
+                    if self._every("book_err", 600, clock_time=False):
+                        self.log(f"Order book (3.86) skipped: {e}")
             if self.dhanfeed is not None:                # 3.83: shadow, record only; a failure never stops the loop
                 try:
                     self.dhanfeed.tick(now)
@@ -1549,6 +1560,7 @@ class LiveEngine:
             self.depth.stop()
             self.depth = None
         self._stop_dhanfeed()
+        self._stop_book()
 
     def _watchdog(self, now):
         if not self.feed or is_practice(self.source) or not is_market_hours(now):
@@ -2832,6 +2844,7 @@ class LiveEngine:
         except Exception as e:
             self.depth = None
             self.log(f"Order book (Dhan) not started: {e}")
+        self._start_book(lab)
         if not self.dhan_intel:
             try:
                 from lab.dhan import Dhan
@@ -2842,6 +2855,80 @@ class LiveEngine:
             except Exception as e:
                 self.dhan_intel = None
                 self.log(f"Dhan news / movers not started: {e}")
+
+    def _start_book(self, lab: dict):
+        """3.86: the rest of Dhan's depth (rules/depth.json): 3 more 200-level sockets that follow the newest alerts'
+        stocks and one 20-level socket of up to 50 books (in-play, nazar, recent alerts). Record only."""
+        if is_practice(self.source) or self.book is not None:
+            return
+        try:
+            from . import book as _bk
+            c = _bk.cfg()
+            if not c.get("on") or not lab.get("dhan_client_id"):
+                return
+            from lab.dhan_token import latest
+            self.book = _bk.OrderBook(lab["dhan_client_id"], latest, self.data_dir, self.log)
+            self.book.start()
+            self.log(f"Order book (Dhan): {len(self.book.slots)} more 200-level sockets follow the alerts' stocks, "
+                     f"one 20-level socket for up to {c.get('d20_max')} stocks (record only)")
+        except Exception as e:
+            self.book = None
+            self.log(f"Order book (Dhan, 3.86) not started: {e}")
+
+    def _stop_book(self):
+        if self.book is not None:
+            try:
+                self.book.stop()
+            except Exception:
+                pass
+            self.book = None
+
+    def _book_list(self, now):
+        """3.86: the 20-level list: in-play, nazar and the stocks alerted in the last recent_min (Dhan ids)."""
+        from . import book as _bk
+        from .dhanmain import dhan_id
+        c = _bk.cfg()
+        syms: list = []
+        def add(x):
+            if x and x not in syms:
+                syms.append(x)
+        for x in sorted((getattr(self, "inplay", None) or {}).items(), key=lambda kv: kv[1]):
+            add(x[0])
+        try:
+            for x in ((getattr(self, "nazar", None).state or {}).get("items") or {}) if getattr(self, "nazar", None) else []:
+                add(x)
+        except Exception:
+            pass
+        cut = now.timestamp() - float(c["recent_min"]) * 60
+        for a in reversed(list(self.alerts_mem)):
+            if a.get("ts", 0) >= cut and a.get("direction") in ("up", "down"):
+                add(a.get("sym"))
+        ex_tok = getattr(self.uni, "ex_tok", None) or {}
+        insts = {}
+        for sym in syms:
+            u = self.uni.underlyings.get(sym) if self.uni else None
+            if u is None or u.is_index:
+                continue
+            d = dhan_id(u.key, ex_tok, {})
+            if d:
+                insts[sym] = (d[0], d[1])
+            if len(insts) >= int(c["d20_max"]):
+                break
+        self.book.set_list(insts, now.timestamp())
+
+    def _book_alert(self, a, now):
+        """3.86: a directional alert keeps its stock's book at that moment, and the stock gets a 200-level slot."""
+        sym = a.get("sym")
+        u = self.uni.underlyings.get(sym) if self.uni else None
+        if u is None or u.is_index or a.get("direction") not in ("up", "down"):
+            return
+        f = self.book.fact(sym)
+        if f:
+            a["data"]["book"] = f
+        from .dhanmain import dhan_id
+        d = dhan_id(u.key, getattr(self.uni, "ex_tok", None) or {}, {})
+        if d:
+            self.book.want(sym, d[0], d[1], now.timestamp())
 
     def _start_dhanfeed(self, lab: dict):
         """3.83: Dhan's Live Market Feed for the options Upstox can't stream, in shadow (rules/dhan_feed.json): one
@@ -3189,6 +3276,12 @@ class LiveEngine:
                 a["data"]["inplay"] = ipr
         except Exception:
             pass
+        if self.book is not None:                    # 3.86: the stock's order book at the alert (record only)
+            try:
+                self._book_alert(a, now)
+            except Exception as e:
+                if self._every("book_alert_err", 600, clock_time=False):
+                    self.log(f"Order book at the alert skipped: {e}")
         try:                                         # 3.19: the alert quality score (live/quality.py), shadow for Telegram
             from .quality import verdict as quality_verdict
             if not is_practice(self.source):
@@ -4650,6 +4743,7 @@ class LiveEngine:
                 "depth": {k: self.depth.view(k) for k in self.depth.ids} if self.depth else None,
                 "dhan": {"depth": dict(self.depth.status) if self.depth else None,
                          "options_feed": self.dhanfeed.view() if self.dhanfeed is not None else None,      # 3.83 shadow
+                         "book": self.book.state() if self.book is not None else None,                      # 3.86
                          "movers": {k: len(v) for k, v in self.dhan_intel.movers.items()} if self.dhan_intel else None,
                          "in_play": sorted({x for v in self.dhan_intel.movers.values() for x in v[:5]})[:12] if self.dhan_intel else [],
                          "errors": dict(self.dhan_intel.errors) if self.dhan_intel else {}} if (self.depth or self.dhan_intel) else None,
