@@ -5190,6 +5190,8 @@ async function pageSystem() {
     });
     act("#sy-check", async (b) => { b.disabled = true; b.textContent = "Checking…"; const r = await post("/api/system/check", {}); live = Object.fromEntries(r.checks.map((c) => [c.id, c])); toast(`Live check done at ${r.at}`); draw(); });
     act("#sy-uplogout", async () => { await post("/api/live/logout", {}); toast("Logged out of Upstox"); draw(); });
+    act("#sy-dhan-off", async () => { await post("/api/live/feeds/dhan_main", { on: false }); toast("Upstox only: Dhan's prices are set aside within a second"); setTimeout(draw, 1500); });   // 3.88.2
+    act("#sy-dhan-on", async () => { await post("/api/live/feeds/dhan_main", { on: true }); toast("Dhan is the main feed again"); setTimeout(draw, 1500); });
     const saveDhan = async () => { const body = { "lab.dhan_client_id": $("#sy-cid").value.trim() }; const t = $("#sy-tok").value.trim(); if (t) body["lab.dhan_token"] = t; await post("/api/settings", body); };
     // 3.51: "Check key" shows the code the app makes from the typed key, to compare with the Authenticator (local only)
     act("#sy-tcheck", async () => { try { dmsg(keyCheckText(await post("/api/lab/dhan/totp-check", { secret: $("#sy-totp").value.trim() }))); } catch (e) { dmsg(e.message, true); } });
@@ -5270,7 +5272,11 @@ function mainFeedLine(m) {                        // 3.85: Dhan as the main live
   if (!m || m.off) return m && m.rule_on ? "<br>Main live feed: <b>Dhan</b> (starts with the live scanner; Upstox the backup)" : "<br>Main live feed: Upstox only (rules/feeds.json dhan main off)";
   const f = m.feed || {}, t = m.ticks || {}, c = m.cross || {};
   const n = (x) => (x || 0).toLocaleString("en-IN");
-  return `<br><b>Main live feed: Dhan</b> ${m.healthy ? `<span class="pill p-up">live</span>` : `<span class="pill p-amber">quiet: Upstox carries the prices</span>`} · ${n(f.instruments)} instruments on ${f.up || 0} of ${f.connections || 0} connections (${n(m.extra_options)} options only on Dhan)${f.last_msg_age != null ? ` · last ${f.last_msg_age} s ago` : ""}${f.error ? ` <span class="down">${esc(f.error)}</span>` : ""}`
+  const sw = m.switch === false
+    ? ` <button class="btn" id="sy-dhan-on" type="button">Use Dhan as main again</button>`
+    : ` <button class="btn" id="sy-dhan-off" type="button">Switch to Upstox only</button>`;
+  if (m.switch === false) return `<br><b>Main live feed: Upstox only</b> (your switch; Dhan still compared)${sw}`;
+  return `<br><b>Main live feed: Dhan</b>${sw} ${m.healthy ? `<span class="pill p-up">live</span>` : `<span class="pill p-amber">quiet: Upstox carries the prices</span>`}${c.set_aside ? ` <span class="down">set aside: ${esc(c.set_aside)}</span>` : ""} · ${n(f.instruments)} instruments on ${f.up || 0} of ${f.connections || 0} connections (${n(m.extra_options)} options only on Dhan)${f.last_msg_age != null ? ` · last ${f.last_msg_age} s ago` : ""}${f.error ? ` <span class="down">${esc(f.error)}</span>` : ""}`
     + `<br>Ticks: Dhan ${n(t.dhan)} · Upstox newer ${n(t.upstox_newer)} · Upstox only ${n(t.upstox_only)} · Upstox held back ${n(t.upstox_dropped)}${c.compared ? ` · Dhan vs Upstox: <b>${c.match_pct}%</b> of ${n(c.compared)} same-second prices agree` : ""}`;
 }
 

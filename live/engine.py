@@ -865,7 +865,8 @@ class LiveEngine:
                           is_open=lambda: SESSION.is_open(dt.datetime.now(IST)),
                           by_key=self.uni.by_key if self.uni else {},
                           mode_fn=lambda: (self.cfg().get("live") or {}).get("feeds_failover"),
-                          dhan=dhan, dhan_map=dmap)
+                          dhan=dhan, dhan_map=dmap,
+                          dhan_on_fn=lambda: (self.cfg().get("live") or {}).get("dhan_main", True) is not False)
 
     def _dhan_main(self):
         """3.85: Dhan as the main live feed (rules/feeds.json "dhan"; Mandeep 18 Dec: "dhan ... main, upstox backup,

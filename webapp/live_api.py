@@ -568,6 +568,17 @@ def strict_run():
     return clean({"passing": out.get("passing"), "k": out.get("k"), "t_bar": out.get("t_bar"), "days": out.get("days")})
 
 
+@router.post("/api/live/feeds/dhan_main")
+async def live_dhan_main(req: Request):
+    """3.88.2: your switch - Dhan the main live feed, or Upstox only (Dhan compared only). Read by the running feed
+    router within a second: no restart. Market data only."""
+    from radar.config import save_user_settings
+    body = await req.json() if (await req.body()) else {}
+    on = bool(body.get("on", True))
+    save_user_settings({"live.dhan_main": on})
+    return {"ok": True, "on": on}
+
+
 @router.get("/api/live/replay/days")
 def replay_days():
     """2.76: the recorded days a replay can play, newest first."""

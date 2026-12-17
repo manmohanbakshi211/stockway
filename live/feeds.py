@@ -76,7 +76,7 @@ def dhan_cfg() -> dict:
 
 class FeedRouter:
     def __init__(self, primary, on_ticks, log=print, backup_factory=None, state_get=None, is_open=None, by_key=None,
-                 mode_fn=None, dhan=None, dhan_map=None):
+                 mode_fn=None, dhan=None, dhan_map=None, dhan_on_fn=None):
         """primary: the Upstox feed (its on_ticks is taken over). backup_factory(on_ticks, on_status) -> (KiteFeed, map)
         or raises / returns None: called in its own thread so the main feed never waits for Kite."""
         self.primary = primary
@@ -115,6 +115,8 @@ class FeedRouter:
         self.dhan_ok = None                     # the last health verdict (for the log lines)
         self.dhan_cross: dict = {}
         self.dhan_bad = None                    # 3.85 guard: why Dhan's prices are set aside (they disagree with Upstox's)
+        self.dhan_on_fn = dhan_on_fn             # 3.88.2: your switch (System & logins), read once a second
+        self.dhan_switch = True
 
     # ------------------------------------------------ the feed interface the engine uses (delegated to Upstox)
     @property
@@ -221,7 +223,7 @@ class FeedRouter:
         if d is None:
             return False
         now = now or time.time()
-        if self.dhan_bad:
+        if self.dhan_bad or not self.dhan_switch:
             return False
         return bool(d.connected and d.last_msg and now - d.last_msg < float(dhan_cfg().get("healthy_s") or 5))
 
@@ -230,13 +232,13 @@ class FeedRouter:
         time). Upstox's greeks, IV, previous close and day range are added where Dhan has none."""
         now = time.time()
         out = []
-        bad = bool(self.dhan_bad)
+        bad = bool(self.dhan_bad) or not self.dhan_switch
         with self.arb:
             for t in ticks:
                 k = t["key"]
                 s = int((t.get("ltt") or 0) // 1000)
-                if t.get("ltp") and s:
-                    self.d_px[k] = (t["ltp"], s)
+                if t.get("ltp"):
+                    self.d_px[k] = (t["ltp"], now)       # 3.88.2: compared by when it came, not Dhan's time format
                 if bad:                                 # set aside by the guard: compared only, never applied
                     self.n["dhan_set_aside"] += 1
                     continue
@@ -266,8 +268,8 @@ class FeedRouter:
             for t in ticks:
                 k = t["key"]
                 s = int((t.get("ltt") or 0) // 1000)
-                if t.get("ltp") and s:
-                    self.u_px[k] = (t["ltp"], s)
+                if t.get("ltp"):
+                    self.u_px[k] = (t["ltp"], now)
                 seen = self.d_seen.get(k)
                 if k not in subs or seen is None or now - seen > stale:
                     out.append(t)
@@ -351,10 +353,10 @@ class FeedRouter:
             with self.arb:                              # still compared with Dhan (the guard can bring it back)
                 for t in ticks:
                     s_ = int((t.get("ltt") or 0) // 1000)
-                    if t.get("ltp") and s_:
-                        self.u_px[t["key"]] = (t["ltp"], s_)
-                        if s_ > self.last_s.get(t["key"], 0):
-                            self.last_s[t["key"]] = s_
+                    if t.get("ltp"):
+                        self.u_px[t["key"]] = (t["ltp"], self.primary_last)
+                    if s_ > self.last_s.get(t["key"], 0):
+                        self.last_s[t["key"]] = s_
         if ticks:
             self.on_ticks(ticks)
 
@@ -434,8 +436,19 @@ class FeedRouter:
                 self.would[0]["secs"] = round(secs, 1)
             self._out_since = None
 
+    def read_switch(self):
+        """3.88.2: your switch (System & logins → Dhan: "Upstox only" / "Dhan main"), no restart needed."""
+        try:
+            on = bool(self.dhan_on_fn()) if self.dhan_on_fn else True
+        except Exception:
+            on = True
+        if on != self.dhan_switch:
+            self.dhan_switch = on
+            self.log("Main feed: Dhan again (your switch)" if on else "Main feed: Upstox only (your switch) - Dhan compared only")
+
     def tick_dhan(self, now: float):
         """3.85: one log line when Dhan goes quiet in market hours (Upstox's prices carry on) and when it is back."""
+        self.read_switch()
         if not self.is_open():
             return
         ok = self.dhan_healthy(now)
@@ -449,14 +462,16 @@ class FeedRouter:
                      else "Dhan feed quiet: prices from Upstox (backup) until it is back")
 
     def dhan_cross_check(self) -> dict:
-        """3.85: Dhan vs Upstox on the instruments both stream, at the same trade second."""
+        """3.85: Dhan vs Upstox on the instruments both stream. 3.88.2: two prices that came within same_moment_s of
+        each other (when they reached the app - it does not depend on how Dhan writes its trade time)."""
         tol = cfg().get("tol_pct") or {}
+        same = float(cfg().get("same_moment_s") or 2)
         n = match = 0
         ex = []
         with self.arb:
             pairs = [(k, self.d_px[k], self.u_px[k]) for k in self.d_px.keys() & self.u_px.keys()]
         for k, (dp, ds), (up, us) in pairs:
-            if ds != us or not up:
+            if abs(ds - us) > same or not up:
                 continue
             n += 1
             d = abs(dp - up) / up * 100
@@ -530,7 +545,7 @@ class FeedRouter:
                            "last_msg_age": round(time.time() - b.last_msg, 1) if b and b.last_msg else None,
                            "instruments": len(b.tokens) if b else 0, "matched": len(self.u2k), "error": b.error if b else None},
                 "switches": self.switches, "covered_s": round(self.covered_s, 1),
-                "dhan": ({"main": True, "healthy": self.dhan_healthy(), "feed": self.dhan.view(),
+                "dhan": ({"main": True, "switch": self.dhan_switch, "healthy": self.dhan_healthy(), "feed": self.dhan.view(),
                           "extra_options": len(self.dhan_extra), "ticks": dict(self.n), "cross": self.dhan_cross}
                          if self.dhan is not None else None),
                 "would_switch": [dict(x) for x in list(self.would)[:10]], "cross": self.cross, "file_error": _C.get("error")}

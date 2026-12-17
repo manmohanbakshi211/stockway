@@ -156,6 +156,17 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.88.2: your switch for the main feed; the price check no longer depends on Dhan's time format (18 Dec 2026)
+
+Mandeep (03:45): "aaj 18 dec ko kyu nahi chalegi?" - the release goes live today (pushed before 09:15, restart before
+the open), so Dhan's main feed meets the real market for the first time on a trading day with no restart allowed in
+market hours. Two safety pieces first:
+- **One click, no restart:** System & logins → Dhan: "Switch to Upstox only" / "Use Dhan as main again" (setting
+  `live.dhan_main`; the feed router reads it every second). Upstox only = Dhan's prices compared, never applied.
+- **The Dhan vs Upstox check compares prices that reached the app within `same_moment_s` (2 s) of each other** -
+  not the same trade second, which depended on how Dhan writes its trade time (if that were unreadable, the guard
+  would never have compared anything).
+
 ## 3.88.1: the Dhan feed, hardened before its first session (18 Dec 2026)
 
 - The feed process gathers Dhan's packets for 50 ms and sends them to the app in one message (Dhan sends about one

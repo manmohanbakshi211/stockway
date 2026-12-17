@@ -28,6 +28,7 @@ EDITABLE = {
     "live.kite_api_key": str,                  # 2.52: Kite Connect (market data only)
     "live.kite_api_secret": str,
     "live.feeds_failover": str,                # 2.52: shadow | on | off (Kite takes over when Upstox goes quiet)
+    "live.dhan_main": bool,                    # 3.88.2: your switch: Dhan the main feed (True) or Upstox only (False)
     "live.auto_start": bool,
     "live.sim_speed": float,
     "live.telegram_min_severity": int,

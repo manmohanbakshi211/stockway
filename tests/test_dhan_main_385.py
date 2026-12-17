@@ -399,3 +399,42 @@ def test_an_expired_token_reconnects_with_the_renewed_one_end_to_end():
     finally:
         f.stop()
     assert all("TOKEN-old" not in s and "TOKEN-new" not in s for s in status)
+
+
+def test_your_switch_moves_every_price_to_upstox_without_a_restart():
+    """3.88.2: System & logins → Dhan: "Switch to Upstox only" / "Use Dhan as main again" (live.dhan_main)."""
+    up, dh, got = FakeUpstox(), FakeDhan(), []
+    on = [True]
+    r = FD.FeedRouter(up, got.extend, log=lambda m: None, dhan=dh, dhan_map=lambda k: DM.dhan_id(k, EX_TOK, IMAP),
+                      is_open=lambda: True, dhan_on_fn=lambda: on[0])
+    K = "NSE_FO|144259"
+    r.subscribe([K], "option_greeks")
+    dh.on_ticks([{"key": K, "ltp": 101.2}])
+    up.on_ticks([{"key": K, "ltp": 101.0}])
+    assert [t["ltp"] for t in got] == [101.2] and r.dhan_healthy()
+    on[0] = False
+    r.read_switch()
+    assert not r.dhan_healthy() and r.view()["dhan"]["switch"] is False
+    dh.on_ticks([{"key": K, "ltp": 101.3}])                                       # compared only
+    up.on_ticks([{"key": K, "ltp": 101.1}])
+    assert [t["ltp"] for t in got] == [101.2, 101.1]
+    on[0] = True
+    r.read_switch()
+    assert r.dhan_healthy()
+
+
+def test_the_switch_endpoint_saves_your_setting(monkeypatch):
+    import asyncio as _a
+    from webapp import live_api as LA
+    saved = {}
+    import radar.config as RC
+    monkeypatch.setattr(RC, "save_user_settings", lambda d: saved.update(d))
+
+    class Req:
+        async def body(self):
+            return b'{"on": false}'
+
+        async def json(self):
+            return {"on": False}
+    assert _a.run(LA.live_dhan_main(Req())) == {"ok": True, "on": False} and saved == {"live.dhan_main": False}
+    assert RC.EDITABLE["live.dhan_main"] is bool
