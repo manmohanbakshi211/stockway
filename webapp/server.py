@@ -1850,6 +1850,9 @@ ROLES = {
                "Data vault (2.31): a full option chain of every F&O stock every 30 minutes, only with spare calls",
                "Login: once a day (Upstox rule)"],
     "dhan": ["200-level order book of Nifty / Bank Nifty futures (live)", "News headlines and market movers (live)",
+             "3.83: options feed in shadow (rules/dhan_feed.json): one Live Market Feed connection (Dhan allows 5 x 5,000 "
+             "instruments) streams every F&O stock's strikes +-3 and the indices' +-12, near expiry, and records them with "
+             "Upstox's quote next to them (data/dhanfeed/); nothing alerts or trades on it",
              "Index members' 5-minute bars of the last few months, once a day (the live index volume; 3.47: the 5-year "
              "history is cut)",
              "Chart candles for every timeframe (1-min to monthly, years back; cached on the Mac, older bars as you scroll)",
@@ -1942,6 +1945,7 @@ def system_view():
                      calls_today=dhan_budget.used(), cap=dhan_budget.DAY_LIMIT,
                      depth={k: v for k, v in (dp.status.items() if dp else [])},
                      news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
+                     options_feed=(e.dhanfeed.view() if getattr(e, "dhanfeed", None) is not None else None),   # 3.83 shadow
                      intel_errors=dict(getattr(intel, "errors", {}) or {}) if intel else {}))
     # Claude
     ai = e.ai

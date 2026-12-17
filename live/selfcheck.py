@@ -37,6 +37,19 @@ def static_checks(cfg: dict | None = None) -> list:
     from live import dhandepth
     out.append(_c("dhan_depth_sockets", "Dhan 200-level order book uses at most 5 sockets",
                   "full-depth-api" in dhandepth.URL, "one socket per index future (Nifty, Bank Nifty)"))
+    try:                                                  # 3.83: Dhan options feed (shadow): inside Dhan's limits, records only
+        from live import dhanfeed as _dfe
+        dfc = _dfe.cfg()
+        src_df = inspect.getsource(_dfe)
+        conns, cap = int(dfc.get("connections") or 1), int(dfc.get("max_instruments") or 0)
+        ok_df = "api-feed.dhan.co" in _dfe.URL and 1 <= conns <= 5 and 0 < cap <= 5000 * conns \
+            and str(dfc.get("mode")) in _dfe.SUB and "state.apply" not in src_df and ".ltp =" not in src_df
+        out.append(_c("dhan_options_feed", "Dhan options feed (shadow): Live Market Feed inside Dhan's 5 connections x "
+                                           "5,000 instruments, recorded only - the app's prices stay Upstox's (3.83)", ok_df,
+                      f"{'on' if dfc.get('on') else 'off'}: {conns} connection, at most {cap:,} options, {dfc.get('mode')} "
+                      f"mode; stocks +-{dfc.get('stock_strikes')}, indices +-{dfc.get('index_strikes')} strikes"))
+    except Exception as e:
+        out.append(_c("dhan_options_feed", "Dhan options feed (shadow)", False, f"could not load: {e}"))
     from lab import rules
     out += rules.check()
     from live import engine as _eng, registry

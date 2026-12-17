@@ -58,6 +58,22 @@ def test_one_live_price_feed():
     assert not offenders, offenders
 
 
+def test_dhan_options_feed_is_a_shadow_inside_dhans_limits():
+    """3.83: the Dhan options feed uses Dhan's Live Market Feed (5 connections x 5,000 instruments; the 200-level order
+    book is a separate socket type), one copy per engine, and only records: it never writes the app's prices."""
+    import json as _json
+    from live import dhanfeed as DF
+    c = _json.loads((ROOT / "rules" / "dhan_feed.json").read_text())
+    assert 1 <= int(c["connections"]) <= 5 and 0 < int(c["max_instruments"]) <= 5000 * int(c["connections"])
+    assert c["mode"] in DF.SUB
+    eng = (ROOT / "live" / "engine.py").read_text()
+    assert eng.count("DhanOptionFeed(") == 1 and "api-feed.dhan.co" not in eng
+    src = (ROOT / "live" / "dhanfeed.py").read_text()
+    assert "state.apply" not in src and ".ltp =" not in src and "setattr(" not in src
+    offenders = [p.name for p, t in _code() if "api-feed.dhan.co" in t and p.name not in ("dhanfeed.py", "selfcheck.py")]
+    assert not offenders, offenders
+
+
 def test_alert_stream_stays_inside_the_upstox_option_budget():
     """3.79: when a directional alert fires, its option is kept streaming (live/engine.py _alert_stream) up to
     rules/alert_stream.json "max_extra" alert options at once - and that cap is INSIDE the Upstox option budget

@@ -5136,7 +5136,7 @@ async function pageSystem() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px">
         ${card(up, `<div class="small muted" style="margin-top:6px">Scanner: ${esc(up.scanner || "")}${up.last_tick ? " · last price " + esc(up.last_tick) : ""}${up.streaming ? " · " + up.streaming + " options streaming" : ""}</div>`,
           `<a class="btn primary" href="/upstox/login">Log in with Upstox</a><button class="btn" id="sy-uplogout">Log out</button><a class="btn" href="#/connect">API key &amp; secret</a>`)}
-        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}</div>
+        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${optFeedLine(dh.options_feed)}</div>
           <div class="form-grid" style="margin-top:10px"><label class="field">Client ID<input id="sy-cid" value="${esc(dh.client_id || "")}" autocomplete="off"></label>
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
             <label class="field">Dhan login PIN<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
@@ -5251,6 +5251,14 @@ function speedBudgets(g) {
     <p class="small muted" style="margin:0 0 6px">Every part of the live path against its time budget, checked every ${g.every_s || 30} s while the market is open; ${g.sustain || 3} slow checks in a row = a warning here and on Telegram${g.saved_day ? ` (shown: the last saved day, ${esc(g.day || "")})` : ""}. The guard only measures: nothing trades on it.</p>
     <div class="table-wrap"><table class="mini"><thead><tr><th>Part</th><th class="r">Now</th><th class="r">95% today</th><th class="r">Worst</th><th class="r">Budget</th><th class="r">Over budget</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${parts ? `<p class="small muted" style="margin:6px 0 0">${parts}</p>` : ""}</div>`;
+}
+
+function optFeedLine(f) {                         // 3.83: Dhan options feed (shadow, record only)
+  if (!f) return "<br>Options feed (shadow): off";
+  const td = f.today || {};
+  const cov = td.coverage_pct != null ? ` · ${td.coverage_pct}% of wanted options quoted today, ${td.only_dhan_avg ?? "–"} a minute that Upstox doesn't stream` : "";
+  const agr = td.agree_pct ? ` · agrees with Upstox within 0.5% on ${td.agree_pct.agree_05}%` : "";
+  return `<br>Options feed (shadow, record only): ${esc(f.state || "–")}${f.error ? ` <span class="down">${esc(f.error)}</span>` : ""} · ${(f.fresh || 0).toLocaleString("en-IN")} of ${(f.wanted || 0).toLocaleString("en-IN")} options fresh${f.per_sec != null ? ` · ${f.per_sec}/s` : ""}${cov}${agr}`;
 }
 
 function speedPanel(p) {

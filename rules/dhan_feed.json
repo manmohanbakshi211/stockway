@@ -1,0 +1,14 @@
+{
+ "about": "3.83 Dhan options feed, in shadow (live/dhanfeed.py). Mandeep (17 Dec 2026): 'shuru se bola hai ki live market mein saare stocks ka data live chahiye'. Upstox streams ~1,900 options (its 2,000 limit with greeks): the indices +-12 strikes, every F&O stock's ATM, the top-ranked stocks +-3 - so most stocks' strikes next to ATM, where an alert's option often is, have no live quote. Dhan's Live Market Feed (Data API Pro plan, paid till 06 Jan 2027) allows 5 connections x 5,000 instruments. This bullet streams on ONE Dhan connection the full window below for every F&O stock and index and RECORDS it (data/dhanfeed/<day>/, one row per option a minute: Dhan's price, best bid / ask, volume, OI, its age, and Upstox's for the same option when Upstox streams it). Nothing reads it to alert or trade; the app's prices stay Upstox's. After some days: coverage (how many wanted options had a fresh Dhan quote) and agreement with Upstox on the options both stream; letting Dhan fill the options Upstox does not stream is a later change on Mandeep's say-so. Market data only: no orders, no account data.",
+ "valid_from": "2026-12-18",
+ "on": true,
+ "mode": "full",
+ "index_strikes": 12,
+ "stock_strikes": 3,
+ "max_instruments": 4800,
+ "connections": 1,
+ "recenter_s": 60,
+ "fresh_s": 120,
+ "flush_min": 15,
+ "keep_days": 60
+}

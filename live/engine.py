@@ -291,6 +291,7 @@ class LiveEngine:
         self.dguard = None                           # 2.33: bad ticks / crossed / stale prices (live/dataguard.py)
         self._run_token = None
         self.depth = None                            # Dhan 200-level order book for index futures (live/dhandepth.py)
+        self.dhanfeed = None                         # 3.83: Dhan options feed, shadow: record only (live/dhanfeed.py)
         self.dhan_intel = None                       # Dhan news headlines + market movers (live/dhanintel.py)
         self.ranker = None
         self.metrics = {}
@@ -385,6 +386,7 @@ class LiveEngine:
             except Exception:
                 pass
             self.depth = None
+        self._stop_dhanfeed()
         if self.thread:
             self.thread.join(timeout=15)
         if self.status["state"] in ("running", "starting"):
@@ -657,6 +659,7 @@ class LiveEngine:
         self.feed.start()
         self.feed.subscribe(base_keys, "full")
         self._start_depth()
+        self._start_dhanfeed(self.cfg().get("lab") or {})     # 3.83: shadow, record only
         try:                                     # 2.74: a late start or a restart fills the day's earlier candles
             from . import gapfill
             gapfill.start(self)
@@ -1280,6 +1283,12 @@ class LiveEngine:
                     self.depth.tick(now)
                 except Exception:
                     pass
+            if self.dhanfeed is not None:                # 3.83: shadow, record only; a failure never stops the loop
+                try:
+                    self.dhanfeed.tick(now)
+                except Exception as e:
+                    if self._every("dhanfeed_err", 600, clock_time=False):
+                        self.log(f"Dhan options feed (shadow) skipped: {e}")
             try:
                 self.shadow.update(self.state, self.clock.ts())
             except Exception as e:
@@ -1480,6 +1489,7 @@ class LiveEngine:
         if self.depth:
             self.depth.stop()
             self.depth = None
+        self._stop_dhanfeed()
 
     def _watchdog(self, now):
         if not self.feed or is_practice(self.source) or not is_market_hours(now):
@@ -2772,6 +2782,32 @@ class LiveEngine:
             except Exception as e:
                 self.dhan_intel = None
                 self.log(f"Dhan news / movers not started: {e}")
+
+    def _start_dhanfeed(self, lab: dict):
+        """3.83: Dhan's Live Market Feed for the options Upstox can't stream, in shadow (rules/dhan_feed.json): one
+        connection, recorded to data/dhanfeed/<day>/, read by nothing that alerts or trades. Real market only."""
+        if is_practice(self.source) or self.dhanfeed is not None:
+            return
+        try:
+            from . import dhanfeed as _df
+            c = _df.cfg()
+            if not c.get("on") or not lab.get("dhan_client_id"):
+                return
+            self.dhanfeed = _df.DhanOptionFeed(self, lab["dhan_client_id"], self.data_dir, self.log)
+            self.dhanfeed.start()
+            self.log(f"Dhan options feed (shadow, record only): {c.get('mode')} mode, stocks +-{c.get('stock_strikes')}, "
+                     f"indices +-{c.get('index_strikes')} strikes, at most {c.get('max_instruments')} options")
+        except Exception as e:
+            self.dhanfeed = None
+            self.log(f"Dhan options feed (shadow) not started: {e}")
+
+    def _stop_dhanfeed(self):
+        if self.dhanfeed is not None:
+            try:
+                self.dhanfeed.stop()
+            except Exception:
+                pass
+            self.dhanfeed = None
 
     def _movers_loop(self):
         """Market movers every minute in market hours (stock options / futures OI and volume, F&O stock price)."""
@@ -4551,6 +4587,7 @@ class LiveEngine:
                 "watch": self._watch(), "extra": self.extra_indices(),
                 "depth": {k: self.depth.view(k) for k in self.depth.ids} if self.depth else None,
                 "dhan": {"depth": dict(self.depth.status) if self.depth else None,
+                         "options_feed": self.dhanfeed.view() if self.dhanfeed is not None else None,      # 3.83 shadow
                          "movers": {k: len(v) for k, v in self.dhan_intel.movers.items()} if self.dhan_intel else None,
                          "in_play": sorted({x for v in self.dhan_intel.movers.values() for x in v[:5]})[:12] if self.dhan_intel else [],
                          "errors": dict(self.dhan_intel.errors) if self.dhan_intel else {}} if (self.depth or self.dhan_intel) else None,

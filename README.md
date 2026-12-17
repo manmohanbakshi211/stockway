@@ -156,6 +156,34 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.83: Dhan options feed, in shadow (18 Dec 2026)
+
+Mandeep (17 Dec): "shuru se bola hai ki live market mein saare stocks ka data live chahiye". Upstox streams ~1,900
+options (its 2,000 limit with greeks): the indices +-12 strikes, every F&O stock's ATM call and put, the top-ranked
+stocks +-3. So most stocks' strikes next to ATM - where an alert's option often is - had no live quote (3.79 streams
+an alert's own option for 15 minutes, inside the same budget). The Dhan Data API Pro plan (paid till 06 Jan 2027)
+includes the Live Market Feed: 5 connections x 5,000 instruments, unused until now.
+
+- **live/dhanfeed.py (gun) + rules/dhan_feed.json (bullet, on):** one Dhan connection streams every F&O stock's strikes
+  +-3 and the indices' +-12 (near expiry, re-centred on the price every 60 s; ~3,000 options, cap 4,800) in full mode
+  (price, best bid / ask, volume, OI). One row per option a minute goes to data/dhanfeed/<day>/<HHMM>.parquet with
+  Upstox's quote for the same option next to it when Upstox streams it; the day's numbers (coverage: how many wanted
+  options had a fresh Dhan quote, how many of those Upstox does not stream; agreement: Dhan vs Upstox within
+  0.1 / 0.5 / 1% on the options both stream) in summary.json and on System & logins → Dhan.
+- **Shadow only.** Nothing alerts, trades, charts or learns from it; the app's prices stay Upstox's. Letting Dhan fill
+  the options Upstox doesn't stream (paper fills on a live ask instead of none) is a later change on Mandeep's say-so,
+  after the coverage and agreement are known.
+- Protocol as the official DhanHQ-py 2.3.0 marketfeed reads it (v2 URL auth, JSON subscribe 100 a message, binary
+  little-endian packets: 8-byte header, ticker 2 / quote 4 / OI 5 / previous close 6 / full 8 / disconnect 50). A
+  disconnect for "no Data APIs plan", "too many connections", "invalid client" or "authentication failed" stops it for
+  the day; "token expired" reconnects with the renewed token. The token is only in the connection address: every error
+  text is scrubbed of it.
+- Dhan ids for options come from the same scrip master the app already reads (lab/dhan_ids.py `option_ids`, read once
+  per file). No new REST calls; the 200-level order book is a separate socket type (still one per index future).
+- No-clash: test_no_clash `test_dhan_options_feed_is_a_shadow_inside_dhans_limits` (<= 5 connections, <= 5,000 an
+  connection, one copy per engine, never writes a price); self-check `dhan_options_feed`; tests
+  `tests/test_dhanfeed_383.py` (packets built with Dhan's byte layouts, offline).
+
 ## 3.82: screens off the event loop; every slow screen call says why (18 Dec 2026)
 
 The speed files of 14-17 Dec: screens 1.9-2.6 s at their slowest (60-75 slow checks a day; the slowest call was

@@ -81,3 +81,41 @@ def stock_ids(cache_dir, syms: list, fetch=True) -> dict:
     ids, lots = _scrip_maps(f)
     keys = syms if syms is not None else sorted(lots)
     return {s: {"id": ids[s], "lot": lots.get(s) or 1} for s in keys if s in ids and (syms is not None or s in lots)}
+
+
+_OPT_MAPS: dict = {}
+
+
+def option_ids(cache_dir, fetch=True) -> dict:
+    """3.83: every NSE option's Dhan security id: (underlying, expiry ISO date, strike rounded to 2, "CE"|"PE") -> id,
+    from the same scrip master file (read once per file version, like _scrip_maps). For the Dhan options feed shadow
+    (live/dhanfeed.py). Market data only."""
+    f = _scrips(cache_dir, fetch)
+    if not f:
+        return {}
+    f = Path(f)
+    try:
+        st = f.stat()
+        key = (str(f), st.st_mtime, st.st_size)
+    except OSError:
+        key = (str(f), None, None)
+    with _SCRIP_LOCK:
+        hit = _OPT_MAPS.get("v")
+        if hit and hit[0] == key:
+            return hit[1]
+        out = {}
+        with open(f, newline="", encoding="utf-8", errors="ignore") as fh:
+            for row in csv.DictReader(fh):
+                if row.get("SEM_EXM_EXCH_ID") != "NSE" or row.get("SEM_INSTRUMENT_NAME") not in ("OPTSTK", "OPTIDX"):
+                    continue
+                side = row.get("SEM_OPTION_TYPE")
+                if side not in ("CE", "PE"):
+                    continue
+                try:
+                    k = (str(row.get("SEM_TRADING_SYMBOL") or "").split("-")[0], str(row.get("SEM_EXPIRY_DATE") or "")[:10],
+                         round(float(row.get("SEM_STRIKE_PRICE") or 0), 2), side)
+                    out[k] = int(float(row["SEM_SMST_SECURITY_ID"]))
+                except (ValueError, KeyError):
+                    continue
+        _OPT_MAPS["v"] = (key, out)
+        return out
