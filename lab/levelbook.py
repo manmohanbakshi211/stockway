@@ -270,8 +270,12 @@ def build(data_dir, syms=("NIFTY", "BANKNIFTY"), log=print, save: bool = True) -
             ev += e
     if not ev:
         raise RuntimeError("no 1-minute index history on this Mac yet (data/history)")
-    cuts = _speed_cuts(ev)
     from . import histwin as _hw                          # 3.58: train / test both inside the recorded days
+    n_days = len({x["date"] for x in ev})                 # 3.90: like every Lab job (3.58 lab_min_days): too few
+    if n_days < _hw.lab_min_days():                       # recorded days -> wait and save nothing, the old book stays
+        _RUN["waited"] = time.time()                      # (18 Dec 2026: 9 graded days replaced the 1,197-day book)
+        raise _hw.TooFew(_hw.wait_note(n_days))
+    cuts = _speed_cuts(ev)
     split = _hw.split([x["date"] for x in ev], 0.6, str(c.get("split_date") or "2025-01-01"))
     book = {"version": 1, "made": dt.datetime.now().isoformat(timespec="seconds"), "syms": used, "split": split,
             "speed_cuts": cuts, "params": {k: c.get(k) for k in ("touch", "window_min", "day_move_pct", "speed_lookback_min")},
@@ -319,7 +323,7 @@ def rebuild_async(data_dir, log=print) -> bool:
             _RUN["at"] = time.time()
         except Exception as e:
             _RUN["error"] = str(e)[:200]
-            log(f"Line book rebuild failed: {e}")
+            log(f"Line book {e}" if type(e).__name__ == "TooFew" else f"Line book rebuild failed: {e}")
         finally:
             _RUN["running"] = False
     threading.Thread(target=go, name="line-book", daemon=True).start()

@@ -156,6 +156,32 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.90: the System page's three red lines on the first Dhan day (18 Dec 2026)
+
+Mandeep, 18 Dec 09:15: "solve red erreors". Fixed in the morning without a restart (rules files only), in code after the close:
+
+- **Dhan option chains: HTTP 429 "805: Too many requests. Further requests may result in the user being blocked"**
+  (40 of ~400 chain calls from 09:15 to 09:34). The old loop retried a 429 after 3 s - nearly every first 429 was
+  followed by a second one, so a refusal kept a short penalty going. Now (live/dhanchain.py, rules/dhan_chain.json):
+  gap_s 4.2 (a whole 4 s between two calls by any clock rounding; Dhan allows one every 3 s), a 429 is asked once and
+  never retried at once, after a 429 the chains rest cool_s 60 s, doubled on every further 429 up to cool_max_s 900,
+  back to 60 after a good answer; the page shows only an error of the last 10 minutes (before, one stock's message
+  stayed up to 15 minutes, till its next good answer) and how many times Dhan said "too many". On 18 Dec the chains
+  were switched off from 09:34 (the Dhan-only options kept the greeks they had); the code fix runs from the next start.
+- **Smart chart lines: "402 line touches in your book"** (the check wants 1,000+). The weekly line-book rebuild
+  (06:18) built a book from 9 graded recorded days and saved it over the 1,197-day book of 11 Dec - unlike every other
+  Lab job, which since 3.58 waits for lab_min_days (60) recorded days and saves nothing until then. lab/levelbook.py
+  build() now does the same (histwin.TooFew, nothing saved, the earlier book stays) and live/linegrade.py asks again a
+  day later, not every 30 minutes. The 11 Dec book is in data/archive/before_3.58/learnings/lab/level_book.json; putting
+  it back in data/lab/ is Mandeep's call (display and shadow grading only - nothing trades from the lines).
+- **Upstox options streamed: 1,940 of the 1,900 budget** (Upstox's own limit is 2,000 with greeks). live/engine.py
+  _recenter widened the top stocks' strike windows up to the budget counting only the windows, then added the options
+  that always stream - open paper trades, pinned options, alert options in their keep window, the desks' legs - on
+  top. With rules/option_budget.json (reserve_fixed, a dated bullet from 19 Dec; earlier days replay as traded) those
+  options take their room first and every option is counted once, in a window or not.
+- **Main feed guard (no change):** at 09:01 the guard set Dhan aside on pre-market prices (62.6% of 2,250 agreed);
+  after the open agreement was 95% at 09:15 and 99.1% of 1,665 by 09:24, and Dhan was back as the main feed by itself.
+
 ## 3.89: the rest of Dhan's Data APIs (18 Dec 2026)
 
 Mandeep, 18 Dec 04:09: "dhan se jo bhi data mil sakta hai sab bana liya ya nahi agar nahi toh vo bhi banalo".

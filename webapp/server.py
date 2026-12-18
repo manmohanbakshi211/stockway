@@ -1871,7 +1871,7 @@ ROLES = {
              "200-level order book of Nifty / Bank Nifty futures (live); 3.86: 3 more 200-level sockets follow the newest "
              "alerts' stocks and one 20-level socket carries up to 50 books (in-play, nazar, recent alerts) - recorded to "
              "data/book/ and kept on each alert (record only)",
-             "3.87: option chains (one every ~3 s, Dhan's limit): delta, gamma, theta, vega and IV for the options only "
+             "3.87: option chains (one every ~4 s, inside Dhan's one-per-3 s limit; 3.90: a rest after any \"too many\"): delta, gamma, theta, vega and IV for the options only "
              "Dhan streams (Upstox's own options keep Upstox's greeks)",
              "3.89: the closing auction (CAS Live Feed, 15:28-15:45, recorded to data/cas/), Dhan's technical values and "
              "company info (recorded), a first quote for the options only Dhan streams; not used: Expired Options "

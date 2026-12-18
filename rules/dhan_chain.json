@@ -2,9 +2,12 @@
  "about": "3.87 Dhan option chains for the options only Dhan streams (live/dhanchain.py). Since 3.85 Dhan streams every F&O stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out, but a live feed has no greeks: those options had no delta / IV (the five accounts' chart-reward check used delta 0.5 for them). Dhan's option chain (Data API, one call every 3 seconds - gap_s keeps 3.1) gives every strike's delta, gamma, theta, vega and IV. One underlying a call, the most overdue first: indices every index_every_s, the stocks alerted in the last recent_min and today's in-play every hot_every_s, every other stock with Dhan-only options every all_every_s. Only the Dhan-only options get these greeks (the ones Upstox streams keep Upstox's). Through lab/dhan.py (the app-wide Dhan pace and daily count). Real market only, while Dhan is the main feed.",
  "valid_from": "2026-12-18",
  "on": true,
- "gap_s": 3.1,
+ "gap_s": 4.2,
  "index_every_s": 120,
  "hot_every_s": 180,
  "all_every_s": 900,
- "recent_min": 60
+ "recent_min": 60,
+ "cool_s": 60,
+ "cool_max_s": 900,
+ "about_390": "3.90 (18 Dec, the first live day: 30 of ~350 calls answered HTTP 429 \"805: Too many requests. Further requests may result in the user being blocked\" at a 3.1 s gap): gap_s 4.2 (a whole 4 s between two calls by any clock rounding); a 429 is never retried at once; after a 429 the chains rest cool_s seconds, doubled on every further 429 up to cool_max_s, back to cool_s after a good answer."
 }

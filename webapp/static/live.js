@@ -5266,7 +5266,7 @@ function extraLine(r, c) {                        // 3.89: closing auction, tech
 
 function chainLine(c) {                           // 3.87: greeks for the options only Dhan streams
   if (!c) return "";
-  return `<br>Option chains (greeks for Dhan-only options): ${(c.chains || 0).toLocaleString("en-IN")} chains, ${(c.greeks || 0).toLocaleString("en-IN")} greeks set · ${c.wanted || 0} underlyings${c.overdue ? `, ${c.overdue} overdue` : ""}${c.last_age_s != null ? ` · last ${c.last_age_s} s ago` : ""}${c.error ? ` <span class="down">${esc(c.error)}</span>` : ""}`;
+  return `<br>Option chains (greeks for Dhan-only options): ${(c.chains || 0).toLocaleString("en-IN")} chains, ${(c.greeks || 0).toLocaleString("en-IN")} greeks set · ${c.wanted || 0} underlyings${c.overdue ? `, ${c.overdue} overdue` : ""}${c.last_age_s != null ? ` · last ${c.last_age_s} s ago` : ""}${c.rate_limited ? ` · Dhan said "too many" ${c.rate_limited}×` : ""}${c.resting_s ? ` · resting ${c.resting_s} s` : ""}${c.error ? ` <span class="down">${esc(c.error)}</span>` : ""}`;
 }
 
 function bookLine(b) {                            // 3.86: the rest of Dhan's depth, record only

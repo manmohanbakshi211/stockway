@@ -120,6 +120,22 @@ def paper_exit() -> dict:
 
 
 _ASC: dict = {"m": None, "v": {}}
+_OBC: dict = {"m": None, "v": {}}
+
+
+def option_budget_cfg() -> dict:
+    """3.90: rules/option_budget.json - the options that always stream (open paper trades, pinned, alert options,
+    the desks' legs) take their room out of the Upstox budget before the strike windows are widened. A dated bullet:
+    sessions from valid_from; the file missing / broken = off (the old count). Re-read when it changes."""
+    f = Path(__file__).resolve().parents[1] / "rules" / "option_budget.json"
+    d = {"reserve_fixed": False, "valid_from": "9999-12-31"}
+    try:
+        m = f.stat().st_mtime
+        if _OBC.get("m") != m:
+            _OBC.update(m=m, v=json.loads(f.read_text()))
+        return {**d, **_OBC["v"]}
+    except Exception:
+        return d
 
 
 def alert_stream_cfg() -> dict:
@@ -950,6 +966,10 @@ class LiveEngine:
                 return exp, []
             return exp, atm_window(u.strikes(exp), spot, n)
         used = 0
+        fixed = set(getattr(self, "desk", None).needed_keys() if getattr(self, "desk", None) else ())
+        if getattr(self, "expiry", None):
+            fixed |= self.expiry.needed_keys()
+        fixed |= self._kept_option_keys()               # open paper trades, pinned, and alert options in their keep window
         for u in self.uni.indices:
             exp, ks = strikes_for(u, int(lc["index_strikes"]))
             plan[u.symbol] = (exp, ks)
@@ -960,17 +980,30 @@ class LiveEngine:
             plan[u.symbol] = (exp, ks)
             used += 2 * len(ks)
         n_top = int(lc["top_stock_strikes"])
-        for u in stocks:
-            extra = 2 * (2 * n_top)
-            if used + extra > budget:
-                break
-            exp, ks = strikes_for(u, n_top)
-            used += 2 * (len(ks) - len(plan[u.symbol][1]))
-            plan[u.symbol] = (exp, ks)
-        want, windows = set(getattr(self, "desk", None).needed_keys() if getattr(self, "desk", None) else ()), {}
-        if getattr(self, "expiry", None):
-            want |= self.expiry.needed_keys()
-        want |= self._kept_option_keys()               # open paper trades, pinned, and alert options in their keep window
+        ob = option_budget_cfg()
+        if ob.get("reserve_fixed") and today.isoformat() >= str(ob.get("valid_from") or "9999-12-31"):
+            def keys_of(sym, exp, ks):                   # 3.90: the always-streamed options take their room first
+                ch = self.uni.underlyings[sym].chains.get(exp, {})   # (18 Dec: 1,940 streamed of a 1,900 budget);
+                return {o.key for k in ks for o in (ch.get(k, {}).get("CE"), ch.get(k, {}).get("PE")) if o}
+            have = set(fixed)                            # every option is counted once, in a window or not
+            for sym, (exp, ks) in plan.items():
+                have |= keys_of(sym, exp, ks)
+            for u in stocks:
+                exp, ks = strikes_for(u, n_top)
+                new = keys_of(u.symbol, exp, ks) - have
+                if len(have) + len(new) > budget:
+                    break
+                have |= new
+                plan[u.symbol] = (exp, ks)
+        else:
+            for u in stocks:
+                extra = 2 * (2 * n_top)
+                if used + extra > budget:
+                    break
+                exp, ks = strikes_for(u, n_top)
+                used += 2 * (len(ks) - len(plan[u.symbol][1]))
+                plan[u.symbol] = (exp, ks)
+        want, windows = set(fixed), {}
         for sym, (exp, ks) in plan.items():
             u = self.uni.underlyings[sym]
             windows[sym] = ks
@@ -2982,11 +3015,11 @@ class LiveEngine:
             from lab.dhan import Dhan
             from lab.dhan_token import latest
             from .feeds import dhan_cfg
-            cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0 / float(c.get("gap_s") or 3.1))
+            cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0 / float(c.get("gap_s") or 4.2))
             cl.tries = 2
             self.dhanchain = _dc.DhanChains(self, cl, self.log, index_map=dhan_cfg().get("index_map"))
             self.dhanchain.start()
-            self.log("Dhan option chains: greeks and IV for the options only Dhan streams (one chain every ~3 s)")
+            self.log("Dhan option chains: greeks and IV for the options only Dhan streams (one chain every ~4 s; Dhan allows one every 3 s)")
         except Exception as e:
             self.dhanchain = None
             self.log(f"Dhan option chains (3.87) not started: {e}")

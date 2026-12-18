@@ -105,4 +105,4 @@ def test_state_greeks_never_touch_a_price_and_the_rules_and_limits():
     from live import engine as E
     st_src = inspect.getsource(E.LiveEngine._start_dhanchain)
     assert 'getattr(self.feed, "dhan", None) is None' in st_src and "is_practice(self.source)" in st_src
-    assert "per_sec=1.0 / float(c.get(\"gap_s\") or 3.1)" in st_src and "from lab.dhan import Dhan" in st_src
+    assert "per_sec=1.0 / float(c.get(\"gap_s\") or 4.2)" in st_src and "from lab.dhan import Dhan" in st_src

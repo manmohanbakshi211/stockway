@@ -1,0 +1,5 @@
+{
+ "about": "3.90 (18 Dec 2026, the System page: \"Upstox options streamed within the budget: 1,940 of 1,900\"): live/engine.py _recenter widened the top stocks' strike windows up to option_budget counting only the windows, then added the options that always stream on top - open paper trades (main and the extra accounts), pinned options, alert options in their keep window and the desks' legs - so the total could pass the budget (Upstox's own limit is 2,000 with greeks). With reserve_fixed those options take their room first (the ones already inside a window are counted once), and the widening stops earlier. A dated bullet: sessions from valid_from; earlier days replay as they were traded; the file missing / broken = the old count.",
+ "valid_from": "2026-12-19",
+ "reserve_fixed": true
+}

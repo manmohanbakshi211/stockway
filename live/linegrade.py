@@ -159,6 +159,8 @@ def maybe_rebuild(data_dir, market_open: bool, log=print) -> bool:
         return False
     f = d / "lab" / "level_book.json"
     age_days = (time.time() - f.stat().st_mtime) / 86400 if f.exists() else 1e9
+    if time.time() - float(LB._RUN.get("waited") or 0) < 86400:
+        return False                                  # 3.90: waiting for recorded days: asked again a day later, not every 30 min
     if age_days >= float(LB.cfg().get("rebuild_after_days") or 7) and LB.rebuild_async(d, log=log):
         log("Line book: rebuilding from your 1-minute history (smart chart lines)")
         return True
