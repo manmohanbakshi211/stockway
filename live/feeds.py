@@ -399,6 +399,8 @@ class FeedRouter:
                         self.dhan_cross_check()
                     except Exception as e:
                         self.dhan_cross = {**self.dhan_cross, "error": str(e)[:160]}
+                        from . import errlog               # 3.92: kept for the day
+                        errlog.note("Dhan price check", self.dhan_cross["error"], self.log)
 
     def mode(self) -> str:
         m = None
@@ -487,6 +489,8 @@ class FeedRouter:
             if not self.dhan_bad and pct < float(g.get("min_match_pct") or 90):
                 self.dhan_bad = f"only {pct}% of {n} same-second prices agree with Upstox"
                 self.log(f"Dhan feed set aside: {self.dhan_bad}; prices from Upstox until they agree again")
+                from . import errlog                       # 3.92: kept for the day, never hidden
+                errlog.note("Dhan main feed", f"set aside: {self.dhan_bad}")
             elif self.dhan_bad and pct >= float(g.get("recover_pct") or 97):
                 self.log(f"Dhan feed agrees with Upstox again ({pct}% of {n}): main prices from Dhan")
                 self.dhan_bad = None

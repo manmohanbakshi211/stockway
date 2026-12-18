@@ -23,6 +23,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import errlog
+
 URL = "wss://api-feed.dhan.co?version=2&token={token}&clientId={cid}&authType=2"
 FOLDER = "cas"
 CAS, INDEX, DISC = 9, 10, 50
@@ -117,6 +119,7 @@ class CASRecorder:
         self._token = self.token_fn()
         if not self._token:
             self.error = "no Dhan token"
+            errlog.note("Dhan closing auction", self.error, self.log)     # 3.92: kept for the day
             self.stop_ev.wait(60)
             return
         every = float(self.cfg_fn().get("every_s") or 5)
@@ -134,6 +137,7 @@ class CASRecorder:
             for p in parse(bytes(msg)):
                 if p["type"] == "disconnect":
                     self.error = f"Dhan closed the CAS feed: code {p['reason']}"
+                    errlog.note("Dhan closing auction", self.error, self.log)
                     if p["reason"] in (805, 806, 808, 809):
                         self.dead = self.error
                     ws.close()
@@ -149,6 +153,7 @@ class CASRecorder:
             if self._token and self._token in s:
                 s = s.replace(self._token, "***")
             self.error = s.split("token=")[0][:160]
+            errlog.note("Dhan closing auction", self.error, self.log)
 
         def rows_loop():
             while not stop_rows.wait(every):
@@ -165,6 +170,7 @@ class CASRecorder:
             self.ws.run_forever(ping_interval=20, ping_timeout=10)
         except Exception as e:
             self.error = str(e)[:160]
+            errlog.note("Dhan closing auction", self.error, self.log)
         finally:
             stop_rows.set()
             self._snap()

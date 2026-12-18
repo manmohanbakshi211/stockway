@@ -28,6 +28,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import errlog
+
 URL = "wss://api-feed.dhan.co?version=2&token={token}&clientId={cid}&authType=2"
 CFG_FILE = Path(__file__).resolve().parents[1] / "rules" / "dhan_feed.json"
 FOLDER = "dhanfeed"
@@ -229,6 +231,7 @@ class DhanOptionFeed:
 
         def on_err(ws, err):
             self.status["error"] = self._scrub(err)
+            errlog.note("Dhan options feed", self.status["error"], self.log)   # 3.92: kept for the day
 
         url = URL.format(token=self._token, cid=self.cid)
         if self.ws_factory is not None:
@@ -245,6 +248,7 @@ class DhanOptionFeed:
                     r = int(p.get("reason") or 0)
                     why = REASONS.get(r, f"code {r}")
                     self.status["error"] = f"Dhan closed the feed: {why}"
+                    errlog.note("Dhan options feed", self.status["error"], self.log)
                     if r in FATAL:
                         self.dead = why
                     continue
@@ -285,6 +289,7 @@ class DhanOptionFeed:
                     self.q.pop(s, None)
         except Exception as e:
             self.status["error"] = self._scrub(e)
+            errlog.note("Dhan options feed", self.status["error"], self.log)
 
     # ------------------------------------------------------------------ the engine's loop
     def recenter(self, now: dt.datetime):

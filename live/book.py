@@ -25,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import errlog
 from .dhandepth import parse as parse200, stats
 
 URL200 = "wss://full-depth-api.dhan.co/twohundreddepth?token={token}&clientId={cid}&authType=2"
@@ -121,6 +122,7 @@ class OrderBook:
     def _ws(self, url, on_open, on_msg):
         def on_err(ws, e):
             self.status["error"] = _scrub(e, self._token)
+            errlog.note("Dhan order book", self.status["error"], self.log)   # 3.92: kept for the day
         if self.ws_factory is not None:
             return self.ws_factory(url, on_open, on_msg, on_err)
         import websocket
@@ -160,6 +162,7 @@ class OrderBook:
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
                 self.status["error"] = _scrub(e, self._token)
+                errlog.note("Dhan order book", self.status["error"], self.log)
             s["ws"] = None
             if self.stop_ev.is_set():
                 break
@@ -211,6 +214,7 @@ class OrderBook:
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
                 self.status["error"] = _scrub(e, self._token)
+                errlog.note("Dhan order book", self.status["error"], self.log)
             self.d20["ws"] = None
             if self.stop_ev.is_set():
                 break

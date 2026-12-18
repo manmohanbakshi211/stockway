@@ -156,6 +156,25 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.92: an error is shown, never hidden (18 Dec 2026)
+
+Mandeep, 18 Dec 13:53: "if there will be any error again ensure the app should show that not hide it". Before, each
+Dhan piece kept only its current error and dropped it at its next good answer (the morning's option-chain 429s were gone
+from the page minutes later), and 3.90 showed a chain error for 10 minutes only.
+
+- **live/errlog.py (gun): the day's error journal.** Every error keeps what it was, how many times today, the first and
+  the last time. The app log gets a line the first time and then at most every 10 minutes per kind (a repeating error
+  does not flood the log; its count still grows). A symbol in the message (the stock whose chain was refused) is shown
+  but does not make a new kind.
+- **Every Dhan piece writes to it** wherever it sets an error: option chains, news / movers / scrip list / token,
+  first quotes, technical and company records, closing auction, order book, the main feed (connection closed, process
+  stopped, set aside by the price guard, price-check failures) and the shadow options feed. A test scans the code: an
+  error set without a note fails the build.
+- **System page:** the Dhan card ends with "Errors today: N" and every kind (source, count, first / last time, the
+  message); the option-chain line keeps the day's newest error with its time and count, however long ago; the
+  Problems panel is now "Problems today" - the journal for the whole day plus the log scan of the last hour.
+- In memory: a restart starts the journal again (the app log keeps every line).
+
 ## 3.91: Dhan's real option-chain limit - ten in about two minutes (18 Dec 2026)
 
 Mandeep, 18 Dec 13:24 (3.90 live, the System page still red): "this error in dhan". Measured on the System page every

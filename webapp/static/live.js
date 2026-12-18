@@ -5138,7 +5138,7 @@ async function pageSystem() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px">
         ${card(up, `<div class="small muted" style="margin-top:6px">Scanner: ${esc(up.scanner || "")}${up.last_tick ? " · last price " + esc(up.last_tick) : ""}${up.streaming ? " · " + up.streaming + " options streaming" : ""}</div>`,
           `<a class="btn primary" href="/upstox/login">Log in with Upstox</a><button class="btn" id="sy-uplogout">Log out</button><a class="btn" href="#/connect">API key &amp; secret</a>`)}
-        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${bookLine(dh.book)}${chainLine(dh.chains)}${extraLine(dh.records, dh.cas)}${mainFeedLine(dh.main_feed)}${optFeedLine(dh.options_feed)}</div>
+        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${bookLine(dh.book)}${chainLine(dh.chains)}${extraLine(dh.records, dh.cas)}${mainFeedLine(dh.main_feed)}${optFeedLine(dh.options_feed)}${errorsTodayLine(dh.errors_today)}</div>
           <div class="form-grid" style="margin-top:10px"><label class="field">Client ID<input id="sy-cid" value="${esc(dh.client_id || "")}" autocomplete="off"></label>
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
             <label class="field">Dhan login PIN<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
@@ -5180,7 +5180,7 @@ async function pageSystem() {
         <div class="table-wrap" style="margin-top:8px"><table class="mini"><thead><tr><th>Kind</th><th>Family</th><th>Label</th><th class="r">Quiet for</th><th>Auto paper</th></tr></thead><tbody>
         ${(x.bullets || []).map((b) => `<tr><td><code>${esc(b.kind)}</code></td><td>${esc(b.family)}</td><td>${esc(b.label)}</td><td class="r">${b.cooldown != null ? (b.cooldown >= 999 ? "once a day" : b.cooldown + " min") : "default"}</td><td>${b.paper ? "yes" : ""}</td></tr>`).join("")}</tbody></table></div>
         <p class="small muted" style="margin:6px 0 0">Rules files (dated facts): ${(x.rules || []).map((r) => `${r.ok ? "✓" : "✗"} ${esc(r.name)}`).join(" · ")}</p></details>
-      <div class="panel tight" style="margin-top:12px"><h3>Problems in the last hour</h3>${x.problems.length ? `<table class="mini"><tbody>${x.problems.map((p) => `<tr><td class="small">${esc(dayLabel(p.last))}</td><td class="r small">${p.n}×</td><td class="small">${esc(p.text)}</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">None.</p>`}</div>`;
+      <div class="panel tight" style="margin-top:12px"><h3>Problems today</h3>${x.problems.length ? `<table class="mini"><tbody>${x.problems.map((p) => `<tr><td class="small">${esc(dayLabel(p.last))}</td><td class="r small">${p.n}×</td><td class="small">${esc(p.text)}</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">None.</p>`}</div>`;
     const act = (id, fn) => { const b = $(id); if (b) b.onclick = async () => { try { await fn(b); } catch (e) { toast(e.message); } }; };
     act("#sy-refresh", () => draw());
     act("#sy-where", async (b) => {                       // 2.97: 20 s look at every thread of the running app
@@ -5264,9 +5264,15 @@ function extraLine(r, c) {                        // 3.89: closing auction, tech
     + (r ? ` · first quotes for Dhan-only options: ${n(r.seeded)}${r.waiting ? ` (${n(r.waiting)} waiting)` : ""} · technical rows ${n(r.technical)} · company files ${n(r.company)}${r.error ? ` <span class="down">${esc(r.error)}</span>` : ""}` : "");
 }
 
+function errorsTodayLine(rows) {                   // 3.92: every Dhan error of the day stays on the card (never hidden)
+  if (!rows || !rows.length) return `<br>Errors today: <span class="up">none</span>`;
+  const n = rows.reduce((s, r) => s + (r.n || 0), 0);
+  return `<br><span class="down">Errors today: ${n}</span><ul class="small" style="margin:2px 0 0 16px;padding:0">${rows.slice(0, 8).map((r) => `<li><span class="down">${esc(r.source)}</span> · ${r.n}× · first ${esc(String(r.first).slice(0, 5))}, last ${esc(String(r.last).slice(0, 5))}: ${esc(r.text)}</li>`).join("")}${rows.length > 8 ? `<li>${rows.length - 8} more kinds: System → Problems today</li>` : ""}</ul>`;
+}
+
 function chainLine(c) {                           // 3.87: greeks for the options only Dhan streams
   if (!c) return "";
-  return `<br>Option chains (greeks for Dhan-only options): ${(c.chains || 0).toLocaleString("en-IN")} chains, ${(c.greeks || 0).toLocaleString("en-IN")} greeks set · ${c.wanted || 0} underlyings${c.overdue ? `, ${c.overdue} overdue` : ""}${c.last_age_s != null ? ` · last ${c.last_age_s} s ago` : ""}${c.last_2min != null ? ` · ${c.last_2min} in the last 2 min (Dhan refuses the 11th)` : ""}${c.rate_limited ? ` · Dhan said "too many" ${c.rate_limited}×` : ""}${c.resting_s ? ` · resting ${c.resting_s} s` : ""}${c.error ? ` <span class="down">${esc(c.error)}</span>` : ""}`;
+  return `<br>Option chains (greeks for Dhan-only options): ${(c.chains || 0).toLocaleString("en-IN")} chains, ${(c.greeks || 0).toLocaleString("en-IN")} greeks set · ${c.wanted || 0} underlyings${c.overdue ? `, ${c.overdue} overdue` : ""}${c.last_age_s != null ? ` · last ${c.last_age_s} s ago` : ""}${c.last_2min != null ? ` · ${c.last_2min} in the last 2 min (Dhan refuses the 11th)` : ""}${c.rate_limited ? ` · Dhan said "too many" ${c.rate_limited}×` : ""}${c.resting_s ? ` · resting ${c.resting_s} s` : ""}${c.error ? ` <span class="down">${c.errors_today ? `${c.errors_today} error${c.errors_today > 1 ? "s" : ""} today, last` : "error"}${c.error_at ? ` at ${esc(c.error_at)}` : ""}: ${esc(c.error)}</span>` : ""}`;
 }
 
 function bookLine(b) {                            // 3.86: the rest of Dhan's depth, record only

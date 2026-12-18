@@ -31,6 +31,7 @@ import os
 import threading
 import time
 
+from . import errlog
 from .dhanfeed import REASONS, FATAL, parse
 
 URL = "wss://api-feed.dhan.co?version=2&token={token}&clientId={cid}&authType=2"
@@ -288,6 +289,7 @@ class DhanMainFeed:
         self._token = self.token_fn()
         if not self._token:
             self.error = "no Dhan token yet"
+            errlog.note("Dhan main feed", self.error)                      # 3.92: kept for the day
             return
         if self.spawn_proc:
             self._spawn()
@@ -372,10 +374,12 @@ class DhanMainFeed:
                 self.conn_up[p[0]] = bool(p[1])
             elif kind == "status":
                 self.error = scrub(p, self._token)
+                errlog.note("Dhan main feed", self.error)
                 self.on_status(self.error)
             elif kind == "closed":
                 why = REASONS.get(int(p[1]), f"code {p[1]}")
                 self.error = f"Dhan closed connection {p[0] + 1}: {why}"
+                errlog.note("Dhan main feed", self.error)
                 self.on_status(self.error)
             elif kind == "need_token":
                 self._hand_token()
@@ -391,6 +395,7 @@ class DhanMainFeed:
         self.restarts = [t for t in self.restarts if now - t < 600] + [now]
         if len(self.restarts) > self.RESTARTS:
             self.error = "the Dhan feed process stopped too often: Upstox only for now"
+            errlog.note("Dhan main feed", self.error)
             self.on_status(self.error)
             return
         time.sleep(1)
@@ -399,6 +404,8 @@ class DhanMainFeed:
             self._spawn()
         except Exception as e:
             self.error = f"could not restart the Dhan feed process ({e})"
+            errlog.note("Dhan main feed", self.error)
+            self.on_status(self.error)
 
     def _hand_token(self, wait_s: float = 60.0):
         """Dhan said the token expired: hand the process the renewed one. The same (still expired) token is handed

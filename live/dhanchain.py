@@ -35,6 +35,10 @@ import threading
 import time
 from pathlib import Path
 
+from . import errlog
+
+SOURCE = "Dhan option chains"
+
 CFG_FILE = Path(__file__).resolve().parents[1] / "rules" / "dhan_chain.json"
 DEFAULTS = {"on": False, "gap_s": 14.0, "index_every_s": 300, "hot_every_s": 900, "all_every_s": 2700, "recent_min": 60,
             "cool_s": 120, "cool_max_s": 900, "max_calls": 9, "window_s": 120}
@@ -115,10 +119,12 @@ class DhanChains:
                 self.cool = 0.0
             except PermissionError as e:
                 self.errors["_token"] = str(e)[:160]
+                errlog.note(SOURCE, self.errors["_token"], self.log)     # 3.92: kept for the day, never hidden
                 self.stop_ev.wait(1800)
             except Exception as e:
                 self.errors[sym] = str(e)[:160]
                 self.err_at[sym] = time.time()
+                errlog.note(SOURCE, self.errors[sym], self.log, detail=sym)
                 self.last[sym] = time.time()       # a failing one waits its turn, the others go on
                 self.n["errors"] += 1
                 if getattr(e, "status", None) == 429:
@@ -224,12 +230,16 @@ class DhanChains:
                 "resting_s": round(self.cool_until - now) if self.cool_until > now else 0,
                 "last_age_s": round(now - self.at, 1) if self.at else None,
                 "overdue": sum(1 for s, ev in w.items() if now - self.last.get(s, 0.0) > ev * 2),
-                "error": self.recent_error(now)}
+                **self.last_error(now)}
 
-    def recent_error(self, now: float, within_s: float = 600) -> str | None:
-        """3.90: the newest error of the last 10 minutes (a token problem always). Before, one failed stock's
-        message stayed on the page until that stock's next good answer, up to 15 minutes later."""
+    def last_error(self, now: float) -> dict:
+        """3.92 (Mandeep: "ensure the app should show that not hide it"): the newest error of the day, always, with
+        its time and how many errors today (3.90 showed one for 10 minutes only). A token problem first."""
+        rows = errlog.today(SOURCE, now=now)
+        n = sum(r["n"] for r in rows)
         if "_token" in self.errors:
-            return self.errors["_token"]
-        fresh = [(self.err_at.get(s, 0.0), m) for s, m in self.errors.items() if now - self.err_at.get(s, 0.0) <= within_s]
-        return max(fresh)[1] if fresh else None
+            return {"error": self.errors["_token"], "error_at": None, "error_age_s": 0, "errors_today": n}
+        if not rows:
+            return {"error": None, "error_at": None, "error_age_s": None, "errors_today": 0}
+        r = rows[0]
+        return {"error": r["text"], "error_at": r["last"][:5], "error_age_s": r["age_s"], "errors_today": n}

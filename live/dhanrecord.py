@@ -24,6 +24,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import errlog
+
 CFG_FILE = Path(__file__).resolve().parents[1] / "rules" / "dhan_extra.json"
 DEFAULTS = {"technical": {"on": False}, "company": {"on": False}, "quote_seed": {"on": False}, "cas": {"on": False}}
 _C: dict = {}
@@ -109,9 +111,11 @@ class DhanRecord:
                 self.seed_once(int(c.get("batch") or 1000))
             except PermissionError as e:
                 self.errors["quote"] = str(e)[:160]
+                errlog.note("Dhan first quotes", self.errors["quote"], self.log)   # 3.92: kept for the day
                 self.stop_ev.wait(600)
             except Exception as e:
                 self.errors["quote"] = str(e)[:160]
+                errlog.note("Dhan first quotes", self.errors["quote"], self.log)
             self.stop_ev.wait(max(1.0, float(c.get("gap_s") or 1.1)))
 
     def seed_once(self, batch: int = 1000) -> int:
@@ -158,9 +162,11 @@ class DhanRecord:
                     self.record_company(now, co)
             except PermissionError as e:
                 self.errors["record"] = str(e)[:160]
+                errlog.note("Dhan records", self.errors["record"], self.log)
                 self.stop_ev.wait(1800)
             except Exception as e:
                 self.errors["record"] = str(e)[:160]
+                errlog.note("Dhan records", self.errors["record"], self.log)
             self.stop_ev.wait(30)
 
     def hot(self, limit: int) -> list:
@@ -206,6 +212,7 @@ class DhanRecord:
                         raise
                     except Exception as ex:
                         self.errors[f"tech:{sym}"] = str(ex)[:120]
+                        errlog.note("Dhan technical", self.errors[f"tech:{sym}"], self.log, detail=sym)
                         continue
                     fh.write(json.dumps({"ts": round(time.time(), 1), "sym": sym, "tf": str(tf),
                                          "data": (res or {}).get("data", res)}) + "\n")
@@ -236,6 +243,7 @@ class DhanRecord:
                 raise
             except Exception as ex:
                 self.errors[f"company:{sym}"] = str(ex)[:120]
+                errlog.note("Dhan company info", self.errors[f"company:{sym}"], self.log, detail=sym)
                 continue
             tmp = d / f".{sym}.tmp"
             tmp.write_text(json.dumps({"sym": sym, "at": now.isoformat(), "data": (res or {}).get("data", res)}))

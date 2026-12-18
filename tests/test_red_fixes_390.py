@@ -95,15 +95,19 @@ def test_the_loop_rests_after_a_429_and_calls_nothing_while_resting(monkeypatch)
     assert ch.n["errors"] == 1 and ch.n["rate_limited"] == 1 and ch.cool_until > time.time() + 50
 
 
-def test_the_page_shows_only_a_recent_chain_error():
+def test_the_page_shows_the_chain_error_with_its_time():
+    """3.90 showed a chain error for 10 minutes only; 3.92 (Mandeep: "show that not hide it") keeps the day's
+    newest error on the page with its time and the day's count (tests/test_errors_shown_392.py)."""
+    from live import errlog
+    errlog.reset()
     ch = DC.DhanChains(_chain_engine(), _Client([]), log=lambda m: None)
     now = time.time()
-    ch.errors["SBIN"], ch.err_at["SBIN"] = "old 429", now - 900
-    assert ch.recent_error(now) is None                          # 15 minutes old: not shown any more
-    ch.errors["TCS"], ch.err_at["TCS"] = "new 429", now - 5
-    assert ch.recent_error(now) == "new 429"
+    errlog.note(DC.SOURCE, "old 429", now=now - 900, detail="SBIN")
+    v = ch.last_error(now)
+    assert v["error"] == "old 429 (last: SBIN)" and v["errors_today"] == 1 and v["error_age_s"] == 900
     ch.errors["_token"] = "token rejected"
-    assert ch.recent_error(now) == "token rejected"              # a token problem always shows
+    assert ch.last_error(now)["error"] == "token rejected"        # a token problem first
+    errlog.reset()
 
 
 # ------------------------------------------------------------------ 2. the line book waits for recorded days

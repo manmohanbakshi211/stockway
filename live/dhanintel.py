@@ -17,6 +17,8 @@ import datetime as dt
 import time
 from pathlib import Path
 
+from . import errlog
+
 MOVER_LISTS = [  # (key, exchangeSegment, instruments, category, needs expiry, universe)
     ("opt_oi_gainers", "NSE_FNO", ["OPTSTK"], "OI_GAINERS", True, None),
     ("opt_volume", "NSE_FNO", ["OPTSTK"], "TOP_VOLUME", True, None),
@@ -100,6 +102,7 @@ class DhanIntel:
         why = "Dhan says too many calls" if st == 429 else f"Dhan's server error {st}" if st else "no answer from Dhan"
         self.errors[what] = f"{why} (HTTP {st}); next try {dt.datetime.fromtimestamp(till).strftime('%H:%M')}" if st \
             else f"{why}: {str(e)[:120]}; next try {dt.datetime.fromtimestamp(till).strftime('%H:%M')}"
+        errlog.note(f"Dhan {what}", self.errors[what], self.log)        # 3.92: kept for the day, never hidden
 
     def _ok(self, what: str) -> None:
         self.cool.pop(what, None)
@@ -111,6 +114,7 @@ class DhanIntel:
                 self.ids = id_map(self.cache_dir)
             except Exception as e:
                 self.errors["scrips"] = str(e)[:120]
+                errlog.note("Dhan scrip list", self.errors["scrips"], self.log)
         return self.ids
 
     # ---------------- news
@@ -121,6 +125,7 @@ class DhanIntel:
         tok = latest() or cur
         if is_dead(tok):
             self.errors["token"] = "Dhan token expired"
+            errlog.note("Dhan token", self.errors["token"], self.log)
             return True
         if tok and cur and tok != cur and hasattr(self.d, "s"):
             self.d.token = tok
@@ -145,6 +150,7 @@ class DhanIntel:
                 self._busy("news", e)
             else:
                 self.errors["news"] = str(e)[:160]
+                errlog.note("Dhan news", self.errors["news"], self.log)
             return []
         out = []
         ids = self._ids()
@@ -191,6 +197,7 @@ class DhanIntel:
                     self._busy("movers", e)            # Dhan is busy: don't ask for the other lists now either
                     break
                 self.errors["movers"] = str(e)[:160]
+                errlog.note("Dhan movers", self.errors["movers"], self.log)
                 continue
             syms = []
             for r in _rows(res):

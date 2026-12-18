@@ -1800,6 +1800,7 @@ def lab_desk(source: str | None = None):
 
 # ----------------------------------------------------------------- live scanner
 from webapp.live_api import engine as live_engine, router as live_router  # noqa: E402
+from live import errlog  # noqa: E402  3.92: the day's error journal (never hidden)
 
 app.include_router(live_router)
 
@@ -1977,7 +1978,8 @@ def system_view():
                      news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
                      options_feed=(e.dhanfeed.view() if getattr(e, "dhanfeed", None) is not None else None),   # 3.83 shadow
                      main_feed=_dhan_main_view(e),                                                            # 3.85
-                     intel_errors=dict(getattr(intel, "errors", {}) or {}) if intel else {}))
+                     intel_errors=dict(getattr(intel, "errors", {}) or {}) if intel else {},
+                     errors_today=errlog.today("Dhan")))                                              # 3.92: never hidden
     # Claude
     ai = e.ai
     on = ai.enabled()
@@ -2082,6 +2084,8 @@ def system_view():
         m = _re.match(r"(\d\d):(\d\d):(\d\d)\s+(.*)", line)
         if not m or not _re.search(r"fail|error|rejected|refused|stopped|disconnected", m.group(4), _re.I):
             continue
+        if _re.search(r" error \(\d+x today\): ", m.group(4)):
+            continue                                 # 3.92: a journal line - the journal below lists it (with its count)
         t = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=int(m.group(3)))
         if (now - t).total_seconds() > 3600 or (now - t).total_seconds() < -60:
             continue
@@ -2089,6 +2093,9 @@ def system_view():
         p = probs.setdefault(key, {"text": m.group(4)[:180], "n": 0, "last": line[:8]})
         p["n"] += 1
         p["last"], p["text"] = line[:8], m.group(4)[:180]
+    for r in errlog.today():                     # 3.92: every error of the day stays listed (the log scan: last hour)
+        key = r["source"] + ": " + r["text"][:60]
+        probs[key] = {"text": f"{r['source']}: {r['text']}"[:180], "n": r["n"], "last": r["last"], "first": r["first"]}
     mark("jobs and log")
     # 2.94: the static checks (settings, rule files, the Lab's reports) at most once a minute; the live ones every call
     checks = memo.memo("static_checks", None, lambda: selfcheck.static_checks(e.cfg()), ttl=60)
@@ -2107,7 +2114,7 @@ def system_view():
     mark("health and events")
     return clean({"version": RUNNING_VERSION, "up_since": _ago(APP_STARTED), "free_gb": round(free, 1),
                   "overall": "bad" if bad else "warn" if warn else "ok", "services": svcs, "jobs": job_rows,
-                  "checks": checks, "problems": sorted(probs.values(), key=lambda p: p["last"], reverse=True)[:12],
+                  "checks": checks, "problems": sorted(probs.values(), key=lambda p: p["last"], reverse=True)[:25],
                   "bullets": bullets, "rules": rules_, "vault": vault, "health": health,
                   "perf": {**_perf_view(), "guard": _speed_view(e)},
                   "events": events})
