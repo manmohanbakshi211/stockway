@@ -156,6 +156,26 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.93: docs/SYSTEM.md - the whole system in one document (18 Dec 2026)
+
+Mandeep, 18 Dec 17:27: "make 1 document containing all about the app the logic, architecture and sab kuch taaki kisi or
+ai ko bhi de ya developer ko dein toh ek ek cheej achhe se bina kisi fault ke samajh sake and put it into git also".
+
+- **docs/SYSTEM.md**, written from the code:
+  - what Stockway is and the rules nobody may break
+  - processes and threads, a trading day hour by hour
+  - market data (Dhan main / Upstox backup, router, guard, budgets, Dhan's real chain limit)
+  - the every-second loop
+  - where alerts come from, and the alert gate step by step
+  - the main and five paper accounts (every gate and exit with its numbers)
+  - measurement, data and storage (every table and folder), research
+  - AI / Telegram, the web app, health
+  - secrets, configuration, how to change the app safely, the state on 18 Dec, a glossary
+- **Its appendices are generated from the code by `tools/system_doc.py`:** every module with its own first docstring
+  sentence, every rules file with its own `about`, every web route with its handler. They can't drift:
+  `tests/test_system_doc.py` fails when they are out of date, or when a module or rules file is missing.
+- **CLAUDE.md** now asks every change to keep the document current.
+
 ## 3.92: an error is shown, never hidden (18 Dec 2026)
 
 Mandeep, 18 Dec 13:53: "if there will be any error again ensure the app should show that not hide it". Before, each

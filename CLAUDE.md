@@ -119,4 +119,7 @@ me overall. keep making fusions keep checking was the profit came from luck or w
   price feed, every Dhan data call through lab/dhan.py). A new connection, job or data source adds its check to
   live/selfcheck.py, which the System & logins page shows too.
 - Open the page you changed in a headless browser (no console errors, no sideways scroll at phone width) before release.
+- `docs/SYSTEM.md` explains the whole system to a developer or another AI (Mandeep, 18 Dec 2026). A change to how the
+  system works updates its chapters in the same commit; its appendices are regenerated with
+  `python3 tools/system_doc.py` (`tests/test_system_doc.py` fails when they are out of date).
 - New connections are listed on the System & logins page with what they are used for, their limits and their login.
