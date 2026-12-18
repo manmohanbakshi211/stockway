@@ -84,8 +84,10 @@ def test_the_most_overdue_underlying_goes_first(monkeypatch):
     ch = DC.DhanChains(e, FakeClient(), log=lambda m: None, index_map={"NSE_INDEX|Nifty 50": 13})
     now = 10_000.0
     assert ch.wanted() == {"NIFTY": 120.0, "RELIANCE": 900.0}
+    ch.last = {"NIFTY": now - 125, "RELIANCE": now - 990}
+    assert ch.next_sym(now) == "RELIANCE"                    # 3.91: 1.10x its wish vs 1.04x (relative lateness)
     ch.last = {"NIFTY": now - 130, "RELIANCE": now - 950}
-    assert ch.next_sym(now) == "RELIANCE"                    # 50 s overdue vs 10 s
+    assert ch.next_sym(now) == "NIFTY"                       # 1.08x vs 1.06x (by seconds RELIANCE was later)
     e.alerts_mem = [{"sym": "RELIANCE", "ts": time.time(), "direction": "up"}]
     assert ch.wanted()["RELIANCE"] == 180.0                  # alerted: hot
     ch.last = {"NIFTY": now - 100, "RELIANCE": now - 100}
@@ -105,4 +107,4 @@ def test_state_greeks_never_touch_a_price_and_the_rules_and_limits():
     from live import engine as E
     st_src = inspect.getsource(E.LiveEngine._start_dhanchain)
     assert 'getattr(self.feed, "dhan", None) is None' in st_src and "is_practice(self.source)" in st_src
-    assert "per_sec=1.0 / float(c.get(\"gap_s\") or 4.2)" in st_src and "from lab.dhan import Dhan" in st_src
+    assert "per_sec=1.0 / float(c.get(\"gap_s\") or 14.0)" in st_src and "from lab.dhan import Dhan" in st_src

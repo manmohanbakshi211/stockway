@@ -55,8 +55,8 @@ def test_rules_keep_a_whole_4_seconds_and_a_rest_after_too_many():
     c = json.loads((ROOT / "rules" / "dhan_chain.json").read_text())
     assert float(c["gap_s"]) >= 4.0 and float(c["gap_s"]) - 0.05 >= 4.0 - 0.05   # 4 s by any rounding of the clock
     assert c["cool_s"] >= 30 and c["cool_max_s"] >= c["cool_s"]
-    assert DC.DEFAULTS["gap_s"] >= 4.0
-    assert "gap_s\") or 4.2" in (ROOT / "live" / "engine.py").read_text()
+    assert DC.DEFAULTS["gap_s"] >= 13.4
+    assert "gap_s\") or 14.0" in (ROOT / "live" / "engine.py").read_text()
 
 
 def test_a_429_is_asked_once_and_the_chains_rest_doubling_then_reset():
@@ -219,3 +219,74 @@ def test_option_budget_rules_are_a_dated_bullet():
     c = json.loads((ROOT / "rules" / "option_budget.json").read_text())
     assert c["reserve_fixed"] is True and c["valid_from"] == "2026-12-19"
     assert E.option_budget_cfg()["reserve_fixed"] is True
+
+
+# ------------------------------------------------------------------ 3.91: Dhan answers ten chains and refuses the 11th
+def test_never_more_than_nine_chain_calls_in_any_two_minutes():
+    ch = DC.DhanChains(_chain_engine(), _Client([]), log=lambda m: None)
+    c = {**DC.DEFAULTS}
+    assert c["max_calls"] == 9 and c["window_s"] == 120 and c["gap_s"] >= 13.4
+    now = 1_000_000.0
+    for i in range(8):
+        ch.sent.append(now - 110 + i)                            # 8 calls in the last 110 s
+    assert ch.room_in(now, c) == 0.0                             # a ninth may go
+    ch.sent.append(now - 1)
+    w = ch.room_in(now, c)                                       # a tenth waits till the oldest is 2 minutes old
+    assert 9.9 < w < 10.2
+    assert ch.room_in(now + w, c) == 0.0
+
+
+def test_the_measured_day_would_not_have_been_refused():
+    """18 Dec 13:30:08-13:31:24: ten chains ~7 s apart answered, the eleventh refused. With the 3.91 pace no window
+    of 120 s ever holds ten calls."""
+    ch = DC.DhanChains(_chain_engine(), _Client([]), log=lambda m: None)
+    c = {**DC.DEFAULTS}
+    t, sent = 0.0, []
+    while t < 3600:
+        t += ch.room_in(t, c)
+        ch.sent.append(t)
+        sent.append(t)
+        t += c["gap_s"]
+    assert max(sum(1 for x in sent if s <= x < s + 120) for s in sent) <= 9
+    assert len(sent) >= 240                                        # still ~250 chains an hour
+
+
+def test_refused_calls_count_and_the_loop_waits_for_room(monkeypatch):
+    e = _chain_engine()
+    cl = _Client([DhanError("429", status=429)])
+    ch = DC.DhanChains(e, cl, log=lambda m: None, index_map={"NSE_INDEX|Nifty 50": 13})
+    with pytest.raises(DhanError):
+        ch.fetch("NIFTY")
+    assert len(ch.sent) == 1                                      # a refused call is in the count too
+    now = time.time()
+    ch.sent.extend([now - 1] * 9)
+    monkeypatch.setattr(DC, "cfg", lambda: {**DC.DEFAULTS, "on": True})
+    waits = []
+
+    def wait(s):
+        waits.append(s)
+        ch.stop_ev.set()
+        return True
+    ch.stop_ev.wait = wait
+    ch._loop()
+    assert len(cl.calls) == 1 and waits and waits[0] > 0           # no call while the window is full
+    assert ch.view()["last_2min"] >= 9
+
+
+def test_the_most_overdue_relative_to_its_wish_goes_first(monkeypatch):
+    ch = DC.DhanChains(_chain_engine(), _Client([]), log=lambda m: None)
+    monkeypatch.setattr(ch, "wanted", lambda: {"NIFTY": 300.0, "SBIN": 2700.0, "TCS": 900.0})
+    now = 1_000_000.0
+    ch.last.update(NIFTY=now - 600, SBIN=now - 3600, TCS=now - 1000)
+    assert ch.next_sym(now) == "NIFTY"                            # 2.0x late beats 1.33x and 1.11x
+    ch.last["NIFTY"] = now - 100
+    assert ch.next_sym(now) == "SBIN"
+    ch.last.clear()
+    assert ch.next_sym(now) == "NIFTY"                            # never asked: the index first
+
+
+def test_rules_and_defaults_agree_on_the_window_cap():
+    c = json.loads((ROOT / "rules" / "dhan_chain.json").read_text())
+    for k in ("max_calls", "window_s", "gap_s", "index_every_s", "hot_every_s", "all_every_s", "cool_s"):
+        assert float(c[k]) == float(DC.DEFAULTS[k]), k
+    assert c["max_calls"] < 10 and c["window_s"] >= 120 and c["gap_s"] * 9 >= 120

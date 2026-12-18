@@ -2,12 +2,15 @@
  "about": "3.87 Dhan option chains for the options only Dhan streams (live/dhanchain.py). Since 3.85 Dhan streams every F&O stock's strikes +-3 and the indices' +-12 that Upstox's budget leaves out, but a live feed has no greeks: those options had no delta / IV (the five accounts' chart-reward check used delta 0.5 for them). Dhan's option chain (Data API, one call every 3 seconds - gap_s keeps 3.1) gives every strike's delta, gamma, theta, vega and IV. One underlying a call, the most overdue first: indices every index_every_s, the stocks alerted in the last recent_min and today's in-play every hot_every_s, every other stock with Dhan-only options every all_every_s. Only the Dhan-only options get these greeks (the ones Upstox streams keep Upstox's). Through lab/dhan.py (the app-wide Dhan pace and daily count). Real market only, while Dhan is the main feed.",
  "valid_from": "2026-12-18",
  "on": true,
- "gap_s": 4.2,
- "index_every_s": 120,
- "hot_every_s": 180,
- "all_every_s": 900,
+ "gap_s": 14,
+ "index_every_s": 300,
+ "hot_every_s": 900,
+ "all_every_s": 2700,
  "recent_min": 60,
- "cool_s": 60,
+ "cool_s": 120,
  "cool_max_s": 900,
- "about_390": "3.90 (18 Dec, the first live day: 30 of ~350 calls answered HTTP 429 \"805: Too many requests. Further requests may result in the user being blocked\" at a 3.1 s gap): gap_s 4.2 (a whole 4 s between two calls by any clock rounding); a 429 is never retried at once; after a 429 the chains rest cool_s seconds, doubled on every further 429 up to cool_max_s, back to cool_s after a good answer."
+ "max_calls": 9,
+ "window_s": 120,
+ "about_390": "3.90 (18 Dec, the first live day: 30 of ~350 calls answered HTTP 429 \"805: Too many requests. Further requests may result in the user being blocked\" at a 3.1 s gap): gap_s 4.2 (a whole 4 s between two calls by any clock rounding); a 429 is never retried at once; after a 429 the chains rest cool_s seconds, doubled on every further 429 up to cool_max_s, back to cool_s after a good answer.",
+ "about_391": "3.91 (18 Dec 13:20-13:31, 3.90 live, measured on the System page every 6 s): after each 60 s rest Dhan answered exactly ten chains and refused the eleventh - at a 4.2 s gap and again at 6.6 s (ten calls over 69 s, the eleventh 76 s after the first refused). Dhan counts option-chain calls per account over a window longer than 76 s (under ~2 minutes) and refuses past ten; its documented one-every-3-s is not what it enforces. max_calls 9 in any window_s 120 (refused calls counted too), gap_s 14 (~4 a minute, ~250 an hour); the most overdue relative to its every_s goes first; indices every 300 s, hot stocks every 900 s, the others every 2700 s; cool_s 120 after a refusal."
 }

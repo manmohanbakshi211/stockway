@@ -17,6 +17,14 @@ requests may result in the user being blocked" at a 3.1 s gap): the gap is 4.2 s
 4 s between two calls by any clock rounding), a 429 is never retried at once (the old client retried after 3 s, a
 second call inside Dhan's window), and after a 429 the chains rest cool_s seconds, doubled on every further 429 up to
 cool_max_s, back to cool_s after a good answer.
+
+3.91 (18 Dec 13:20-13:31, 3.90 live, measured): after each 60 s rest Dhan answered exactly ten chains and refused
+the eleventh - at a 4.2 s gap and again at 6.6 s (ten calls over 69 s, the eleventh 76 s after the first refused).
+Dhan counts option-chain calls per account over a window longer than 76 s (and under ~2 minutes) and refuses past
+ten; its documented "one every 3 s" is not what it enforces. So: at most max_calls 9 chain calls in any window_s 120
+(refused calls counted too), gap_s 14 to spread them (~4 a minute); the most overdue underlying relative to how often
+it is wanted goes first (indices before the stocks when equally late); indices every 5 min, hot stocks every 15 min,
+the others every 45 min (there is room for about 250 chains an hour).
 """
 from __future__ import annotations
 
@@ -28,8 +36,8 @@ import time
 from pathlib import Path
 
 CFG_FILE = Path(__file__).resolve().parents[1] / "rules" / "dhan_chain.json"
-DEFAULTS = {"on": False, "gap_s": 4.2, "index_every_s": 120, "hot_every_s": 180, "all_every_s": 900, "recent_min": 60,
-            "cool_s": 60, "cool_max_s": 900}
+DEFAULTS = {"on": False, "gap_s": 14.0, "index_every_s": 300, "hot_every_s": 900, "all_every_s": 2700, "recent_min": 60,
+            "cool_s": 120, "cool_max_s": 900, "max_calls": 9, "window_s": 120}
 _C: dict = {}
 
 
@@ -76,6 +84,7 @@ class DhanChains:
         self.thread = None
         self.cool = 0.0                            # 3.90: the current rest after a 429 (0 = none)
         self.cool_until = 0.0
+        self.sent: collections.deque = collections.deque(maxlen=200)   # 3.91: when each chain call went (refused too)
 
     def start(self):
         self.thread = threading.Thread(target=self._loop, daemon=True, name="dhan-chains")
@@ -92,6 +101,10 @@ class DhanChains:
                 continue
             if time.time() < self.cool_until:      # 3.90: resting after Dhan's "too many requests"
                 self.stop_ev.wait(min(5.0, self.cool_until - time.time()))
+                continue
+            room = self.room_in(time.time(), c)  # 3.91: at most max_calls chain calls in any window_s
+            if room > 0:
+                self.stop_ev.wait(min(5.0, room))
                 continue
             sym = self.next_sym(time.time())
             if not sym:
@@ -110,7 +123,16 @@ class DhanChains:
                 self.n["errors"] += 1
                 if getattr(e, "status", None) == 429:
                     self.rested(c)
-            self.stop_ev.wait(max(0.0, float(c.get("gap_s") or 4.2) - 0.05))
+            self.stop_ev.wait(max(0.0, float(c.get("gap_s") or 14.0) - 0.05))
+
+    def room_in(self, now: float, c: dict) -> float:
+        """3.91: seconds to wait so that the next chain call keeps max_calls in any window_s (0 = go now)."""
+        cap = int(c.get("max_calls") or 9)
+        win = float(c.get("window_s") or 120)
+        recent = [t for t in self.sent if now - t < win]
+        if len(recent) < cap:
+            return 0.0
+        return max(0.0, recent[-cap] + win - now) + 0.05
 
     def rested(self, c: dict) -> float:
         """3.90: after a 429 the chains rest cool_s, doubled on every further 429 (up to cool_max_s)."""
@@ -142,11 +164,17 @@ class DhanChains:
         return out
 
     def next_sym(self, now: float) -> str | None:
+        """3.91: the most overdue relative to how often it is wanted (waited / every): with Dhan's ~10 chains in
+        two minutes there is not room for every wish, and a 5-minute index waiting 10 minutes is later than a
+        45-minute stock waiting 60. Never asked yet: indices, then hot stocks, then the others."""
         best, late = None, -1.0
         for s, every in self.wanted().items():
-            over = now - self.last.get(s, 0.0) - every
-            if over >= 0 and over > late:
-                best, late = s, over
+            waited = now - self.last.get(s, 0.0)
+            if waited < every:
+                continue
+            ratio = waited / max(1.0, every)
+            if ratio > late:
+                best, late = s, ratio
         return best
 
     # ------------------------------------------------------------------ one chain
@@ -167,6 +195,7 @@ class DhanChains:
         if not sid:
             self.last[sym] = time.time()
             return 0
+        self.sent.append(time.time())               # 3.91: counted whether Dhan answers or refuses
         res = self.d.post("/optionchain", {"UnderlyingScrip": int(sid), "UnderlyingSeg": seg, "Expiry": exp.isoformat()},
                           tries=1)                  # 3.90: a 429 is not retried at once (a second call inside the window)
         rows = parse_chain(((res or {}).get("data") or {}).get("oc") or {})
@@ -191,6 +220,7 @@ class DhanChains:
         now = time.time()
         return {"wanted": len(w), "chains": self.n["chains"], "greeks": self.n["greeks"], "errors": self.n["errors"],
                 "rate_limited": self.n["rate_limited"],
+                "last_2min": sum(1 for x in self.sent if now - x < 120),
                 "resting_s": round(self.cool_until - now) if self.cool_until > now else 0,
                 "last_age_s": round(now - self.at, 1) if self.at else None,
                 "overdue": sum(1 for s, ev in w.items() if now - self.last.get(s, 0.0) > ev * 2),

@@ -156,6 +156,21 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.91: Dhan's real option-chain limit - ten in about two minutes (18 Dec 2026)
+
+Mandeep, 18 Dec 13:24 (3.90 live, the System page still red): "this error in dhan". Measured on the System page every
+6 s: after each 60 s rest Dhan answered exactly ten chains and refused the eleventh - at a 4.2 s gap, and again at a
+6.6 s gap (ten calls over 69 s, the eleventh 76 s after the first refused). Dhan counts option-chain calls per account
+over a window longer than 76 s and refuses past ten; the documented "one every 3 seconds" is not what it enforces.
+
+- live/dhanchain.py: at most max_calls 9 chain calls in any window_s 120 (refused calls counted too), gap_s 14 to
+  spread them (~4 a minute, ~250 an hour); the most overdue underlying relative to how often it is wanted goes first
+  (before: the most seconds late, so a never-asked stock beat an index); indices every 5 min, hot stocks (alerted in
+  the last hour or in play) every 15 min, the others every 45 min; a refusal rests cool_s 120 s, doubling to 15 min.
+- The System page shows how many chain calls went in the last 2 minutes.
+- On 18 Dec the Mac ran 3.90 with rules/dhan_chain.json gap_s set to 14 from 13:32 (a hot edit, undone after the close
+  so the next start updates).
+
 ## 3.90: the System page's three red lines on the first Dhan day (18 Dec 2026)
 
 Mandeep, 18 Dec 09:15: "solve red erreors". Fixed in the morning without a restart (rules files only), in code after the close:

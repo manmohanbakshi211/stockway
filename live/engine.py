@@ -3015,11 +3015,11 @@ class LiveEngine:
             from lab.dhan import Dhan
             from lab.dhan_token import latest
             from .feeds import dhan_cfg
-            cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0 / float(c.get("gap_s") or 4.2))
+            cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0 / float(c.get("gap_s") or 14.0))
             cl.tries = 2
             self.dhanchain = _dc.DhanChains(self, cl, self.log, index_map=dhan_cfg().get("index_map"))
             self.dhanchain.start()
-            self.log("Dhan option chains: greeks and IV for the options only Dhan streams (one chain every ~4 s; Dhan allows one every 3 s)")
+            self.log("Dhan option chains: greeks and IV for the options only Dhan streams (at most 9 chains in 2 minutes; Dhan refuses the eleventh)")
         except Exception as e:
             self.dhanchain = None
             self.log(f"Dhan option chains (3.87) not started: {e}")
