@@ -1,5 +1,9 @@
 # Stockway
 
+> **New to this code (a developer or another AI)?** Read `CLAUDE.md` (the owner's rules), then
+> `docs/CODEX_HANDOVER.md` (owner, standing orders, how code reaches the Mac, what was measured, open problems, the
+> release routine), then `docs/SYSTEM.md` (how the whole system works).
+>
 > **11 Dec 2026 (3.48):** the exchange's timings are dated data: closing auction 15:30-15:40, F&O to 15:45 (recorded after
 > the 15:30 close), settlement on the 15:00-15:30 VWAP, GIFT Nifty from 05:15.
 >
