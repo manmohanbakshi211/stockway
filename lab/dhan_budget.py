@@ -1,44 +1,33 @@
 """One counter and one speed limit for every Dhan Data API call the app makes (index-member refresh, depth, news, movers, tests).
 
-Dhan allows 5 requests a second and 100,000 a day on the Data APIs (Dhan docs, "Rate Limits"). All Dhan clients in
-the app share this, so the download and the live news / movers never push each other over the limit:
-  - speed: at most RATE calls a second in total (a little under 5, to stay clear of Dhan's edge);
-  - day: background downloads (3.47: the daily index-member refresh) stop at DOWNLOAD_CAP calls, leaving the rest of the
-    100,000 for live news and movers.
-The count is kept in data/dhan_calls.json per calendar day (it resets at midnight).
+The background ceiling leaves room for live reads. All actual attempts also pass through
+lab.market_limits, including profile retries, quotes and chains.
 """
 from __future__ import annotations
 
-import datetime as dt
-import json
 import threading
 import time
-from pathlib import Path
+from . import market_limits as limits
 
-RATE = 4.6                    # calls per second, all Dhan clients together
-DAY_LIMIT = 100_000           # Dhan's own daily limit for Data APIs
-DOWNLOAD_CAP = 92_000         # background downloads stop here; the last 8,000 stay for live news / movers
+RATE = limits.DHAN["rate"]
+DAY_LIMIT = limits.DHAN["daily"]
+DOWNLOAD_CAP = limits.DHAN["background"]
 
 _lock = threading.Lock()
 _last = 0.0
-_file: Path | None = None
-_day: str | None = None
-_used = 0
-_since_save = 0
 
 
 def setup(path):
-    """Where the daily count lives (data/dhan_calls.json)."""
-    global _file, _day, _used
-    _file = Path(path)
-    today = dt.date.today().isoformat()
-    best = 0
-    try:
-        best = int(json.loads(_file.read_text()).get(today, 0))
-    except Exception:
-        pass
-    with _lock:
-        _day, _used = today, max(best, _used if _day == today else 0)
+    """Open the shared counters before starting the app's workers."""
+    limits.setup(path)
+    # Read the previous release's counter even before the first request.
+    for ledger in (limits.dhan, limits.upstox):
+        try:
+            with ledger.edit():
+                pass
+        except (OSError, ValueError, limits.Paused):
+            # The next attempted reservation will fail closed without stopping the scanner.
+            continue
 
 
 PRIO_HOLD = 2.0                # background calls wait this long after a screen / news / movers call (2.38)
@@ -89,36 +78,14 @@ def gave_way() -> int:
     return _bg_waits
 
 
-def spend(n: int = 1):
-    global _day, _used, _since_save
-    today = dt.date.today().isoformat()
-    with _lock:
-        if _day != today:
-            _day, _used = today, 0
-        _used += n
-        _since_save += n
-        save = _since_save >= 25
-        if save:
-            _since_save = 0
-    if save:
-        _save()
+def spend(n: int = 1, *, path="", background=False):
+    limits.reserve_dhan(path, background, n)
 
 
 def used() -> int:
-    today = dt.date.today().isoformat()
-    return _used if _day == today else 0
-
-
-def _save():
-    if not _file:
-        return
-    try:
-        tmp = _file.with_suffix(".tmp")
-        tmp.write_text(json.dumps({_day: _used}))
-        tmp.replace(_file)
-    except Exception:
-        pass
+    with limits.dhan.lock:
+        return int(limits.dhan.state.get(limits.today(), 0))
 
 
 def flush():
-    _save()
+    """Kept for callers from earlier versions. Reservations are already on disk."""

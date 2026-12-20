@@ -32,15 +32,22 @@ def rows(rec):
 def test_success_and_retry_only_capture_approved_market_bodies(sink, monkeypatch):
     from live import upstox
     from lab import dhan
+    from lab import market_limits as limits
+    monkeypatch.setattr(limits, "upstox", limits.Ledger())
     api = upstox.UpstoxREST("local")
     monkeypatch.setattr(upstox.time, "sleep", lambda _: None)
     body = b'{"data": {"instrument_token":"NSE_FO|123","ltp": 100.5}}'
     responses = iter([Obj(status_code=429, content=b'{"message":"private"}'),
                       Obj(status_code=200, content=body, json=lambda: json.loads(body), raise_for_status=lambda: None)])
     monkeypatch.setattr(api.s, "get", lambda *a, **k: next(responses))
+    with pytest.raises(limits.Paused, match="429"):
+        api.get("/v3/market-quote/quotes")
+    with pytest.raises(limits.Paused):
+        api.get("/v3/market-quote/quotes")
+    limits.upstox.state["pauses"]["upstox"]["until"] = 0
     assert api.get("/v3/market-quote/quotes")["ltp"] == 100.5
     d = dhan.Dhan("private", "private")
-    monkeypatch.setattr(d, "_wait", lambda: None)
+    monkeypatch.setattr(d, "_wait", lambda path: None)
     monkeypatch.setattr(d.s, "post", lambda *a, **k: Obj(status_code=200, content=body, text=body.decode(),
                                                            json=lambda: json.loads(body)))
     d.post("/optionchain", {"dhanClientId": "private"})

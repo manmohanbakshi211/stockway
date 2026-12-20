@@ -160,6 +160,17 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.94.2 · Market data limits and coverage (21 Dec 2026)
+
+- Dhan reserves every data request before sending it. Background work stops at 92,000 and all
+  reads stop at 98,000 per IST day. Quotes and chains have independent spacing checks.
+- Live Upstox clients and history readers share rolling ceilings. The scanner drops old strikes
+  before adding replacements. Open paper positions take precedence over ordinary window strikes.
+- A rate warning pauses the affected requests across workers and restarts, including Retry-After.
+  Pending Dhan seed quotes are checked again against live prices before a retry.
+- System checks show pauses and Dhan coverage. No extra subscriptions, data services or orders
+  are needed to measure it. Confirm actual coverage during a live session.
+
 ## 3.94.1 · Replay safeguards (21 Dec 2026)
 
 - One Replay Lab run per data folder covers both tick review and minute replay. A second launch

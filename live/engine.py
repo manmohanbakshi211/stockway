@@ -1017,9 +1017,17 @@ class LiveEngine:
             w[2] += d_
 
     # ------------------------------------------------------------ option windows
+    def _option_lock(self):
+        return self.__dict__.setdefault("_option_stream_lock", threading.RLock())
+
     def _recenter(self):
+        with self._option_lock():
+            self._refresh_windows()
+
+    def _refresh_windows(self):
         lc = self.cfg()["live"]
-        budget = int(lc["option_budget"])
+        from lab.market_limits import MODES
+        budget = min(int(lc["option_budget"]), MODES["option_greeks"])
         today = self.clock.now().date()
         plan = {}
         def strikes_for(u, n):
@@ -1070,6 +1078,7 @@ class LiveEngine:
                 used += 2 * (len(ks) - len(plan[u.symbol][1]))
                 plan[u.symbol] = (exp, ks)
         want, windows = set(fixed), {}
+        ordered = []
         for sym, (exp, ks) in plan.items():
             u = self.uni.underlyings[sym]
             windows[sym] = ks
@@ -1077,14 +1086,22 @@ class LiveEngine:
                 for side in ("CE", "PE"):
                     o = u.chains.get(exp, {}).get(k, {}).get(side)
                     if o:
-                        want.add(o.key)
+                        if o.key not in want:
+                            ordered.append(o.key)
+                            want.add(o.key)
+        if len(want) > budget and getattr(self, "source", None) == "upstox":
+            # Fixed positions and pins before the outer strikes. Never evict an existing
+            # fixed subscription to make room for a lower priority alert.
+            first = sorted(fixed & self.opt_subs) + sorted(fixed - self.opt_subs)
+            want = set((first + ordered)[:budget])
         add, drop = want - self.opt_subs, self.opt_subs - want
-        if add:
-            self.feed.subscribe(sorted(add), "option_greeks")
-            self._seed_later(add, "options")                 # 2.72: the REST baselines no longer hold up the loop
         if drop:
             self.feed.unsubscribe(sorted(drop))
-        self.opt_subs = want
+            self.opt_subs.difference_update(drop)
+        if add:
+            self.feed.subscribe(sorted(add), "option_greeks")
+            self.opt_subs.update(add)
+            self._seed_later(add, "options")
         self.windows = windows
         if getattr(self.feed, "dhan", None) is not None:      # 3.85: the strikes only Dhan streams
             try:
@@ -2835,18 +2852,44 @@ class LiveEngine:
                             return u, o
         return None, None
 
+    def _hold_stream(self, key):
+        """Swap out one unprotected strike when an open paper option needs a slot."""
+        from lab.market_limits import MODES
+        with self._option_lock():
+            if key in self.opt_subs:
+                return True
+            cap = MODES["option_greeks"]
+            if getattr(self, "source", None) == "upstox":
+                cap = min(cap, int(self.cfg()["live"]["option_budget"]))
+            if len(self.opt_subs) >= cap:
+                protected = self._kept_option_keys()
+                for service in (self.desk, self.expiry):
+                    if service:
+                        protected.update(service.needed_keys())
+                free = self.opt_subs - protected
+                if not free:
+                    self.log("Option stream at capacity. All slots are protected.")
+                    return False
+                # Prefer a key already covered by a Dhan subscription.
+                victim = min(free & set(getattr(self, "opt_dhan", ())) or free)
+                self.feed.unsubscribe([victim])
+                self.opt_subs.remove(victim)
+            self.feed.subscribe([key], "option_greeks")
+            self.opt_subs.add(key)
+            return True
+
     def ensure_live(self, key: str):
         """Start streaming an option that is outside the scanned strikes (seeded with a REST quote first)."""
         if key in self.opt_subs or (self.state.get(key) and self.state.get(key).ltp and key in self.pinned):
             return
-        self.pinned.add(key)
+        with self._option_lock():
+            self.pinned.add(key)
         try:
             self._seed(self.rest.quotes([key]))
         except Exception as e:
             self.log(f"Quote for {key} failed: {e}")
         try:
-            self.feed.subscribe([key], "option_greeks")
-            self.opt_subs.add(key)
+            self._hold_stream(key)
         except Exception as e:
             self.log(f"Subscribe {key} failed: {e}")
 
@@ -2855,8 +2898,7 @@ class LiveEngine:
         refresh, so an open trade's price could lag). Kept while the trade is open (the window adds open trades)."""
         if not key or key in self.opt_subs or not self.feed:
             return
-        self.feed.subscribe([key], "option_greeks")
-        self.opt_subs.add(key)
+        self._hold_stream(key)
         self._seed_later([key], "paper")                     # 2.72: in the background (the trade's own price is live)
 
     def _log_decisions(self, a, now, main_why, book_why):
@@ -2910,13 +2952,15 @@ class LiveEngine:
             return
         if len(stream) >= int(c.get("max_extra") or 12):
             return                                             # 3.79: at most max_extra alert options kept at once
-        if len(self.opt_subs) + 1 > int((lc or {}).get("option_budget") or 1900):
-            return                                             # and inside the Upstox option budget: never pushed past it
-        stream[key] = hold
-        if self.feed:                                          # subscribe + background seed, NEVER pin (a pin stays live all session)
-            self.feed.subscribe([key], "option_greeks")
-            self.opt_subs.add(key)
-            self._seed_later([key], "alert")
+        from lab.market_limits import MODES
+        with self._option_lock():
+            if len(self.opt_subs) + 1 > min(int((lc or {}).get("option_budget") or 1900), MODES["option_greeks"]):
+                return
+            if self.feed:
+                self.feed.subscribe([key], "option_greeks")
+                self.opt_subs.add(key)
+                self._seed_later([key], "alert")
+            stream[key] = hold
 
     def _alert_stream_want(self) -> set:
         """3.79: the alert-stream options that are still in their keep window (live/engine.py _recenter keeps them;

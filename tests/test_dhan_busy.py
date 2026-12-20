@@ -24,7 +24,9 @@ def _client(codes, monkeypatch):
     seq = list(codes)
     c.s.post = lambda *a, **k: _R(seq.pop(0)) if seq else _R(200)
     monkeypatch.setattr(D.time, "sleep", lambda s: None)
-    monkeypatch.setattr(c, "_wait", lambda: None)
+    from lab import market_limits as limits
+    monkeypatch.setattr(limits, "dhan", limits.Ledger())
+    monkeypatch.setattr(c, "_wait", lambda path: None)
     return c
 
 

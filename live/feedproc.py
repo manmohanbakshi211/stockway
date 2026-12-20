@@ -15,6 +15,7 @@ itself when the app goes away. Market data only: no order, no account call; the 
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 import multiprocessing as mp
 import os
@@ -225,6 +226,7 @@ class ProcFeed:
         if not keys:
             return
         with self.lock:
+            limits.check_subscription(self.subs, keys, mode)
             for m in self.subs:
                 self.subs[m].difference_update(keys)
             self.subs[mode].update(keys)

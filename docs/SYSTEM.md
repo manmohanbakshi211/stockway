@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 21 Dec 2026 for Stockway 3.94.1. The handover describes the earlier 3.93 snapshot.
+Updated 21 Dec 2026 for Stockway 3.94.2. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -500,6 +500,17 @@ and these shared rules (3.56):
 
 ## 9. Measurement: how the app judges itself
 
+**Market data protection (3.94.2).** Stockway sets up `lab/market_limits.py` at server startup.
+Local processes configured for the same folder lock the Dhan and Upstox counters before a request.
+`data/dhan_calls.json` retains the previous daily count. `data/upstox_calls.json` stores rolling
+timestamps for live and historical reads. These files contain no credentials. Do not remove the
+counters to clear a pause. Authentication and renewal have separate controls. Limits consumed
+by other apps are unknown. The System page shows active pauses. Dhan coverage counts requested
+keys, mapped subscriptions and prices observed at least once during this session. A mapping
+does not establish delivery. The recent count uses the time Stockway received each price and the
+existing `key_stale_s` threshold. A quiet contract may have no update in this window. This count
+does not establish exchange trade time or the freshness of a bid, ask or Greek.
+
 **Session recording and verification (3.94).** From 21 Dec the live engine uses `live/tape.py` and
 `live/session_detail.py` for local capture. Inputs and audit answers have separate streams under
 `data/session_tape`. The recorder admits selected market routes. It does not guarantee coverage of
@@ -972,6 +983,7 @@ in git and let `Start Radar.command` pull.
 | `lab/levelplay.py` | 3.37 Level play (Mandeep, 5 Dec 2026: "Toh ye chart levels trailing entry exit pe kaam kar rha hai?"). |
 | `lab/library.py` | Strategy library: well-known trading setups written as Strategy Lab rules, in our own words, with where they come from. |
 | `lab/live.py` | Run the backtested strategy plan live, as paper trades on real (or simulator) prices. |
+| `lab/market_limits.py` | Local market-data quotas shared by live clients, screens and history readers. |
 | `lab/mass.py` | Mass search (2.60): every single and paired condition x time window x direction x exit on the Lab's bar table at once, then month-by-month walk-forward on the months the search never saw. |
 | `lab/meta.py` | Meta-model: should this setup signal be taken? Learned from the edge study (lab/edge.py), tested walk-forward. |
 | `lab/mlsafe.py` | Shared model pieces for the Strategy Lab (gun): safe to put in front of any scikit-learn model. |
@@ -1113,6 +1125,7 @@ in git and let `Start Radar.command` pull.
 | `rules/margin.json` | - | Estimated margin for sold options (bullets, dated: add a new entry with its start date when the exchange or your broker changes margins; old dates keep their old values). |
 | `rules/market_calendar.json` | 2026-11-10 | 2.48: when NSE F&O trades (bullets, dated). |
 | `rules/market_hours.json` | 2026-11-04 | Market hours (bullets, dated, 2.38): when each market on the Live page trades, in its own time zone, so a card can say Open / Closed / Lunch break and a price that stopped moving is not mistaken for a live one. |
+| `rules/market_limits.json` | 2026-12-21 | Stockway market-data budgets. The Upstox windows are one second, one minute and thirty minutes. |
 | `rules/mass.json` | 2026-11-11 | 2.60 mass search (Mandeep, 11 Nov 2026: '1000 magzine ... |
 | `rules/mindgame.json` | 2026-11-12 | MindGame bullets (2.70). Each bullet is a buyer / seller behaviour from a course or transcript, written as ACTIVITY (Mandeep, 12 Nov 2026: 'points, level ke number nahi, activity kya ho rahi hai ye dekhna hai'). |
 | `rules/mover_shadow.json` | 2026-12-18 | 3.80 mover-timing shadow (live/mover_shadow.py, gun; the two 'list the day's movers earlier' ideas the recorded-day research cleared - data/archive/fable_p2/q12_v2.json). |

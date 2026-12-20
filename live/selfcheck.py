@@ -33,21 +33,28 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"Market response and full scan audit {'on' if recording['market_detail'] else 'off'}. Reserve {recording['reserve_gib']} GiB. No extra broker connections or upload."))
     except Exception:
         out.append(_c("session_tape", "Session recording rules", False, "Check rules/session_tape.json"))
+    from lab import market_limits as ml
     src = inspect.getsource(dhan.Dhan._wait)
     out.append(_c("dhan_shared_pace", "All Dhan calls share one speed limit and one daily counter",
                   "dhan_budget.wait" in src and "dhan_budget.spend" in src and dhan_budget.RATE <= 5.0,
                   f"{dhan_budget.RATE} calls/s for everything together (Dhan allows 5)"))
     reserve = dhan_budget.DAY_LIMIT - dhan_budget.DOWNLOAD_CAP
     out.append(_c("dhan_day_split", "Background downloads (the daily index-member refresh) leave room for live news and movers",
-                  0 < dhan_budget.DOWNLOAD_CAP <= dhan_budget.DAY_LIMIT and reserve >= 5000,
-                  f"background up to {dhan_budget.DOWNLOAD_CAP:,} a day, {reserve:,} kept for live (Dhan limit {dhan_budget.DAY_LIMIT:,})"))
+                  0 < dhan_budget.DOWNLOAD_CAP < dhan_budget.DAY_LIMIT < 100000 and reserve >= 5000,
+                  f"background up to {dhan_budget.DOWNLOAD_CAP:,} a day, {reserve:,} kept for live (Stockway cap {dhan_budget.DAY_LIMIT:,})"))
     out.append(_c("dhan_one_keeper", "One token keeper: token changes happen one at a time",
                   hasattr(dhan_token, "LOCK") and "with LOCK" in inspect.getsource(dhan_token.maybe_renew),
                   "renew, TOTP, paste and Log in with Dhan all go through the same lock"))
     c = (cfg or {}).get("live") or {}
     budget = int(c.get("option_budget") or 1900)
-    out.append(_c("upstox_budget", "Upstox live options stay under Upstox's 2,000 limit", budget <= 2000,
-                  f"option budget {budget:,}"))
+    out.append(_c("upstox_budget", "Upstox mixed subscriptions stay inside each mode limit",
+                  0 < budget <= ml.MODES["option_greeks"] <= 2000 and 0 < ml.MODES["full"] <= 1500
+                  and 0 < ml.MODES["ltpc"] <= 2000, f"option budget {budget:,}"))
+    from lab import upstox_hist
+    from live import upstox
+    out.append(_c("market_limits", "Market data request budgets",
+                  upstox.RateLimiter is ml.RateLimiter and issubclass(upstox_hist.Limiter, ml.RateLimiter)
+                  and ml.VALID and ml.valid(), "Upstox live and history share three time windows. Dhan quotes and chains are paced separately."))
     from live import dhandepth
     try:                                                  # 3.86: 2 fixed + the rotating slots <= Dhan's 5 sockets
         from live import book as _bk86
@@ -1384,8 +1391,22 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         out.append(_c("session_writer", "Market data recorder", not status["error"] and not status["dropped"],
                       f"{status['ticks']:,} updates, {status['backlog']:,} queued, {status['dropped']} drops. "
                       + str(status["error"] or "")))
+    from lab import market_limits as ml
+    for broker, ledger in (("Dhan", ml.dhan), ("Upstox", ml.upstox)):
+        paused = ledger.active()
+        out.append(_c(broker.lower() + "_rest_pause", broker + " market data cooldown", not paused,
+                      ", ".join(f"{k} paused for {v}s" for k,v in paused.items()) or "No active rate warning"))
+    feed = getattr(engine, "feed", None)
+    coverage = getattr(feed, "dhan_coverage", lambda: None)()
+    if coverage and coverage["requested"]:
+        out.append(_c("dhan_mapping", "Dhan market data coverage", coverage["mapped"] == coverage["requested"],
+                      "{mapped:,} of {requested:,} requested keys mapped. {received:,} with a price seen this session.".format(**coverage)))
+        active = getattr(engine, "trading_open", False) and getattr(feed, "dhan_switch", False)
+        out.append(_c("dhan_receipts", "Recent Dhan price updates",
+                      coverage["recent"] > 0 if active else None,
+                      "{recent:,} of {mapped:,} mapped keys sent a price in the last {seconds:g}s. Quiet contracts may have no updates.".format(**coverage)))
     used = dhan_budget.used()
-    out.append(_c("dhan_calls", "Dhan calls today under Dhan's daily limit", used < dhan_budget.DAY_LIMIT,
+    out.append(_c("dhan_calls", "Dhan calls today under Stockway's daily cap", used < dhan_budget.DAY_LIMIT,
                   f"{used:,} of {dhan_budget.DAY_LIMIT:,}"))
     try:                                             # 3.76: bid / ask dropped as frozen today (names only)
         st76 = getattr(engine, "state", None)

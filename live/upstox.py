@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from live import session_detail as detail
 
-import collections
+from lab import market_limits as limits
 import datetime as dt
 import json
 import os
@@ -105,39 +105,14 @@ class TokenStore:
 
 
 # ----------------------------------------------------------------- REST with rate limits
-class RateLimiter:
-    """Stay under Upstox's limits (25/s, 250/min, 1000/30 min) with margin."""
-    WINDOWS = ((1.0, 15), (60.0, 180), (1800.0, 850))
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.calls = collections.deque()
-
-    def wait(self):
-        while True:
-            with self.lock:
-                now = time.time()
-                while self.calls and now - self.calls[0] > 1800:
-                    self.calls.popleft()
-                delay = 0.0
-                for win, cap in self.WINDOWS:
-                    recent = [t for t in self.calls if now - t < win]
-                    if len(recent) >= cap:
-                        delay = max(delay, win - (now - recent[0]) + 0.05)
-                if delay == 0:
-                    self.calls.append(now)
-                    return
-            time.sleep(min(delay, 5))
-
-    def used(self, win=1800.0) -> int:
-        now = time.time()
-        return sum(1 for t in self.calls if now - t < win)
+RateLimiter = limits.RateLimiter
+SHARED_LIMITER = RateLimiter()
 
 
 class UpstoxREST:
     def __init__(self, token: str, limiter: RateLimiter | None = None):
         self.token = token
-        self.limiter = limiter or RateLimiter()
+        self.limiter = limiter or SHARED_LIMITER
         self.s = requests.Session()
         self.s.headers.update({"Accept": "application/json", "Authorization": f"Bearer {token}"})
 
@@ -148,10 +123,8 @@ class UpstoxREST:
         if r.status_code == 401:
             raise PermissionError("Upstox login expired. Log in again.")
         if r.status_code == 429:
-            time.sleep(2)
-            self.limiter.wait()
-            r = self.s.get(API + path, params=params, timeout=30)
-            detail.response("upstox", r, path)
+            limits.upstox.pause("upstox", r)
+            raise limits.Paused("Upstox HTTP 429, market data calls paused")
         r.raise_for_status()
         body = r.json()
         if body.get("status") not in (None, "success"):
@@ -284,6 +257,7 @@ class UpstoxFeed:
         if not keys:
             return
         with self.lock:
+            limits.check_subscription(self.subs, keys, mode)
             for m in self.subs:
                 self.subs[m].difference_update(keys)
             self.subs[mode].update(keys)

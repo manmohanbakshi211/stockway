@@ -275,7 +275,7 @@ class DhanMainFeed:
     def __init__(self, client_id: str, token_fn, on_ticks, on_status=print, n_conn: int = 2, cap: int = 4800,
                  url_fmt: str | None = None, spawn: bool = True):
         self.cid, self.token_fn, self.on_ticks, self.on_status = str(client_id), token_fn, on_ticks, on_status
-        self.n_conn, self.cap, self.url_fmt, self.spawn_proc = max(1, min(5, int(n_conn))), int(cap), url_fmt, spawn
+        self.n_conn, self.cap, self.url_fmt, self.spawn_proc = max(1, min(4, int(n_conn))), max(1, min(5000, int(cap))), url_fmt, spawn
         self.lock = threading.Lock()
         self.subs: dict = {}                     # upstox key -> (seg, sid, code)
         self.rev: dict = {}                      # (seg code, sid) -> upstox key
@@ -336,6 +336,10 @@ class DhanMainFeed:
             for k, v in items.items():
                 if k in self.subs:
                     continue
+                if len(self.subs) >= self.n_conn * self.cap:
+                    self.error = "Dhan market feed capacity reached"
+                    errlog.note("Dhan main feed", self.error)
+                    break
                 self.subs[k] = v
                 self.rev[(SEG_CODE[v[0]], v[1])] = k
                 new.append(v)

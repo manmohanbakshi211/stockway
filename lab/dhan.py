@@ -12,6 +12,7 @@ import threading
 import time
 
 import requests
+from . import market_limits as limits
 
 API = "https://api.dhan.co/v2"
 
@@ -40,7 +41,7 @@ class Dhan:
         self.background = False          # 2.38: background downloads set this: they give way to screens, news and movers
         self.tries = 5                   # 2.56.2: a screen's client sets 2: a busy Dhan falls back to saved bars in seconds, not 30+ s
 
-    def _wait(self):
+    def _wait(self, path="/profile"):
         """Own pace (per_sec) and the app-wide Dhan pace (all clients together stay under Dhan's 5 calls a second)."""
         from . import dhan_budget
         with self.lock:
@@ -48,7 +49,10 @@ class Dhan:
             if d > 0:
                 time.sleep(d)
             dhan_budget.wait(priority=not self.background)
-            dhan_budget.spend(1)
+            try:
+                dhan_budget.spend(1, path=path, background=self.background)
+            except limits.Paused as exc:
+                raise DhanError(str(exc), status=429 if "429" in str(exc) else None) from exc
             self.last = time.time()
 
     def _fresh_token(self) -> bool:
@@ -62,11 +66,13 @@ class Dhan:
         return False
 
     def post(self, path: str, body: dict, tries: int | None = None) -> dict:
+        if path.startswith("/marketfeed/") and sum(len(v) for v in body.values() if isinstance(v, list)) > limits.DHAN["quote_batch"]:
+            raise DhanError("Dhan quote batch too large")
         tries = tries or self.tries
         swapped = False
         last, last_txt = None, ""
         for i in range(tries):
-            self._wait()
+            self._wait(path)
             try:
                 r = self.s.post(API + path, json=body, timeout=60)
                 detail.response("dhan", r, path)
@@ -76,7 +82,9 @@ class Dhan:
                 time.sleep(2 * (i + 1))
                 continue
             self.calls.append(time.time())
-            if r.status_code in (429, 500, 502, 503, 504):
+            if r.status_code == 429:
+                self._throttled(path, r)
+            if r.status_code in (500, 502, 503, 504):
                 last, last_txt = r.status_code, (r.text or "")[:80].replace("\n", " ")
                 if i < tries - 1:
                     time.sleep(3 * (i + 1))
@@ -85,6 +93,10 @@ class Dhan:
                 body_json = r.json()
             except ValueError:
                 body_json = {}
+            data = body_json.get("data")
+            if (str(body_json.get("errorCode")) in ("805", "DH-904")
+                    or (isinstance(data, dict) and "805" in data and "too many" in str(data["805"]).lower())):
+                self._throttled(path, r)
             if r.status_code == 401 or str(body_json.get("errorCode", "")).startswith(("DH-901", "DH-902")):
                 if not swapped and self._fresh_token():
                     swapped = True
@@ -98,11 +110,19 @@ class Dhan:
             return body_json
         raise DhanError(f"Dhan {path}: too many retries (last answer HTTP {last}{': ' + last_txt if last_txt else ''})", status=last)
 
+    @staticmethod
+    def _throttled(path, response):
+        limits.dhan.pause(limits.dhan_group(path), response)
+        raise DhanError(f"Dhan {path}: too many retries (HTTP 429, calls paused)", status=429)
+
     def profile(self) -> dict:
         self._wait()
         r = self.s.get(API + "/profile", timeout=30, headers={"dhanClientId": self.client_id})
         if r.status_code == 401 and self._fresh_token():
+            self._wait()
             r = self.s.get(API + "/profile", timeout=30, headers={"dhanClientId": self.client_id})
+        if r.status_code == 429:
+            self._throttled("/profile", r)
         if r.status_code == 401:
             raise PermissionError("Dhan rejected the access token.")
         r.raise_for_status()

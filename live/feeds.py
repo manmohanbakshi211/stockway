@@ -220,11 +220,24 @@ class FeedRouter:
         prim = self._all_primary_keys()
         add, drop = keys - self.dhan_extra, self.dhan_extra - keys
         self.dhan_extra = keys
-        if add:
-            self.dhan.subscribe(self._dhan_items(add))
         if drop:
             self.dhan.unsubscribe([k for k in drop if k not in prim])
+        if add:
+            self.dhan.subscribe(self._dhan_items(add))
         return len(keys)
+
+    def dhan_coverage(self):
+        """Count mapping and receipt separately. A quiet instrument may have no new trade."""
+        if self.dhan is None:
+            return None
+        wanted = self._all_primary_keys() | self.dhan_extra
+        mapped = wanted.intersection(self.dhan.subs.copy())
+        prices = self.d_px.copy()
+        seen = mapped.intersection(prices)
+        seconds = float(dhan_cfg().get("key_stale_s") or 30)
+        cutoff = time.time() - seconds
+        return dict(requested=len(wanted), mapped=len(mapped), received=len(seen),
+                    recent=sum(prices[k][1] >= cutoff for k in seen), seconds=seconds)
 
     def dhan_healthy(self, now: float | None = None) -> bool:
         d = self.dhan

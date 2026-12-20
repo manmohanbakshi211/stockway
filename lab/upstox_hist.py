@@ -14,6 +14,7 @@ import urllib.parse
 import numpy as np
 import pandas as pd
 
+from . import market_limits as limits
 from .data import IST_OFFSET, UNDERLYINGS, hist_dir
 
 INDEX_KEY = {"NIFTY": "NSE_INDEX|Nifty 50", "BANKNIFTY": "NSE_INDEX|Nifty Bank", "INDIAVIX": "NSE_INDEX|India VIX"}
@@ -32,26 +33,9 @@ class PlusRequired(PermissionError):
     pass
 
 
-class Limiter:
-    """Upstox standard API limits are 50/s, 500/min, 2000/30 min; stay well under them (the live app shares them)."""
-    WINDOWS = ((1.0, 10), (60.0, 400), (1800.0, 1800))
-
+class Limiter(limits.RateLimiter):
     def __init__(self):
-        self.calls = []
-
-    def wait(self):
-        while True:
-            now = time.time()
-            self.calls = [t for t in self.calls if now - t < 1800]
-            delay = 0.0
-            for win, cap in self.WINDOWS:
-                recent = [t for t in self.calls if now - t < win]
-                if len(recent) >= cap:
-                    delay = max(delay, win - (now - recent[0]) + 0.05)
-            if delay == 0:
-                self.calls.append(now)
-                return
-            time.sleep(min(delay, 5))
+        super().__init__(history=True)
 
 
 class UpstoxHistory:
@@ -71,7 +55,10 @@ class UpstoxHistory:
             except Exception:
                 time.sleep(2 * (k + 1))
                 continue
-            if r.status_code == 429 or r.status_code >= 500:
+            if r.status_code == 429:
+                limits.upstox.pause("upstox", r)
+                raise limits.Paused("Upstox HTTP 429, market data calls paused")
+            if r.status_code >= 500:
                 time.sleep(3 * (k + 1))
                 continue
             body = {}

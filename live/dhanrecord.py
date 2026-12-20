@@ -116,11 +116,14 @@ class DhanRecord:
             except Exception as e:
                 self.errors["quote"] = str(e)[:160]
                 errlog.note("Dhan first quotes", self.errors["quote"], self.log)
-            self.stop_ev.wait(max(1.0, float(c.get("gap_s") or 1.1)))
+            from lab.market_limits import dhan
+            self.stop_ev.wait(max(1.0, float(c.get("gap_s") or 1.1), dhan.active().get("quotes", 0)))
 
     def seed_once(self, batch: int = 1000) -> int:
         st = self.e.state
         keys = []
+        from lab.market_limits import DHAN
+        batch = min(batch, DHAN["quote_batch"])
         while self.seed_q and len(keys) < batch:
             k = self.seed_q.popleft()
             i = st.get(k)
@@ -137,7 +140,13 @@ class DhanRecord:
             body.setdefault("NSE_FNO", []).append(int(sid))
         if not body:
             return 0
-        res = self.d.post("/marketfeed/quote", body, tries=2)
+        try:
+            res = self.d.post("/marketfeed/quote", body, tries=2)
+        except Exception as exc:
+            # Retry only missing prices after the shared pause. Ticks may have arrived meanwhile.
+            if getattr(exc, 'status', None) == 429:
+                self.seed_q.extendleft(reversed(keys))
+            raise
         ticks = [t for t in quote_ticks(res, rev) if not (st.get(t["key"]) and st.get(t["key"]).ltp)]
         if ticks:
             self.e._on_ticks(ticks)
