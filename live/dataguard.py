@@ -71,7 +71,9 @@ class DataGuard:
     # ------------------------------------------------------------ the check
     def check(self, now=None, force=False):
         c = cfg()
-        real = time.time()
+        # The offline tick worker visits the actual live scan boundaries. Wall time depends on CPU load.
+        recorded = getattr(self.e, "_session_worker", False)
+        real = self._now() if recorded else time.time()
         if not force and real - self.last_run < float(c["every_s"]):
             return
         self.last_run = real
@@ -81,7 +83,7 @@ class DataGuard:
             return
         self._map()
         clock_now = now or (self.e.clock.now() if getattr(self.e, "clock", None) else None)
-        live = bool(clock_now and is_market_hours(clock_now)) or getattr(self.e, "source", None) in PRACTICE
+        live = bool(clock_now and is_market_hours(clock_now)) or (not recorded and getattr(self.e, "source", None) in PRACTICE)
         with st.lock:
             snap = [(i.key, i.ltp, i.bid, i.ask, i.t) for i in st.insts.values() if i.ltp]
         jp, rows = c["jump_pct"], []
@@ -156,6 +158,8 @@ class DataGuard:
 
     def _speed(self) -> float:
         """The simulator runs its clock faster: time limits are in real seconds, so they scale with it."""
+        if getattr(self.e, "_session_worker", False):
+            return 1.0
         return float(getattr(getattr(self.e, "clock", None), "speed", 1.0) or 1.0)
 
     def _now(self) -> float:

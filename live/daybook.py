@@ -56,7 +56,10 @@ def cfg() -> dict:
 def book_names() -> dict:
     try:
         j = json.loads((ROOT / "rules" / "paper_books.json").read_text())
-        return {k: (v.get("name") if isinstance(v, dict) else str(v)) for k, v in (j.get("books") or {}).items()}
+        names = {k: (v.get("name") if isinstance(v, dict) else str(v)) for k, v in (j.get("books") or {}).items()}
+        if j.get("portfolio"):
+            names[j["portfolio"]["id"]] = j["portfolio"]["name"]
+        return names
     except Exception:
         return {}
 
@@ -118,7 +121,11 @@ def calendar(store, data_dir, base: str, month: str, today: dict | None = None) 
     nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
     rows = _read(store, "SELECT day, source, sym, label, status, net, costs FROM paper WHERE day >= ? AND day < ? AND "
                         "(source = ? OR source LIKE ?)", (first.isoformat(), nxt.isoformat(), base, base + "#%"))
-    names = {"main": "Main account", **book_names()}
+    from .books import active_names
+    active = active_names(base)
+    names = active or {"main": "Main account", **book_names()}
+    if active:
+        rows = [r for r in rows if _acct(r["source"], base) in active]
     days: dict = {}
     for r in rows:
         d = days.setdefault(r["day"], {"day": r["day"], "net": 0.0, "n": 0, "won": 0, "open": 0, "void": 0,
@@ -142,7 +149,7 @@ def calendar(store, data_dir, base: str, month: str, today: dict | None = None) 
     for day, extra in (today or {}).items():
         d = days.setdefault(day, {"day": day, "net": 0.0, "n": 0, "won": 0, "open": 0, "void": 0, "accounts": {}, "expiry": False})
         for acct, pnl in (extra or {}).items():
-            if pnl:
+            if pnl and (not active or acct in active):
                 d["net"] += float(pnl)
                 d["accounts"].setdefault(acct, {"net": 0.0, "n": 0, "won": 0, "void": 0})["net"] += float(pnl)
                 d["open_pnl"] = round(d.get("open_pnl", 0) + float(pnl), 0)
@@ -345,8 +352,14 @@ def build(store, data_dir, base: str, day: str, live_bars: dict | None = None, g
     c = cfg()
     rows = _read(store, "SELECT * FROM paper WHERE day=? AND (source=? OR source LIKE ?) ORDER BY entry_ts",
                  (day, base, base + "#%"))
+    from .books import active_names
+    active = active_names(base)
+    if active and not accounts:
+        accounts = list(active)
     if accounts:
         keep = set(accounts)
+        if active:
+            keep.intersection_update(active)
         rows = [r for r in rows if _acct(r["source"], base) in keep]
         open_pnl = {k: v for k, v in (open_pnl or {}).items() if k in keep} or None
     ids = sorted({r["alert_id"] for r in rows if r.get("alert_id")})

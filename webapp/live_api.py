@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from live.clock import IST
+from live.books import active_names, primary_source
 from radar.config import ROOT, load_config
 
 from webapp.fastjson import FastJSONRoute     # noqa: E402  3.00: JSON made off the event loop
@@ -472,7 +473,18 @@ def exit_shadow_view():
     names = {k: (v or {}).get("name") or k for k, v in (c.get("challengers") or {}).items()}
     ents = {k: {"name": (v or {}).get("name") or k, "kind": (v or {}).get("kind")} for k, v in (c.get("entries") or {}).items()}
     dd = engine().data_dir
-    return clean({**(XS.summary(dd) or {"made": None}), "names": names, "after": c.get("after"), "entry_ways": ents,   # 3.73
+    from live import trendexit
+    history = dict(XS.summary(dd) or {"made": None})
+    history["trend_exit"] = trendexit.summary(dd)
+    active = active_names(history.get("source") or "upstox")
+    if active:
+        # Saved research retains all historical rows. Display a consistent A-only subtotal.
+        def primary_rows(table):
+            rows = [row for row in table.get("accounts", []) if row["acct"] == next(iter(active))]
+            return {**table, "accounts": rows, "total": rows[0] if rows else {}}
+        history = primary_rows(history)
+        history["entries"] = primary_rows(history.get("entries") or {})
+    return clean({**history, "names": names, "after": c.get("after"), "entry_ways": ents,   # 3.73
                   "doors": DR.summary(dd) or None, "effort": EF.summary(dd) or None,   # 3.60
                   "regime": RG.summary(dd) or None,                                     # 3.61
                   "movers": MV.summary(dd) or None,                                    # 3.80
@@ -1427,6 +1439,8 @@ async def live_paper_from_alert(alert_id: int, request: Request):
                                       "risk": risk})
         if not override:
             raise HTTPException(409, {"message": "Risk check: BLOCK. " + " ".join(risk["reasons"]), "risk": risk, "can_override": True})
+    if not getattr(e.paper, "allow_entries", True):
+        raise HTTPException(404, "Main account removed")
     tid = e.paper.try_open(a, e.state, now, manual=True, override=override and risk["verdict"] != "PASS")
     if not tid:
         raise HTTPException(400, f"No live price for {a['option'].get('label', 'the option')} right now.")
@@ -1438,6 +1452,8 @@ def live_paper_close(trade_id: int):
     e = engine()
     if not e.paper:
         raise HTTPException(400, "Start the live scanner first.")
+    if not getattr(e.paper, "allow_entries", True):
+        raise HTTPException(404, "Main account removed")
     r = e.paper.close_manual(trade_id, e.state, e.clock.now())
     if not r:
         raise HTTPException(404, "Trade not open")
@@ -1449,6 +1465,8 @@ def live_paper_close_all():
     e = engine()
     if not e.paper:
         raise HTTPException(400, "Start the live scanner first.")
+    if not getattr(e.paper, "allow_entries", True):
+        raise HTTPException(404, "Main account removed")
     done = e.paper.close_all(e.state, e.clock.now())
     return {"ok": True, "closed": len(done), "net": round(sum(t["net"] for t in done), 2)}
 
@@ -1516,9 +1534,10 @@ def live_day(day: str, acct: str | None = None):
         raise HTTPException(400, "day is YYYY-MM-DD")
     from webapp import memo
     e = engine()
-    accts = None
+    active = active_names(e._real_source() if hasattr(e, "_real_source") else getattr(e, "source", None))
+    accts = list(active) if active else None
     if acct:                                             # 3.03: only these accounts (Pro's calendar)
-        names = {"main", *daybook.book_names()}
+        names = set(active) if active else {"main", *daybook.book_names()}
         accts = sorted({a.strip() for a in acct.split(",") if a.strip()})
         if not accts or any(a not in names for a in accts):
             raise HTTPException(400, f"unknown account (one of {', '.join(sorted(names))})")
@@ -1616,8 +1635,9 @@ def live_paper_total(source: str | None = None):
     live_ = bool(e.paper and e.source == src)
     accts = []
     try:
-        mb = e.paper if live_ else PaperBook(e.store, src, e.cfg()["live"].get("paper"))
-        accts.append(("main", "Main account", mb))
+        if not active_names(src):
+            mb = e.paper if live_ else PaperBook(e.store, src, e.cfg()["live"].get("paper"))
+            accts.append(("main", "Main account", mb))
     except Exception:
         pass
     try:
@@ -1719,7 +1739,18 @@ def nazar_view():
     if getattr(e, "nazar", None) is None:
         e._nazar_tick()
     n = getattr(e, "nazar", None)
-    return clean(n.view() if n is not None else {"phase": None, "items": [], "feed": [], "why": "not started (practice source)"})
+    if n is None:
+        return {"phase": None, "items": [], "feed": [], "why": "not started (practice source)"}
+    view = n.view()
+    try:
+        from webapp import paper_review
+        with n.lock:
+            day, feed = n.state.get("feed_day"), list(n.state.get("feed") or [])
+        view["feed_day"] = day
+        view["audit"] = paper_review.audit(e.data_dir, e.source or e.cfg()["live"]["source"], day, feed)
+    except Exception:
+        view["audit_error"] = True
+    return clean(view)
 
 
 @router.get("/api/watchlist")
@@ -1739,6 +1770,25 @@ async def watchlist_change(request: Request):
     return {"manual": watchlist.change(e.store, add=sym or None, remove=b.get("remove"))}
 
 
+@router.get("/api/live/paper/buyer-review")
+def buyer_review():
+    from webapp import paper_review
+    e = engine()
+    view = paper_review.policy(e)
+    if view["entry_only"]:
+        bs, _ = _books(view["source"])
+        view["books"] = bs.list()
+        view["portfolio"] = bs.portfolio
+        view["ranked_id"] = getattr(bs.ranked, "id", None)
+        view["enabled"] = [k for k, book in bs.books.items() if book.allow_entries and book.cfg.get("auto")]
+        try:
+            view.update(paper_review.results(e.data_dir, view["source"]))
+        except Exception as exc:
+            e.log(f"Buyer review unavailable: {exc}")
+            view["unavailable"] = True
+    return clean(view)
+
+
 @router.get("/api/live/paper/mini")
 def live_paper_mini():
     """For the side bar: today's net (booked + open) and the demo account. 2.97: every open page asks; one answer per 2 s."""
@@ -1750,9 +1800,12 @@ def _paper_mini_now():
     e = engine()
     if not e.paper:
         return {"running": False}
-    p = e.paper.summary(e.state)
+    book = e.display_paper()
+    if book is None:
+        return {"running": False}
+    p = book.summary(e.state)
     a = p["account"]
-    return clean({"running": True, "today": a["today"], "equity": a["equity"], "free": a["free"], "open": len(p["open"])})
+    return clean({"running": True, "book": book.source, "today": a["today"], "equity": a["equity"], "free": a["free"], "open": len(p["open"])})
 
 
 def _books(src: str):
@@ -1763,8 +1816,11 @@ def _books(src: str):
     if getattr(e, "books", None) is not None and e.source == src:
         return e.books, True
     lc = e.cfg()["live"]
-    main = e.paper.cfg if e.paper else PaperBook(e.store, src, lc.get("paper")).cfg if lc.get("paper") else dict(DEFAULTS)
-    return Books(src, e.store, _with_base_exit(main), lc.get("books"), log=lambda m: None, data_dir=e.data_dir), False
+    main = e.paper.cfg if e.paper else {**DEFAULTS, **(lc.get("paper") or {})}
+    from live import books, practice
+    primary = None if practice.is_practice(src) else books.cfg().get("entry_only")
+    return Books(src, e.store, _with_base_exit(main), lc.get("books"), log=lambda m: None,
+                 data_dir=e.data_dir, entry_only=primary), False
 
 
 def _with_base_exit(c: dict) -> dict:
@@ -1781,6 +1837,11 @@ def live_paper(source: str | None = None, book: str | None = None):
     from live.paper import PaperBook
     e = engine()
     src = source or (e.source if e.paper else e.cfg()["live"]["source"])
+    active = active_names(src)
+    if active:
+        book = book or next(iter(active))
+        if book not in active:
+            raise HTTPException(404, "Paper account removed")
     if book and book != "main":                        # 2.49: Best only / 3% a day
         bs, live_ = _books(src)
         if book not in bs.books:
@@ -1953,11 +2014,15 @@ def live_trade_chart(sym: str, source: str | None = None):
     e = engine()
     src = source or (e.source if e.paper else e.cfg()["live"]["source"])
     sym = sym.upper()
+    active = active_names(src)
     try:
         rows = [t for t in e.store.trades(status="open", limit=2000)
                 if t.get("source") == src or str(t.get("source") or "").startswith(src + "#")]
     except Exception:
         rows = []
+    if active:
+        sources = {src+"#"+bid for bid in active}
+        rows = [t for t in rows if t.get("source") in sources]
     mine = [t for t in rows if t.get("sym") == sym]
     others = sorted({t["sym"] for t in rows if t.get("sym") and t["sym"] != sym})
     try:
@@ -2126,19 +2191,19 @@ def live_paper_books(source: str | None = None, days: int | None = None):
     bs, _ = _books(src)
     main = (e.paper.cfg if e.paper else (e.cfg()["live"].get("paper") or {})) or {}
     try:                                                 # 3.05: the scorecard against the main account
-        rev = B.scorecard(e.store, src, e.clock.now().date().isoformat() if getattr(e, "clock", None) else None)
+        rev = [] if active_names(src) else B.scorecard(e.store, src, e.clock.now().date().isoformat() if getattr(e, "clock", None) else None)
     except Exception:
         rev = []
     return clean({"books": bs.list(), "compare": B.compare(e.store, src, main, bs, days=days), "days": days,
                   "file_error": B._C.get("error"), "review": rev, "review_rules": B.review_cfg(),
-                  "retired": B.retired(e.data_dir)})
+                  "retired": {} if active_names(src) else B.retired(e.data_dir)})
 
 
 @router.post("/api/live/paper/books/{bid}/keep")
 def live_paper_book_keep(bid: str):
     """3.05: turn an account the scorecard switched off back on (never switched off by it again). Paper only."""
     from live import books as B
-    if bid not in (B.cfg().get("books") or {}):
+    if bid not in (active_names("upstox") or B.cfg().get("books") or {}):
         raise HTTPException(404, f"No paper account '{bid}'")
     e = engine()
     j = B.keep_on(e.data_dir, bid)
@@ -2153,7 +2218,7 @@ async def live_paper_book_set(bid: str, request: Request):
     from live import books as B
     from live import capital
     from radar.config import save_user_settings
-    if bid not in (B.cfg().get("books") or {}):
+    if bid not in (active_names("upstox") or B.cfg().get("books") or {}):
         raise HTTPException(404, f"No paper account '{bid}'")
     b = await request.json()
     try:
@@ -2173,7 +2238,7 @@ def live_coach(source: str | None = None):
     from live import coach
     e = engine()
     src = source or e.source or e.cfg()["live"].get("source") or "upstox"
-    trades = e.store.trades(source=src, limit=5000)
+    trades = e.store.trades(source=primary_source(src), limit=5000)
     pc = (e.paper.cfg if e.paper else (e.cfg()["live"].get("paper") or {})) or {}
     start = (e.cfg().get("live") or {}).get("challenge_start")
     return clean({"challenge": coach.challenge(trades, float(pc.get("capital") or 500000), start),

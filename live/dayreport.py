@@ -49,9 +49,10 @@ def _focus(a: dict) -> bool:
 
 
 def build(store, source: str, day: str, indices: list | None = None) -> dict:
+    from .books import primary_source
     with reading(store) as db:
         paper = [dict(zip([c[0] for c in cur.description], r)) for cur in [db.execute(
-            "SELECT * FROM paper WHERE day=? AND source=? ORDER BY entry_ts", (day, source))] for r in cur.fetchall()]
+            "SELECT * FROM paper WHERE day=? AND source=? ORDER BY entry_ts", (day, primary_source(source)))] for r in cur.fetchall()]
         alerts = [dict(zip([c[0] for c in cur.description], r)) for cur in [db.execute(
             "SELECT id, ts, sym, kind, direction, severity, data FROM alerts WHERE day=? AND source=?", (day, source))]
             for r in cur.fetchall()]

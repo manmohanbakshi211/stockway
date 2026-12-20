@@ -6,6 +6,8 @@ Yahoo Finance (via yfinance): global markets for the pre-market picture.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import csv
 import datetime as dt
 import io
@@ -96,6 +98,7 @@ class NSE:
 
     def text(self, url) -> str | None:
         r = self.s.get(url, timeout=20)
+        detail.response("nse.participants", r)
         if r.status_code != 200 or r.text.lstrip().startswith("<"):
             return None
         return r.text
@@ -103,10 +106,12 @@ class NSE:
     def api(self, path):
         self._warmup()
         r = self.s.get(SITE + path, timeout=20, headers={"Referer": SITE + "/"})
+        detail.response("nse", r, path)
         if r.status_code == 401 or r.status_code == 403:
             self.warm = 0
             self._warmup()
             r = self.s.get(SITE + path, timeout=20, headers={"Referer": SITE + "/"})
+            detail.response("nse", r, path)
         r.raise_for_status()
         return r.json()
 
@@ -177,6 +182,7 @@ class NSE:
     def mwpl(self):
         def parse(url):
             r = self.s.get(url, timeout=30)
+            detail.response("nse.mwpl", r)
             if r.status_code != 200 or not r.content[:2] == b"PK":
                 return None
             z = zipfile.ZipFile(io.BytesIO(r.content))

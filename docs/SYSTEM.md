@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Written 18 Dec 2026 at version 3.93 (GitHub `main`).
+Updated 21 Dec 2026 for Stockway 3.94. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -31,7 +31,7 @@ Stockway is a personal **Indian F&O (index and stock options) alert and PAPER-tr
 **What it does**
 - Watches the NSE indices with F&O, every F&O stock (~218) and their options, live, every second.
 - Raises alerts with what, when, why, stop and target.
-- Paper-trades the alerts automatically, in several paper accounts with real option prices and real charges.
+- Opens new automatic paper trades in A, F and GPT on live feeds. Other accounts retain their records.
 - Records everything, so that every idea can be measured honestly and tested again on recorded days.
 
 **Goal** (owner, Dec 2026)
@@ -428,6 +428,35 @@ can end past the loss limit (18 Dec: -Rs 25,382 with a Rs 15,000 limit).
 
 ### 8.2 The five candidate accounts (`live/books.py` `Books`, `rules/paper_books.json` "five", since 11 Dec 2026)
 
+**Current live policy.** `entry_only` selects the primary account A. From 19 Dec its Size switch uses the completed
+opening range against earlier recorded days only. Before the read or without it, A retains the original exit.
+A big opening selects the full Chandelier trail at entry. The mode stored with each trade fixes that choice.
+
+F (`selected_alerts`) is an independent paper experiment. `live/portfolio.py` reads the ordered A–E routes in
+`rules/paper_books.json`. Each source must pass its original filters. The first eligible route claims the signal.
+F has one balance and one overall time budget, with additional per-source caps. Main supplies no signals.
+Selection used positive net by alert type on 11–18 Dec. Do not treat those dates as forward evidence.
+The original exit remains on F's A day-low entries. C and D use All trail. E had no profitable whole-account
+exit, so only its profitable previous-day-high alert is included with All trail. B keeps its no-trade zones.
+Only A, F and GPT have live paper accounts. B–E are signal templates for F. The ledger, risk and position
+budget for a template come from F. The old Main and other account trades remain as historical research data.
+The live account selector, API, daily totals and exports exclude the former accounts.
+The rules below describe the account definitions. Simulator and replay remain separate. Live totals, Watchlist
+position badges and Paper trades default to A. Use View account to switch between A, F and GPT.
+
+**GPT.** This is an independent paper account (`<feed>#gpt`). `live/gpt_book.py` freezes the buyer trial's
+score on each eligible alert. At the next minute it ranks candidates, rechecks quotes and the chart, and
+sizes positions from GPT's own cash, open risk and daily budget. The paper engine uses live stops, reversal
+checks and trading costs. Pending signals expire if missed. Practice sources are excluded. Recorded replay
+uses a different execution clock and never credits this ledger. No language model or external order is used.
+
+**A vs GPT replay.** `live/buyer_trial.py` evaluates option buys in shadow using `rules/buyer_trial.json`.
+It never submits trades. After close, Paper trades reads daily results via `webapp/paper_review.py` and
+`/api/live/paper/buyer-review`. Keep retrospective estimates in `data/buyer_trial/<version>/diagnostics`
+separate from complete forward sessions. Incomplete sessions are flagged and excluded from forward totals.
+On Watchlist, Nazar List checks saved opening levels and alert candles against recorded bars via `/api/nazar`.
+These checks leave the original alerts intact.
+
 The other ~45 accounts in that file are switched off; their records are kept. Each of the five has the main capital
 and these shared rules (3.56):
 - **Spread:** at most 2% (stock option) / 1% (index option).
@@ -470,6 +499,27 @@ and these shared rules (3.56):
 ---
 
 ## 9. Measurement: how the app judges itself
+
+**Session recording and verification (3.94).** From 21 Dec the live engine uses `live/tape.py` and
+`live/session_detail.py` for local capture. Inputs and audit answers have separate streams under
+`data/session_tape`. The recorder admits selected market routes. It does not guarantee coverage of
+every calculation or response. Check the daily manifest for missing minutes, skipped scans and drops.
+`lab/sessionreview.py` writes reviews under `data/session_reviews`. Keep three completed sessions
+active and verify older local archives under `data/Stockway-Archive/Ready`. The user manages any
+external copy. A replay comparison requires a real completed recording.
+
+**Replay comparison.** The two-minute trade match checks account, symbol, CE/PE
+and buy/sell direction. Different contracts are counted separately. During replay preparation the parent
+reads the copied live alerts and decision log before trimming. After the worker finishes, the parent compares
+unmatched entries with alerts of the same kind, symbol and direction in the other run at signal time.
+Only a unique same-contract candidate can supply a skip reason. The stored result contains counts and up
+to eight examples. No live answers go to the worker. A one-sided trade day scores 0% even without priced
+exit branches. Missing minutes or a different paper policy prevent a pass. Replay Lab selects the dated
+A/F/GPT books from the portfolio start date. Ordinary practice keeps the older books. The existing
+evening job queues today's recording first once the session recording window ends and the recorder
+has finalised all three required files. The dated comparison also needs a morning snapshot and both
+decision logs. Older scores are labelled and stay as originally recorded.
+
 
 | Piece | What it measures | Where |
 |---|---|---|
@@ -755,6 +805,7 @@ in git and let `Start Radar.command` pull.
 | `live/books.py` | Extra paper accounts next to the main one (gun, 2.49). |
 | `live/brain.py` | AI market brain: every few minutes it looks at everything the app knows and writes a desk note: headline, bias with confidence, key levels, risks, a watchlist, and what changed since the last note. |
 | `live/briefs.py` | P5: pre-market brief (8:45) and post-market review (15:40). |
+| `live/buyer_trial.py` | Paper A challenger. No orders or paper writes. |
 | `live/candlecast.py` | Candle forecast (gun, 2.41): what the forming candle becomes, with an honest strength. |
 | `live/candles.py` | Candlestick and price-action patterns (bullets), from the basics Mandeep gave the system: "The Candlestick Trading Bible", Fidelity / Kirkpatrick "Identifying Chart Patterns", "A to Z of Stock Market". |
 | `live/capital.py` | Capital: read any amount the way people write it, and the account rules that fit it (rules/capital.json). |
@@ -797,6 +848,7 @@ in git and let `Start Radar.command` pull.
 | `live/gapfill.py` | 2.74: fill the day's gaps from real data after a late start or a restart (copied from Tanu's late-start backfill). |
 | `live/ghanshyam.py` | The Ghanshyam section (2.69). Mandeep, 12 Nov 2026: "ghanshyam ke naam se ek different section banao... |
 | `live/giftnifty.py` | GIFT Nifty: the near-month Nifty future on NSE International Exchange (GIFT City), from NSE IX's public site. |
+| `live/gpt_book.py` | GPT paper book. Rank confirmed buyer-trial signals once per minute and use the native paper ledger. |
 | `live/grade.py` | 3.05: honest grade of every alert type (Mandeep, 24 Nov 2026: "okay sab karo"). |
 | `live/greekcheck.py` | 3.63 Greek check before an option buy, in shadow (Mandeep, 13 Dec 2026, 06:23: "apne abhi ke last results ke suggestions banao"; claude/reels_1213_batch4.md). |
 | `live/health.py` | Health monitor (gun): makes sure the app is really collecting data during market hours, and says so when it isn't. |
@@ -831,6 +883,7 @@ in git and let `Start Radar.command` pull.
 | `live/paper.py` | Paper trading: buys the suggested option on strong alerts and manages exits, with real costs. |
 | `live/paths.py` | Trade journeys (2.45): every test-bench signal followed to 15:15 with no exit, and what happened on the way. |
 | `live/patterns.py` | Chart pattern engine: reads a chart the way a trader does, with exact rules so every pattern can be drawn, graded live and tested on years of history. |
+| `live/portfolio.py` | Paper account routing. Select a source before entry and persist its exit on the trade. |
 | `live/practice.py` | 2.76: the practice sources. The simulator (a made-up market) and the replay of a recorded day (live/replay.py) are never the real market: no Telegram, no real-day reviews, no NSE-calendar or broker checks, their alerts and paper trades ... |
 | `live/pro.py` | Stockway Pro v1 (3.01, Mandeep 24 Nov 2026): one option-buying setup where every input votes together (gun). |
 | `live/pro2.py` | Stockway Pro v2 (3.08, Mandeep 25 Nov 2026): Pro's entries checked harder, exits from the chart (gun). |
@@ -850,6 +903,7 @@ in git and let `Start Radar.command` pull.
 | `live/selfcheck.py` | No-clash checks: the things that must never collide, checked the same way in the tests and on the System page. |
 | `live/seller.py` | 3.15 seller engine (gun): the Nifty expiry-day straddle sell, on paper only. |
 | `live/session.py` | NSE F&O trading calendar (gun, 2.48): is there a session today, is it open now, when does the next one start? Mandeep, 10 Nov 2026: "today is holiday still system took trades made loss" and "the system should auto start live market ... |
+| `live/session_detail.py` | Audit market response bodies, feed frames and scanner calculations during a live session. |
 | `live/settlement.py` | 3.48: the final settlement price of an expiring index contract, by the exchange's rule that day (gun). |
 | `live/setups.py` | Classic intraday setups as exact rules, evaluated on each closed 5-minute bar. |
 | `live/shadow.py` | Shadow grading of exits on live alerts: champion vs challengers on the same trades. |
@@ -863,8 +917,10 @@ in git and let `Start Radar.command` pull.
 | `live/stream.py` | The chart's live stream (gun, 2.51). Mandeep, 10 Nov 2026: "what if we connect the websocket for charting because we need TBT and price at the same time". |
 | `live/strict.py` | 2.77 Strict track: which alert types beat luck after every real cost (Tanu's pass test, ADR-0005, copied). |
 | `live/ta.py` | Technical indicators on numpy arrays. Pure functions: the same code feeds the chart, live setups and backtests. |
+| `live/tape.py` | Session recording. Sequential compressed market inputs and a separate audit of live decisions. |
 | `live/temperature.py` | Market temperature (3.32): one reading of which side has the heat right now, and how hot the market is. |
 | `live/timemachine.py` | Time Machine: before you take a trade, replay the rest of the day 10,000 times and check the real past. |
+| `live/trendexit.py` | Paired exit shadow for option buys using completed bars and recorded executable bids. |
 | `live/trials.py` | Trial (shadow) alerts: new bullets tested live before you ever see them. |
 | `live/universe.py` | F&O universe from Upstox's public instrument file (refreshed daily ~6 AM). |
 | `live/upstox.py` | Upstox login (OAuth), REST calls with rate limiting, and the live market-data websocket. |
@@ -926,6 +982,7 @@ in git and let `Start Radar.command` pull.
 | `lab/peers.py` | Correlation network (3.31, idea 3 of the 5 Dec plan): which F&O stocks move together, how much each follows Nifty, and on which days a stock breaks away from its group (and whether company news was behind it). |
 | `lab/proc.py` | Heavy Strategy Lab work in its own low-priority process (gun, 2.38). |
 | `lab/reach.py` | How far can it go (3.32): odds that a stock or index travels a given distance within the next hour, and odds that the day's high (or low) is already in, from our own 1-minute history. |
+| `lab/replay_audit.py` | Post-replay diagnostics. The comparison never feeds the scanner or the strategy picker. |
 | `lab/replaylab.py` | 3.69 Replay Lab: every recorded day replayed through the whole system, unseen, with its branches and its pattern (Mandeep, 13 Dec 2026, 13:29: "live day replay ho or jaise pura system analysis se lekar trade tak live mein karna hai vaise ... |
 | `lab/rider.py` | Trend Rider v1 (2.84): the option-buying setup's indicators and its decision, as plain functions. |
 | `lab/rider_exit.py` | Trend Rider exit engine (2.85): how a Trend Rider trade is managed, tick by tick, for paper and grading. |
@@ -934,6 +991,7 @@ in git and let `Start Radar.command` pull.
 | `lab/rubboff.py` | 3.44 Rub-off facts (Mandeep, 8 Dec 2026, from his Gemini discussion: "correlation wale stocks mein achha trade ... |
 | `lab/rules.py` | Dated facts (bullets) read from the rules/ folder: events, charges, lot sizes, stock lists. |
 | `lab/scenario.py` | Days like today: how each end-of-day option strategy did when the market looked like it does now. |
+| `lab/sessionreview.py` | Four-session paper review. Reuse finished trials, keep evidence by day, verify before local rotation. |
 | `lab/situation.py` | Market situation picker (gun, 2.73): which live Strategy Lab rule fits today's market. |
 | `lab/stock_hist.py` | 1-minute option history for F&O *stocks* (Upstox Plus expired-instrument API), so the Strategy Lab and the conviction model can learn stock options, not only Nifty and Bank Nifty. |
 | `lab/strategies.py` | Institution-style intraday index option strategies. |
@@ -967,6 +1025,7 @@ in git and let `Start Radar.command` pull.
 | `webapp/fastjson.py` | 3.00: page answers turned into JSON in the worker thread that worked them out, not on the event loop (gun). |
 | `webapp/live_api.py` | HTTP routes for the live scanner (mounted by webapp.server). |
 | `webapp/memo.py` | 2.94: screen answers that only change when their files change (gun). |
+| `webapp/paper_review.py` | Read-only views for the existing Paper trades and Watchlist pages. |
 | `webapp/perf.py` | How quickly the app answers (gun, 2.38). Every /api call is timed in the web server's middleware. |
 | `webapp/sampler.py` | 2.97: where the app's time really goes (gun; Mandeep, 23 Nov 2026, after 2.96: the Live page and Paper trades still took 2-4 s with the market open). |
 | `webapp/server.py` | Bank Nifty Radar - local web app (FastAPI). |
@@ -976,6 +1035,7 @@ in git and let `Start Radar.command` pull.
 | File | What it is (its own first sentence) |
 |---|---|
 | `tools/bigtest_bestbuy_exit.py` | THE BIG TEST (3 Dec evening): Best buy's exit + the 2x rule on ALL directional alerts with an option, one day per call (python3 bestsim3.py <day>). |
+| `tools/buyer_trial.py` | Diagnose recorded sessions on a disposable, local archive copy. |
 | `tools/check_secrets.py` | Which secrets the app has, and where: OK / MISSING per name. |
 | `tools/claims_1129.py` | 3.13.1 study (29 Nov 2026): two inputs Mandeep shared, tested on our own data before anything was built. |
 | `tools/hedge_study.py` | 2.55 study: hedged straddle challengers vs the naked straddle, on the same Lab bars. |
@@ -1001,6 +1061,7 @@ in git and let `Start Radar.command` pull.
 | `rules/bench_styles.json` | - | Test bench styles (bullets). Every directional signal is paper-traded once per style, 1 lot, with honest fills (buy at the ask, sell at the bid, every charge). |
 | `rules/bigmove.json` | 2024-09-01 | - |
 | `rules/buy_setup.json` | 2026-11-23 | 2.84 Trend Rider v1, the option-buying setup (Mandeep, 22 Nov 2026: 'ek achhi option buying ka set-up banana hai'; plan: the project doc claude/buying_setup_plan.md). |
+| `rules/buyer_trial.json` | 2026-12-19 | - |
 | `rules/candle_tfs.json` | 2026-11-04 | Multi-timeframe candle scanner (bullets). |
 | `rules/capital.json` | - | Account rules by capital. When you type your capital on the Paper page the app applies the tier it falls in (you can still change any rule in Data & settings). |
 | `rules/challenge.json` | - | Prop-firm style challenge on the paper account: pass it before thinking about real money. |
@@ -1071,6 +1132,7 @@ in git and let `Start Radar.command` pull.
 | `rules/router.json` | 2026-11-30 | 3.16 Day Router (live/router.py, tested by lab/router_lab.py): Mandeep, 29 Nov 2026: 'ek aisa app jisme smartly engines ... |
 | `rules/rubboff.json` | - | - |
 | `rules/seller.json` | 2026-11-30 | 3.15 seller engine (bullets for live/seller.py). |
+| `rules/session_tape.json` | 2026-12-21 | Local shadow recording of received market updates, scanner boundaries and separate paper evidence. |
 | `rules/situation.json` | 2026-11-13 | Market situation picker (lab/situation.py, 2.73). |
 | `rules/speed.json` | 2026-11-30 | 3.13 speed guard (live/speedguard.py). Mandeep (29 Nov 2026): 'kahi bhi kuch slow na chale live mein. |
 | `rules/stacks.json` | 2026-12-14 | 3.70 written stacks (live/stacks.py grammar; Mandeep, 13 Dec 2026, 15:10: 'kya better new idea ban sakte hai overall replay mein test karne ke liye'). |
@@ -1079,6 +1141,7 @@ in git and let `Start Radar.command` pull.
 | `rules/strikes.json` | 2026-11-11 | 2.57 strike choice for option-buying rules (Mandeep, 11 Nov 2026: 'go ahead' on choosing strikes by premium; the Lab could only buy at the money). |
 | `rules/temperature.json` | - | - |
 | `rules/tf_facts.json` | 2026-11-10 | 2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). |
+| `rules/trend_exit.json` | 2026-12-21 | Paired paper exit test on recorded option buys, by account and underlying type. |
 | `rules/vault.json` | 2026-11-04 | Data vault (bullets): what the app records besides the minute-by-minute prices of every streamed instrument. |
 | `rules/yardstick.json` | 2026-12-13 | 3.64 one yardstick for 'what works' (live/yardstick.py; Mandeep, 13 Dec 2026: 'Sab karo', claude/fit_audit_1213.md item 2). |
 | `rules/zones.json` | 2026-12-03 | 3.29 zones (live/zones.py, gun). ib_end: the first-hour range is 09:15 to this time; after it, a price inside the range is the no-trade zone. |
@@ -1088,7 +1151,7 @@ in git and let `Start Radar.command` pull.
 ## Appendix C. Every web route (generated)
 
 <!-- BEGIN generated:routes -->
-201 routes.
+202 routes.
 
 | Method | Path | Handler | Note |
 |---|---|---|---|
@@ -1218,6 +1281,7 @@ in git and let `Start Radar.command` pull.
 | POST | `/api/live/paper/books/{bid}/close_all` | `live_api.py:live_book_close_all` | 2.69 (Mandeep: "har section mein exit all"): close every open trade of one extra paper account. |
 | POST | `/api/live/paper/books/{bid}/keep` | `live_api.py:live_paper_book_keep` | 3.05: turn an account the scorecard switched off back on (never switched off by it again). |
 | POST | `/api/live/paper/books/{bid}/{trade_id}/close` | `live_api.py:live_book_close` | 2.69: close one open trade of an extra paper account at the live price. |
+| GET | `/api/live/paper/buyer-review` | `live_api.py:buyer_review` | - |
 | POST | `/api/live/paper/close_all` | `live_api.py:live_paper_close_all` | - |
 | GET | `/api/live/paper/exit_shadow` | `live_api.py:exit_shadow_view` | 3.59 exit shadow (live/exitshadow.py): the five accounts' closed trades with half booked by their own exit and half trailed like the main account (and all ... |
 | GET | `/api/live/paper/mini` | `live_api.py:live_paper_mini` | For the side bar: today's net (booked + open) and the demo account. |

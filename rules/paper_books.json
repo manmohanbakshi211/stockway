@@ -1,6 +1,67 @@
 {
  "about": "2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). Each has its own money and its own trades (saved as source '<feed>#<id>', never mixed with the main account, the scorecard or the test bench). Paper only: nothing here can place a real order. 'pick' = which alerts the account takes; 'paper' = its account rules (same names as the main account's); capital null = the same as your main capital. Change the numbers here; old trades keep the rules they were taken with. 2.56: 'exit_style' (a chart exit from lab/exits.py STYLES) gives an account its own exit for every trade; pick.same_as_main takes the main account's alert types and strength. 2.56.2: pick.mirror_main takes exactly the main account's trades (same alert, same lots); the main account's limits decide. 2.58: pick.multiverse takes test-bench signals that match the multiverse's live picks (data/multiverse.json), with the pick's strike and exit. 2.59: paper.index_slots keeps that many open-trade slots for the indices (0 = as before). 2.73: pick.situation takes Strategy Lab rule signals only when the market situation picker (lab/situation.py) says they fit today. 3.26: pick.follow = a follower account (live/books.py Books.followed): it copies every automatic buy of every account and the main account once per option per day, 1 lot, the same exit; its gates: day_cap, max_spread_pct / max_spread_pct_index, skip_window. pick.min_model_p = the conviction model's chance (meta-label). protect.fast_lock / protect.prem_trail = premium locks (lab/exits.py LivePlan.premium_lock). 3.27: paper.keeper = the profit keeper (live/paper.py PaperBook._keeper: arm_costs, keep, stall_min, near); pick.reentry (a follower may take the same option again after its own exit); pick.in_play / pick.kinds / pick.first_per_sym. 3.29: follower pick.skip_inside_ib / pick.max_hour_range_pct (live/zones.py).",
  "valid_from": "2026-11-11",
+ "entry_only": "five_conviction",
+ "ranked_buyer": {
+  "id": "gpt",
+  "name": "GPT",
+  "valid_from": "2026-12-19",
+  "quote_max_seconds": 15,
+  "explain": "Ranks option buys by technical grade, watchlist, reward to risk and spread. Checks the next minute’s quote before entry. Paper trades use live paper stops and costs. Replay estimates stay separate."
+ },
+ "portfolio": {
+  "id": "selected_alerts",
+  "name": "F · Selected alerts",
+  "primary": "five_conviction",
+  "valid_from": "2026-12-19",
+  "selected_from": "2026-12-11",
+  "selected_through": "2026-12-18",
+  "explain": "One paper balance for A–E. Positive alert types by source from six closed sessions. Source entry checks still apply. Priority C, D, E, B, A. One trade per option per day. These are experimental choices.",
+  "routes": [
+   {
+    "source": "five_index",
+    "label": "C",
+    "alerts": {
+     "orb": "all_trail"
+    }
+   },
+   {
+    "source": "five_inplay",
+    "label": "D",
+    "alerts": {
+     "beyond_priced": "all_trail",
+     "orb": "all_trail"
+    }
+   },
+   {
+    "source": "five_breakout",
+    "label": "E",
+    "alerts": {
+     "setup_pdh_break": "all_trail"
+    }
+   },
+   {
+    "source": "five_zones",
+    "label": "B",
+    "alerts": {
+     "orb": "size15",
+     "sharp_move": "size15",
+     "oi_buildup": "size15"
+    }
+   },
+   {
+    "source": "five_conviction",
+    "label": "A",
+    "alerts": {
+     "orb": "size15",
+     "day_low": "own",
+     "oi_buildup": "size15",
+     "vwap_cross": "size15",
+     "setup_vwap_reclaim": "size15"
+    }
+   }
+  ]
+ },
  "review": {
   "min_days": 20,
   "retire": true,
@@ -1183,6 +1244,7 @@
   },
   "five_conviction": {
    "name": "A · Top technical",
+   "exit_switch": {"valid_from":"2026-12-19","exit":"size15","label":"A","source":"five_conviction"},
    "short": "Grade A alerts only (every chart check passes), one per stock a day",
    "explain": "3.56 (Mandeep, 11 Dec 2026, after the first day: \"inko hi better karna hai ... loss practically per trade par aur kam ... better moves ... trade limit ka bhi budget ... funnel ... kuch bhi baised na ho technical analysis ke ilawa\"): entries need the technical funnel's grade (live/funnel.py, chart facts only); the option's spread at most 2% (stock) / 1% (index); lots by risk: 1% of the capital at the chart stop (stop counted 10-25% on the option), one lot risking over 1.5% is not taken, at most 15% of capital in premium; trades spread over the day: from 09:25, a budget per window (09:25-10:30, 10:30-12:30, 12:30-15:00). Entry: alerts with technical grade A (VWAP side, last 15 minutes, outside the opening range, volume 1.5x+, order flow, chart reward 2x+: all six), any alert type except the ones that lost on 22 live days, one trade per stock a day. Replaces the conviction model (Mandeep: no bias beyond technical analysis); on 19 recorded days grade A won 43.9% / 44.1% (+0.29R / +0.20R) on the first / last days, the model's 50%+ 38.3% / 43.8%. Exit, the same in all five (both charts): stop on a 5-minute CLOSE past the chart level (a wick through it is not an exit), the option capped at -25%; an entry whose chart stop is 20%+ away on the option needs 2x reward; once the option is +10%: out when a 5-minute candle closes against the trade on the spot chart (reversal), and never give back more than 45% of the best gain on the option's own chart; keep 90% when the chart makes a new best and the option does not; a dead trade (20 min, chart not 0.3x its risk our way, option red) is cut. No fixed target. Paper only.",
    "on": true,

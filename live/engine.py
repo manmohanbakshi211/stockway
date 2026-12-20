@@ -1,6 +1,10 @@
 """Live engine: feed -> state -> metrics -> alerts -> scoring, notifications, paper trades, briefs."""
 from __future__ import annotations
 
+from live import session_detail as detail
+
+from . import tape
+
 from .store import reading                # 2.99: reads off the writer lock
 
 import collections
@@ -24,7 +28,7 @@ from .clock import IST, Clock, SimClock, is_market_hours, minutes_since_open
 from .context import Context
 from .learn import Ranker, features, regime, regime_adjust
 from .notify import AI, News, Telegram, alert_prompt, match_symbols, pulse_prompt, rule_pulse, symbol_words, telegram_text
-from .paper import PaperBook
+from .paper import PaperBook, PaperSettings
 from .practice import is_practice
 from .strict import verdict as strict_verdict
 from .record import Recorder, Tracker, evidence, levels, outcomes, scorecard, signal_score, size_mb
@@ -291,6 +295,7 @@ class LiveEngine:
         self.books = None
         self.source = None
         self.recorder = None
+        self._tape = None
         self.tracker = None
         self.shadow = None                           # exit styles graded in shadow on every alert (live/shadow.py)
         self.linegrade = None                        # 2.54: smart chart lines graded on every touch (live/linegrade.py)
@@ -439,6 +444,10 @@ class LiveEngine:
         finally:
             if self.feed:
                 self.feed.stop()
+            rec = getattr(self, "_tape", None)
+            if rec:
+                self.store._tape = self._tape = None
+                rec.close(self.status.get("state") == "closed")
             if self.source == "replay" and getattr(self, "_news_saved", None) is not None:
                 self.news.items, self._news_saved = self._news_saved, None    # 2.76: today's headlines back
             if self.tracker:
@@ -452,6 +461,63 @@ class LiveEngine:
                     pass
 
     # ------------------------------------------------------------ startup
+    def _paper_start(self, lc, day):
+        """The offline lab can replay dated accounts. Interactive practice keeps its own books."""
+        lab_day = getattr(self, "_lab_replay_day", None)
+        if lab_day is not None and (self.source != "replay" or lab_day != day):
+            raise ValueError("Replay Lab day does not match the recording")
+        legacy = is_practice(self.source) and lab_day is None
+        self.paper = (PaperBook(self.store, self.source, lc.get("paper"), self.log, on_open=self._keep_live)
+                      if legacy else PaperSettings(lc.get("paper")))
+        self._trial_grades = ()
+        if not legacy:
+            try:
+                from . import buyer_trial
+                policy = buyer_trial.config()
+                if day >= policy["valid_from"]:
+                    self._trial_grades = tuple(policy["grades"])
+            except Exception as exc:
+                self.log(f"Buyer trial disabled: {exc}")
+        if not (lc.get("paper") or {}).get("exit_style"):  # 3.09: the base exit of every paper trade is on the chart
+            pe = paper_exit()
+            if pe.get("style"):
+                self.paper.cfg["exit_style"] = pe["style"]
+        try:                                         # 2.49: extra paper accounts (Best only, 3% a day); never block the main one
+            from .books import Books, cfg as book_rules
+            # An invalid selection disables all live entries. Never fall back to the main book.
+            selected = None if legacy else (book_rules().get("entry_only") or "")
+            self.books = Books(self.source, self.store, self.paper.cfg, lc.get("books"), self.log, on_open=self._keep_live,
+                               risk_for=self.risk_for, data_dir=self.data_dir, entry_only=selected, replay_day=lab_day)
+            if selected is not None and selected not in self.books.books:
+                self.log("No eligible paper account. New entries are blocked.")
+            self.books.rank_ok = True                # 3.08: Pro v2's ranked signals are opened after each scan (_rider_flush)
+            self.books.record_ranked = lambda a, now, bid, why: self._log_decisions(a, now, None, {bid: why})
+            if legacy:
+                self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
+            from . import portfolio
+            self.books.opening = lambda sym, at: portfolio.opening(self, sym, at)
+            self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
+            self.books.zones = self._zones_of                      # 3.29: first-hour range / last hour's box gates
+            try:                                                   # 3.72: a trend-day call must still agree with the price
+                from lab import daytype as _dt72
+                _dt72.BARS = lambda s: self.charts.today_bars(s) if getattr(self, "charts", None) is not None else None
+                _dt72.LOG = self.log
+            except Exception:
+                pass
+        except Exception as e:
+            self.books = None
+            self.log(f"Extra paper accounts not loaded: {e}")
+        try:                                         # 3.30.5: trades left open on an earlier day are closed as of that day
+            now0, n0 = self.clock.now(), 0
+            ledgers = [self.paper] if legacy else []
+            for bk in ledgers + (list(self.books.books.values()) if self.books is not None else []):
+                bk.price_at = self._recorded_price
+                n0 += bk.settle_stale(now0)
+            if n0:
+                self.log(f"Closed {n0} paper trade(s) left open on an earlier day, at that day's recorded prices")
+        except Exception as e:
+            self.log(f"Paper trades left open on an earlier day not closed: {e}")
+
     def _run(self):
         c = self.cfg()
         lc = c["live"]
@@ -484,11 +550,15 @@ class LiveEngine:
                 return
             self.set_status("starting", f"Loading the recorded day {rday}")
             prep = RP.prepare_store(self.store, rday, self.data_dir, self.log)
-            rec = RP.Recording(self.data_dir, rday, daily=self.store.get(f"daily:upstox:{rday}"), log=self.log)
+            rec = RP.Recording(self.data_dir, rday, daily=self.store.get(f"daily:upstox:{rday}"),
+                               log=self.log, scan_replay=self._scan_replay_active())
             self._rec = rec                             # 3.77: the day's recording, so the loop feeds its real order flow
-            self.clock = RP.ReplayClock(rec.d, speed)
+            self.clock = RP.ReplayClock(rec.d, 1 if getattr(self, "_session_worker", False) else speed)
             self.uni = RP.universe_for(self.data_dir, rec, log=self.log)
             self.rest = RP.RecordingREST(rec, self.clock, self.uni)
+            if getattr(self, "_session_worker", False):
+                self.rest.quotes = lambda keys: {}
+                self.gift.get = lambda *a, **kw: self.gift.row
             self.status["user"] = f"Replay {rday}"
             self.replay = {"day": rday, "speed": speed, "news": len(rec.news), "daily": prep.get("daily"),
                            "prev_day": rec.prev_day.isoformat() if rec.prev_day else None, "prev_closes": len(rec.prev)}
@@ -496,8 +566,12 @@ class LiveEngine:
             self.news.items = []                         # the replayed day's headlines only (restored at the end)
             self.log(f"Replay of {rday} at {speed:g}x: {len(rec.bars)} symbols' candles, {len(rec.m_by_key):,} instruments, "
                      f"{len(rec.news)} headlines" + ("" if prep.get("daily") else "; that morning's daily history was not saved"))
-            make_feed = lambda: RP.RecordingFeed(rec, self.clock, self.uni, self._on_ticks, self.log,
+            replay_feed = RP.ScanFeed if rec.scan_replay else RP.RecordingFeed
+            make_feed = lambda: replay_feed(rec, self.clock, self.uni, self._on_ticks, self.log,
                                                  on_news=self._replay_news, gate=lambda: getattr(self, "loop_n", 0))
+            if getattr(self, "_session_worker", False):
+                make_feed = lambda: RP.SessionFeed(rec, self.clock, self.uni, self._on_ticks, self.log,
+                                                   on_news=self._replay_news, engine=self)
         else:
             from . import universe
             from .upstox import UpstoxFeed, UpstoxREST
@@ -516,6 +590,7 @@ class LiveEngine:
                                                  f"starts by itself at {nxt['start_scanner']:%H:%M}." if nxt else "."))
                 return
             self.clock = Clock()
+            tape.start(self, self.clock.now().date().isoformat(), lc)
             self.uni = universe.load(str(self.data_dir), log=(lambda m: None) if quiet else self.log)
             if getattr(self, "_start_fail", None):       # 2.79: the internet is back
                 self.log(f"Internet is back: starting (after {self._start_fail[1]} tries without it)")
@@ -525,39 +600,11 @@ class LiveEngine:
             self.status["user"] = prof.get("user_name") or tok.get("user")
             make_feed = lambda: self._make_router(tok)       # 2.52: Upstox main + Kite backup / cross-check
         day = self.clock.now().date().isoformat()
-        self.paper = PaperBook(self.store, self.source, lc.get("paper"), self.log, on_open=self._keep_live)
-        if not (lc.get("paper") or {}).get("exit_style"):  # 3.09: the base exit of every paper trade is on the chart
-            pe = paper_exit()
-            if pe.get("style"):
-                self.paper.cfg["exit_style"] = pe["style"]
-        try:                                         # 2.49: extra paper accounts (Best only, 3% a day); never block the main one
-            from .books import Books
-            self.books = Books(self.source, self.store, self.paper.cfg, lc.get("books"), self.log, on_open=self._keep_live,
-                               risk_for=self.risk_for, data_dir=self.data_dir)
-            self.books.rank_ok = True                # 3.08: Pro v2's ranked signals are opened after each scan (_rider_flush)
-            self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
-            self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
-            self.books.zones = self._zones_of                      # 3.29: first-hour range / last hour's box gates
-            try:                                                   # 3.72: a trend-day call must still agree with the price
-                from lab import daytype as _dt72
-                _dt72.BARS = lambda s: self.charts.today_bars(s) if getattr(self, "charts", None) is not None else None
-                _dt72.LOG = self.log
-            except Exception:
-                pass
-        except Exception as e:
-            self.books = None
-            self.log(f"Extra paper accounts not loaded: {e}")
-        try:                                         # 3.30.5: trades left open on an earlier day are closed as of that day
-            now0, n0 = self.clock.now(), 0
-            for bk in [self.paper] + (list(self.books.books.values()) if self.books is not None else []):
-                bk.price_at = self._recorded_price
-                n0 += bk.settle_stale(now0)
-            if n0:
-                self.log(f"Closed {n0} paper trade(s) left open on an earlier day, at that day's recorded prices")
-        except Exception as e:
-            self.log(f"Paper trades left open on an earlier day not closed: {e}")
+        self._paper_start(lc, day)
         self.state = MarketState()
         self.state.clock = self.clock
+        if self._tape:
+            self.state._tape = self._tape
         try:                                         # 3.76: a bid / ask left behind by the price is dropped (rules/quotes.json)
             from .state import quote_max_age_for
             self.state.quote_max_age = quote_max_age_for(self.clock.now().date().isoformat())
@@ -586,7 +633,7 @@ class LiveEngine:
         self.inplay, self._inplay_day = {}, None     # 3.27: today's in-play stocks (live/inplay.py), sym -> rank
         self.state.und_keys = {u.key: s for s, u in self.uni.underlyings.items()}
         self.state.flow_keys = {u.key for u in self.uni.stocks} | {u.fut_key for u in self.uni.underlyings.values() if u.fut_key}
-        if self.source == "replay":
+        if self.source == "replay" and not getattr(self, "_session_worker", False):
             # 3.77: a replayed day's order flow is the recording's own buy / sell split (live/replay.py flow_at), not
             # the synthetic price path's - so the tick classification of those instruments is switched off here; the
             # split is fed straight into the state at each completed minute (feed_recorded_flow, in _loop)
@@ -682,6 +729,8 @@ class LiveEngine:
         self.log(f"Loading starting prices for {len(base_keys)} instruments")
         self._seed(self.rest.quotes(base_keys))
         self.feed = make_feed()
+        if self._tape:
+            self.feed._tape = self._tape
         self.feed.start()
         self.feed.subscribe(base_keys, "full")
         self._start_depth()
@@ -700,12 +749,16 @@ class LiveEngine:
             except Exception as e:
                 self.log(f"Sensex live price not available ({e}); using Yahoo")
         self.daily = self.store.get(f"daily:{self.source}:{day}", {}) or {}
+        if getattr(self, "_session_worker", False):
+            self.daily = {}
         self.avg_vol = {s: d.get("avg_vol") for s, d in self.daily.items() if d.get("avg_vol")}
         stale = self.source != "sim" and not self._daily_fresh(self.daily, self.clock.now().date())
         if len(self.daily) < len(self.uni.underlyings) * 0.8 or stale or \
                 sum(1 for d in self.daily.values() if isinstance(d, dict) and d.get("d_ohlc")) < len(self.uni.underlyings) * 0.8:
-            threading.Thread(target=self._load_daily, kwargs={"force": stale}, daemon=True, name="daily-history").start()
+            if not getattr(self, "_session_worker", False):
+                threading.Thread(target=self._load_daily, kwargs={"force": stale}, daemon=True, name="daily-history").start()
         self._attach_iv_history()
+        tape.emit(self, "daily", self.daily)
         self.desk.load_plan()
         self._recenter()
         self.set_status("running", f"Live: {len(self.uni.indices)} indices, {len(self.uni.stocks)} stocks, "
@@ -718,8 +771,11 @@ class LiveEngine:
                 sys.setswitchinterval(max(0.0005, min(0.005, sw / 1000)))
         except Exception:
             pass
-        threading.Thread(target=self._paper_watch, args=(token,), daemon=True, name="paper-watch").start()
-        threading.Thread(target=self._warm_charts, args=(token,), daemon=True, name="chart-warmup").start()
+        if self._scan_replay_active():
+            self._warm_charts(token)
+        else:
+            threading.Thread(target=self._paper_watch, args=(token,), daemon=True, name="paper-watch").start()
+            threading.Thread(target=self._warm_charts, args=(token,), daemon=True, name="chart-warmup").start()
         threading.Thread(target=self.situation_learn, args=(False,), daemon=True, name="situation-first").start()
         threading.Thread(target=self.daytype_first, daemon=True, name="daytype-first").start()
         threading.Thread(target=self._vault_loop, args=(token,), daemon=True, name="data-vault").start()
@@ -731,6 +787,9 @@ class LiveEngine:
         """Upstox REST work the analysis loop used to wait for (option chains, quote seeds for new subscriptions) runs
         in one background worker, so a slow answer or a busy rate limit never holds up alerts and paper exits. The same
         job is never queued twice."""
+        if self._scan_replay_active():
+            self._guard(name, fn, *args)
+            return True
         import queue as _q
         if not hasattr(self, "_bg_q"):
             self._bg_q, self._bg_lock, self._bg_pending = _q.Queue(), threading.Lock(), set()
@@ -828,6 +887,7 @@ class LiveEngine:
                 self.log(f"History for {u.symbol} failed: {e}")
             if len(out) % 25 == 0:
                 self.daily = out
+                tape.emit(self, 'daily', dict(out))
                 self.avg_vol = {s: d.get("avg_vol") for s, d in out.items() if d.get("avg_vol")}
         try:
             cs = sorted(self.rest.daily_candles(VIX_KEY, 400), key=lambda c: c[0])
@@ -837,6 +897,7 @@ class LiveEngine:
         except Exception as e:
             self.log(f"VIX history failed: {e}")
         self.daily = out
+        tape.emit(self, 'daily', dict(out))
         self.avg_vol = {s: d.get("avg_vol") for s, d in out.items() if d.get("avg_vol")}
         self._attach_iv_history()
         self.store.put(f"daily:{self.source}:{self.clock.now().date()}", out)
@@ -930,6 +991,11 @@ class LiveEngine:
                           mode=(fcfg().get("kite") or {}).get("mode", "full")), mapping
 
     def _feed_status(self, msg):
+        if getattr(self, "_tape", None):
+            # Deliberately do not persist raw error text or connection URLs.
+            tag = next((k for k in ("reconnect", "closed", "connected", "error", "expired")
+                        if k in str(msg).lower()), "status")
+            tape.emit(self, "feed_status", tag)
         self.log(msg)
         if "rejected the token" in msg:
             self.tokens.clear()
@@ -1072,12 +1138,16 @@ class LiveEngine:
             t0 = time.time()
             if self.trading_open and self.state is not None:
                 now = self.clock.now()
-                if self.paper:
-                    self._guard("Paper fast exits", self.paper.update, self.state, now, False, True)
-                if self.books is not None:
-                    self._guard("Paper accounts fast exits", self.books.update_fast, self.state, now)
+                tape.emit(self, "fast", None, now.timestamp())
+                self._fast_exits(now)
                 self.status["paper_watch_ms"] = round((time.time() - t0) * 1000, 1)
             self.stop_evt.wait(max(0.05, ms / 1000 - (time.time() - t0)))
+
+    def _fast_exits(self, now):
+        if self.paper and not isinstance(self.paper, PaperSettings):
+            self._guard("Paper fast exits", self.paper.update, self.state, now, False, True)
+        if self.books is not None:
+            self._guard("Paper accounts fast exits", self.books.update_fast, self.state, now)
 
     def situation_learn(self, force: bool = True) -> dict:
         """2.73: learn the market situation picker now (its own low-priority process); without force only when it has
@@ -1198,6 +1268,8 @@ class LiveEngine:
             return None
         ck = (sym, exp)
         hit = self.chain_cache.get(ck)
+        if getattr(self, "_session_worker", False):
+            return hit
         if hit and time.time() - hit["fetched"] < max_age:
             return hit
         rows = self.rest.option_chain(u.key, exp)
@@ -1229,7 +1301,12 @@ class LiveEngine:
                 pass
         if not keep:                                     # the vault's sweep: recorded only, nothing the scanner uses changes
             return res
-        self.chain_cache[ck] = res
+        tape.emit(self, "chain", res)
+        return self._cache_chain(res, exp)
+
+    def _cache_chain(self, res, exp):
+        sym = res["sym"]
+        self.chain_cache[sym, exp] = res
         near = u.near_expiry(self.clock.now().date())
         if exp == near:
             self.full_chains[sym] = res
@@ -1257,10 +1334,16 @@ class LiveEngine:
             return True
         return False
 
+    def _scan_replay_active(self):
+        return bool(getattr(self, "_scan_replay", False) and self.source == "replay")
+
     def _loop(self):
         lc = self.cfg()["live"]
         last_minute = None
+        stepped = self._scan_replay_active()
         while not self.stop_evt.is_set():
+            if stepped and not self.feed.advance():
+                return
             t0 = time.time()
             self._prof = {}
             if self._perm_err is not None:               # 2.72: the background worker met an expired login
@@ -1273,7 +1356,12 @@ class LiveEngine:
             else:                                        # 2.48: by the NSE calendar (holidays, special sessions)
                 ses = SESSION.session(now.date())
                 ended = ses is None or now >= ses["close"] + dt.timedelta(minutes=1)
-            self.trading_open = self._trading_open(now)
+            if getattr(self, "_session_worker", False):
+                ended = self.feed.done
+                self.trading_open = self.feed.market_open
+            else:
+                self.trading_open = self._trading_open(now)
+            tape.capture_scan(self, now, ended)
             try:                                         # 2.69: seconds candles for the chart (live/secbars.py)
                 from . import secbars
                 secbars.SB.sample(self, now)
@@ -1315,6 +1403,8 @@ class LiveEngine:
                     self.paper.cfg.update(lc.get("paper") or {})
                 if getattr(self, "books", None) is not None and self.paper:
                     self.books.load(self.paper.cfg, lc.get("books"))
+                    if self.books.ranked is not None:
+                        self._guard("GPT minute selection", self.books.ranked.flush, self.state, now)
             if self._every("recenter", 120):
                 try:
                     self._recenter()
@@ -1413,7 +1503,8 @@ class LiveEngine:
             except Exception as e:
                 if self._every("shadow_err", 300, clock_time=False):
                     self.log(f"Shadow exits error: {e}")
-            self._guard("Paper trades", self.paper.update, self.state, now)
+            if not isinstance(self.paper, PaperSettings):
+                self._guard("Paper trades", self.paper.update, self.state, now)
             if self.books is not None:
                 self._guard("Extra paper accounts", self.books.update, self.state, now)
             if self.trials is not None:
@@ -1432,7 +1523,7 @@ class LiveEngine:
             self._guard("Flat-by reminder", self._flat_by_reminder, now, lc)
             if self._every("last_session", 60, clock_time=False):
                 self._guard("Last session save", self.save_last_session)
-            if self._every("pulse", 5, clock_time=False):
+            if tape.market_pulse(self, now):
                 self._guard("Market view", self._market_view)
                 self._guard("Rule pulse", self._rule_pulse)
                 self._guard("Watchdog", self._watchdog, now)
@@ -1454,8 +1545,10 @@ class LiveEngine:
             if self._every("ai_pulse", pulse_every, clock_time=False) \
                     and self.ai.enabled() and mins >= 5 and self.source != "replay":
                 threading.Thread(target=self._ai_pulse, daemon=True).start()
+            tape.analysis(self, now)
             self._loop_done(time.time() - t0)
-            self.stop_evt.wait(max(0.2, 1.0 - (time.time() - t0)))
+            if not stepped:
+                self.stop_evt.wait(max(0.2, 1.0 - (time.time() - t0)))
 
     def _eod(self, what: str, fn, *a, **k):
         """3.30.8: one end-of-day step; its failure is logged and the next steps still run (3 Dec 2026: the database fault
@@ -1505,7 +1598,8 @@ class LiveEngine:
     def _end_of_day(self, now, mins, finish=True):
         self._eod("waiting for the last scan", self._scan_wait)   # 2.81: a 15:25 scan still running finishes first
         self._run_token = None                       # stops the data-vault chain sweep before the recording is closed
-        self._eod("closing the paper trades", self.paper.update, self.state, now, force_close=True)
+        if not isinstance(self.paper, PaperSettings):
+            self._eod("closing the paper trades", self.paper.update, self.state, now, force_close=True)
         if getattr(self, "_moments", None) is not None:
             self._eod("saving the moment record", self._moments.flush)
         if getattr(self, "books", None) is not None:
@@ -1599,6 +1693,9 @@ class LiveEngine:
             except Exception as e:
                 self.log(f"Post-market review failed: {e}")
         if not is_practice(self.source):
+            if getattr(self, "_trial_grades", ()):
+                from . import buyer_trial
+                self._eod("buyer trial", buyer_trial.after_close, self, now)
             self.closed_day = now.date()
         self.set_status("closed", "Simulation day finished" if self.source == "sim" else
                         f"Replay of {(getattr(self, 'replay', None) or {}).get('day')} finished" if self.source == "replay"
@@ -2062,12 +2159,14 @@ class LiveEngine:
     def _emit_safe(self, a, now, lc):
         """One alert that fails (a bad fact, a model, a plan) is skipped and logged; the scanner and the other alerts go on."""
         if not getattr(self, "trading_open", True):
+            detail.trace(self, a, now, "market closed")
             return                                       # 2.48: never an alert outside an open session
         try:
             self._emit(a, now, lc)
         except PermissionError:
             raise
         except Exception as e:
+            detail.trace(self, a, now, "alert error")
             if self._every(f"emiterr:{a.get('kind')}", 300, clock_time=False):
                 self.log(f"Alert {a.get('kind')} {a.get('sym')} skipped: {e}")
 
@@ -2838,7 +2937,7 @@ class LiveEngine:
         account and the extra accounts), the options you traded by hand, and (3.79) the alert options still inside
         their keep window. Everything else is dropped by the recenter's `opt_subs - want` line."""
         out = set()
-        if self.paper:
+        if self.paper and not isinstance(self.paper, PaperSettings):
             out |= {t["opt_key"] for t in self.paper.open_trades()}
         if getattr(self, "books", None) is not None:
             out |= self.books.open_keys()
@@ -2850,6 +2949,8 @@ class LiveEngine:
         """Paper Buy/Sell of one option from the option chain or the chart. Paper only: nothing reaches a broker."""
         if not self.running or not self.paper:
             raise ValueError("The live scanner is not running (it starts by itself before every NSE session).")
+        if isinstance(self.paper, PaperSettings):
+            raise ValueError("Only automatic paper entries in A, F and GPT are enabled.")
         u, o = self.find_option(key)
         if not o:
             raise ValueError("Option not found in today's contracts.")
@@ -2891,6 +2992,7 @@ class LiveEngine:
                 self.log("Order book (Dhan): index futures not found in Dhan's scrip master")
                 return
             self.depth = DepthFeed(lab["dhan_client_id"], lab["dhan_token"], ids, self.data_dir, self.log)
+            self.depth._tape = getattr(self, "_tape", None)
             self.depth.start()
             self.log(f"Order book (Dhan 200-level): {', '.join(ids)} futures")
         except Exception as e:
@@ -2920,6 +3022,7 @@ class LiveEngine:
                 return
             from lab.dhan_token import latest
             self.book = _bk.OrderBook(lab["dhan_client_id"], latest, self.data_dir, self.log)
+            self.book._tape = getattr(self, "_tape", None)
             self.book.start()
             self.log(f"Order book (Dhan): {len(self.book.slots)} more 200-level sockets follow the alerts' stocks, "
                      f"one 20-level socket for up to {c.get('d20_max')} stocks (record only)")
@@ -3256,6 +3359,7 @@ class LiveEngine:
 
     def _trial_timed(self, a, now, lc):
         """3.13: an idea on trial (recorded and graded only), timed for the speed guard."""
+        detail.trace(self, a, now, "shadow")
         _t = time.perf_counter()
         try:
             return self._trial(a, now, lc)
@@ -3267,6 +3371,7 @@ class LiveEngine:
             return self._trial_timed(a, now, lc)
         _t = time.perf_counter()
         if self._data_hold(a):                       # 2.33: its own price is suspect or stale right now
+            detail.trace(self, a, now, "data hold")
             return
         ts = now.timestamp()
         key = (a["sym"], a["kind"], None if a["kind"] in detectors.NO_DIRECTION_COOLDOWN else a["direction"])
@@ -3276,7 +3381,9 @@ class LiveEngine:
         if last and ts - last[0] < cool * 60 and a["severity"] <= last[1]:
             if rid and len(last) > 2 and rid != last[2]:
                 self._bench_only(a, rid, now)        # 2.68.1: another Lab rule, same side: still measured on the bench
+            detail.trace(self, a, now, "cooldown")
             return
+        detail.trace(self, a, now, "passed cooldown")
         self.cool[key] = (ts, a["severity"], rid)
         u = self.uni.underlyings.get(a["sym"]) if self.uni else None
         m = self.metrics.get(a["sym"])
@@ -3401,6 +3508,10 @@ class LiveEngine:
                 a["data"]["inplay"] = ipr
         except Exception:
             pass
+        if getattr(self, "_session_worker", False) and a.get("direction") in ("up", "down"):
+            fact = self.feed.book_fact(a.get("sym"))
+            if fact:
+                a["data"]["book"] = fact
         if self.book is not None:                    # 3.86: the stock's order book at the alert (record only)
             try:
                 self._book_alert(a, now)
@@ -3485,6 +3596,13 @@ class LiveEngine:
         except Exception as e:
             if self._every("ta_err", 600, clock_time=False):
                 self.log(f"Technical grade skipped: {e}")
+        if getattr(self, "_trial_grades", ()):
+            try:
+                from . import buyer_trial
+                buyer_trial.capture(self, a, now)
+            except Exception as exc:
+                if self._every("buyer_trial_context", 600, clock_time=False):
+                    self.log(f"Buyer trial missed context: {exc}")
         # stories: alerts on the same symbol within 30 minutes are one developing story
         s = self.stories.get(a["sym"])
         new_story = not s or ts - s["last"] > STORY_GAP_MIN * 60
@@ -3521,7 +3639,9 @@ class LiveEngine:
         _t = self._ep("Tracker and shadow exits", _t)
         main_trade = None
         main_why = "muted" if muted else None           # 3.81: the main account's answer, for the decision log
-        if not muted:
+        if not getattr(self.paper, "allow_entries", True):
+            main_why = None
+        elif not muted:
             try:
                 before = dict(getattr(self.paper, "skipped", None) or {})
                 tid = self.paper.try_open(a, self.state, now)
@@ -3546,6 +3666,12 @@ class LiveEngine:
         if getattr(self, "books", None) is not None:   # 2.49: Best only / 3% a day look at the same alert
             try:
                 book_why = self.books.consider(a, self.state, now, main=main_trade) or {}
+                ranked = getattr(self.books, "ranked", None)
+                if ranked is not None:
+                    # Immediate decisions share the existing write. Queued candidates answer at flush.
+                    why = "muted" if muted else self._guard("GPT candidate", ranked.offer, a, self.charts, now)
+                    if why:
+                        book_why[ranked.id] = why
             except Exception as e:
                 if self._every("books_err", 600, clock_time=False):
                     self.log(f"Extra paper accounts skipped an alert: {e}")
@@ -3687,7 +3813,10 @@ class LiveEngine:
     def risk_for(self, a: dict, now, book=None, capital=None) -> dict:
         """The risk gate on an idea with live option prices, today's paper book and the ban list, right now.
         2.49: book / capital = an extra paper account (live/books.py) judged with its own money and open trades."""
-        book = book or self.paper
+        if book is None:
+            book = self.display_paper() if isinstance(self.paper, PaperSettings) else self.paper
+        if book is None:
+            return {"verdict": "BLOCK", "reasons": ["Paper A unavailable"]}
         opt = dict(a.get("option") or {}) or None
         if opt:
             inst = self.state.get(opt["key"])
@@ -3718,7 +3847,8 @@ class LiveEngine:
         hit = getattr(self, "_coach_cache", None)
         if hit and time.time() - hit[0] < 60:
             return hit[1]
-        rows = self.store.trades(source=self.source, limit=3000) if self.store else []
+        from .books import primary_source
+        rows = self.store.trades(source=primary_source(self.source), limit=3000) if self.store else []
         self._coach_cache = (time.time(), rows)
         return rows
 
@@ -3938,7 +4068,9 @@ class LiveEngine:
         if now.strftime("%H:%M") < warn_at or getattr(self, "_flat_warned", None) == day:
             return
         self._flat_warned = day
-        opens = self.paper.open_trades() if self.paper else []
+        opens = self.paper.open_trades() if self.paper and not isinstance(self.paper, PaperSettings) else []
+        if getattr(getattr(self, "books", None), "entry_only", None):
+            opens = [t for bk in self.books.books.values() for t in bk.open_trades()]
         desk_open = []
         try:
             desk_open = [t for t in self.desk.view()["today"] if t["status"] == "open"]
@@ -4133,7 +4265,8 @@ class LiveEngine:
         if kind == "pre":
             facts = briefs.premarket_facts(self.context.view(), self._last_levels())
         else:
-            ps = self.paper.summary(self.state) if self.paper else {}
+            shown = self.display_paper()
+            ps = shown.summary(self.state) if shown else {}
             facts = briefs.postmarket_facts(self._indices(), self.regimes.get("NIFTY"),
                                             outcomes(self.store, self.source, day=day), ps, self._movers(),
                                             [a for a in self.alerts_mem if a["day"] == day])
@@ -4185,7 +4318,9 @@ class LiveEngine:
 
     def _review_due(self, now: dt.datetime, source: str) -> bool:
         """3.05: once a market day after the close (rules/paper_books.json review.at); never for a practice source."""
-        from .books import review_cfg
+        from .books import active_names, review_cfg
+        if active_names(source):
+            return False  # the legacy scorecard compared every account against Main
         today = now.date().isoformat()
         if now.strftime("%H:%M") < str(review_cfg()["at"]) or is_practice(source) or not SESSION.session(now.date()):
             return False
@@ -4197,6 +4332,8 @@ class LiveEngine:
     def accounts_review(self, day: str | None = None) -> list:
         from . import books as B
         day = day or self.clock.now().date().isoformat()
+        if B.active_names(self._real_source()):
+            return []
         rows = B.scorecard(self.store, self._real_source(), day)
         new = B.apply_review(self.data_dir, rows, day, log=self.log)
         if new and getattr(self, "books", None) is not None and self.paper:
@@ -4720,6 +4857,7 @@ class LiveEngine:
                     new += self._dhan_news()
                     if new and self.running and self.recorder is not None:      # 2.31 data vault: every headline
                         try:
+                            tape.emit(self, "news", list(new))
                             self.recorder.news(new, time.time())
                         except Exception:
                             pass
@@ -4811,6 +4949,13 @@ class LiveEngine:
         g.pop("profile", None)
         return {**{k: v for k, v in m.items() if k not in ("opt", "gex")}, "opt": o, "gex": g or None}
 
+    def display_paper(self):
+        """Use the entry account for both the sidebar and Live. Never substitute main if A is unavailable."""
+        if not self.paper or (is_practice(self.source) and not isinstance(self.paper, PaperSettings)):
+            return self.paper
+        group = getattr(self, "books", None)
+        return group.books.get(group.entry_only) if group else None
+
     def snapshot(self, since_id=0) -> dict:
         now = self.clock.now()
         feed = None
@@ -4831,14 +4976,15 @@ class LiveEngine:
                     pass
         new = [a for a in self.alerts_mem if a["id"] > since_id][:100]
         ps = None
-        if self.paper:                                   # 2.72: at most once a second (every open page asks every second)
+        shown = self.display_paper()
+        if shown:                                       # 2.72: at most once a second (every open page asks every second)
             from .paper import VER as _PV
             memo = getattr(self, "_snap_ps", None)
-            if memo and memo[0] == _PV[0] and time.time() - memo[1] < 1.0:
+            if memo and memo[0] == (_PV[0], shown.source) and time.time() - memo[1] < 1.0:
                 ps = memo[2]
             else:
-                ps = self.paper.summary(self.state)
-                self._snap_ps = (_PV[0], time.time(), ps)
+                ps = shown.summary(self.state)
+                self._snap_ps = ((_PV[0], shown.source), time.time(), ps)
         cv = self.context.view()
         rp = None
         if self.source == "replay" and self.replay:      # 2.76: which day, how fast, how far

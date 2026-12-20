@@ -40,6 +40,8 @@ from pathlib import Path
 
 import numpy as np
 
+from lab import replay_audit
+
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules" / "replay_lab.json"
 DIR, OUT, IDEAS = "replay_lab", "replay_lab.json", "replay_ideas.json"
@@ -48,7 +50,7 @@ DEFAULT = {"on": True, "per_night": 2, "per_weekend_night": 6, "speed": 30, "sto
            "keep_snapshots": 40, "keep_work": False, "min_days": 3, "min_pattern_days": 2,
            "pattern_keys": ["size", "gap"], "gap_edges": [-0.6, -0.2, 0.2, 0.6], "vix_edges": [14, 17],
            "trim_tables": ["alerts", "outcomes", "paper", "strat_trades", "plan_outcomes", "trial_alerts", "nextcandle",
-                           "candlecast", "line_touches", "mind_reads"],
+                           "candlecast", "line_touches", "mind_reads", "decisions"],
            "snapshot": [], "ai_ideas": 5, "ai_keep": 200, "luck_min_days": 5, "luck_p": 0.05,
            "fidelity_min_match_pct": 90, "fidelity_max_pnl_gap_pct": 15, "redo_before_version": "3.77"}   # 3.77: the day's fidelity bar (bullets)
 
@@ -78,19 +80,55 @@ def done_days(data_dir) -> dict:
     return out
 
 
+def _local_time(now):
+    if now is None:
+        return dt.datetime.now(IST)
+    return now.astimezone(IST) if now.tzinfo else now.replace(tzinfo=IST)
+
+
+def _ready_today(data_dir, now, c):
+    """The recorder removes its SQLite file only after the final Parquet merges succeed."""
+    from live import replay as RP, session
+    if not c.get("same_day"):
+        return False
+    ses = session.session(now.date())
+    if not ses or ses["kind"] != "regular" or now < ses["record_until"]:
+        return False
+    day = now.date().isoformat()
+    folder = Path(data_dir) / "recordings"
+    writing = folder / f"upstox_{day}.sqlite"
+    if writing.exists():
+        return False
+    try:
+        import pyarrow.parquet as pq
+        for part in RP.PARTS:
+            path = folder / f"upstox_{day}_{part}.parquet"
+            if not path.is_file() or not pq.read_metadata(path).num_rows:
+                return False
+    except (OSError, ValueError):
+        return False
+    return not writing.exists()
+
+
 def pending(data_dir, c: dict | None = None, today: dt.date | None = None) -> list:
-    """Replayable days not done yet: the unseen ones (with a snapshot) newest first, then the rest oldest first.
-    3.77: a saved result from an older app version - or one without its fidelity key - is NOT done: the day is
-    replayed again with the current code (its old file is stashed first, run_day)."""
+    """Today's final recording first, then snapshot days newest first, then rehearsals oldest first.
+    A date without a clock keeps the historical, strictly-before-date query."""
     from live import replay as RP, snapshots as SN
-    today = today or dt.datetime.now(IST).date()
+    from lab import histwin
+    now = _local_time(today) if today is None or isinstance(today, dt.datetime) else None
+    today = now.date() if now else today
     c = c or cfg()
-    done = {d: r for d, r in done_days(data_dir).items()
-            if "trades" in r and _done_enough(r, c)}                  # 3.70: a day without its trades again once
-    days = [d["day"] for d in RP.days(data_dir, today) if d["day"] not in done and d["day"] < today.isoformat()]
+    done = {d for d, r in done_days(data_dir).items() if "trades" in r and _done_enough(r, c)}
+    since, key = histwin.since().isoformat(), today.isoformat()
+    days = [r["day"] for r in RP.days(data_dir, today) if since <= r["day"] <= key and r["day"] not in done]
+    first = []
+    if key in days:
+        days.remove(key)
+        if now and _ready_today(data_dir, now, c):
+            first.append(key)
     snap = sorted([d for d in days if SN.has(data_dir, d)], reverse=True)
     rest = sorted(d for d in days if d not in snap)
-    return snap + rest
+    return first + snap + rest
 
 
 def _vparts(v) -> tuple:
@@ -155,6 +193,25 @@ def copy_live_inplay(data_dir, day: str, target: Path, c: dict | None = None) ->
     return True
 
 
+def copy_openings(data_dir, day, target):
+    """Only the earlier first-15 ranges. size_today reads them under the replay source."""
+    from lab import histwin
+    from live import openfacts
+    since = histwin.since().isoformat()
+    lookback = int(openfacts.cfg()["lookback"])
+    paths = sorted((Path(data_dir) / openfacts.DIR).glob("upstox_????-??-??.json"))
+    out = Path(target) / openfacts.DIR
+    out.mkdir(parents=True, exist_ok=True)
+    for path in [p for p in paths if since <= p.stem[7:] < day][-lookback:]:
+        try:
+            rows = json.loads(path.read_text())["syms"]
+            prior = {k: {"r15": v["r15"]} for k, v in rows.items() if "r15" in v}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            # Keep this date in the lookback just like the live reader, without inventing a range.
+            prior = {}
+        (out / ("replay_" + path.name[7:])).write_text(json.dumps({"syms": prior}))
+
+
 def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
     """The day's own folder: the replay tool's copy, then that day and later cut from the copy of live.db, then the
     morning's snapshot over today's model files."""
@@ -167,18 +224,24 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
         shutil.rmtree(work, ignore_errors=True)
     RC._prepare(Path(data_dir), work)
     copy_live_inplay(data_dir, day, work / "data", c)
+    from live import books
+    if books.replay_accounts(day):
+        copy_openings(data_dir, day, work / "data")
     db = work / "data" / "live.db"
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row
-    live_paper = []
+    live_evidence = replay_audit.evidence(con, day, "upstox")
+    live_error = None
     try:
         # 3.77: the LIVE day's five paper accounts (the fidelity's "what actually happened"), read before the trim below
         # wipes this day's rows - the replay must not see them. Never the real live.db, only this cut copy.
+        extra = ", entry, exit, lot, lots" if c.get("session_worker") else ""
         live_paper = [dict(r) for r in con.execute(
-            "SELECT source, sym, side, dir, entry_ts, exit_ts, net, reason, status FROM paper "
+            f"SELECT source, sym, side, dir, entry_ts, exit_ts, net, reason, status, alert_id, opt_key, label, kind{extra} FROM paper "
             "WHERE day=? AND source LIKE 'upstox%' AND net IS NOT NULL ORDER BY entry_ts", (day,))]
-    except Exception:
+    except Exception as exc:
         live_paper = []
+        live_error = f"Live trades unavailable: {exc}"
     cut = {}
     try:
         for t in c.get("trim_tables") or []:
@@ -201,7 +264,7 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
                 f.unlink()
     return {"unseen": bool(files), "models": f"the snapshot of {day} morning ({len(files)} files)" if files
             else "today's models (rehearsal: not a fair test)", "cut_rows": int(sum(cut.values())),
-            "live_paper": live_paper}
+            "live_paper": live_paper, "_evidence": live_evidence, "_live_error": live_error}
 
 
 def _bucket(x, edges, names):
@@ -286,9 +349,9 @@ def _acct_of(source: str) -> str:
     return source.split("#", 1)[1] if "#" in source else "main"
 
 
-def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
+def fidelity(live_rows: list, replay_rows: list, c: dict | None = None, *, evidence=None) -> dict:
     """3.77 (Mandeep, 15 Dec 2026, 1d): does a replayed day reproduce the LIVE day, on its five paper accounts?
-    Trade by trade: same account, symbol and direction, entry within 2 minutes, greedy earliest-first (the Phase 1
+    Trade by trade: same account, symbol, option side and buy/sell direction, entry within 2 minutes, greedy earliest-first (the Phase 1
     matcher, which he accepted). The MATCH counts every live trade, voids included - a voided fill still happened live
     and a faithful replay still takes it. The P&L gap is the money the app actually counts: a void live trade and the
     replay twin that matched it are left out of it (as with live/badfill.py, a void drops out of every money figure),
@@ -305,6 +368,8 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
     replay = [r for r in (replay_rows or []) if _acct_of(r.get("source", "")) != "main"]
     accounts = sorted({_acct_of(r["source"]) for r in live} | {_acct_of(r["source"]) for r in replay})
     per, matched, void_live = {}, 0, 0
+    unpaired = []
+    contract_changes = 0
     twin = set()                                   # global replay index of a trade that matched a VOID live trade
     for a in accounts:
         L = [r for r in live if _acct_of(r["source"]) == a]
@@ -317,13 +382,20 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
             # j: the trade's position in THIS account's replay list (what used[] indexes); g: its global position
             # in the whole day's replay (what the void-twin set indexes). A wrong mix of the two is an IndexError.
             cand = [j for j, (g, r) in enumerate(R) if not used[j] and r["sym"] == l["sym"] and r["dir"] == l["dir"]
+                    and r.get("side") == l.get("side")  # dir=1 means buy for BOTH calls and puts
                     and abs(float(r["entry_ts"]) - float(l["entry_ts"])) <= m_s]
             if cand:
                 best = min(cand, key=lambda j: abs(float(R[j][1]["entry_ts"]) - float(l["entry_ts"])))
                 used[best] = True
                 n += 1
+                rk = R[best][1].get("opt_key")
+                if rk and l.get("opt_key") and rk != l["opt_key"]:
+                    contract_changes += 1
                 if _void(l):
                     twin.add(R[best][0])
+            else:
+                unpaired.append(("live", a, l))
+        unpaired.extend(("replay", a, r) for j, (_, r) in enumerate(R) if not used[j])
         matched += n
         per[a] = {"live": len(L), "replay": len(R), "matched": n}
     live_money = [r for r in live if not _void(r)]
@@ -334,7 +406,7 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
     gap = abs(rep_net - live_net)
     lr = 100.0 * matched / len(live) if live else None
     rp = 100.0 * matched / len(replay) if replay else None
-    both = min(lr, rp) if live and replay else None
+    both = min(lr, rp) if live and replay else (0.0 if live or replay else None)
     min_match, max_gap = float(c.get("fidelity_min_match_pct", 90)), float(c.get("fidelity_max_pnl_gap_pct", 15))
     gap_pct = 100.0 * gap / total_abs if total_abs else (0.0 if gap == 0 else 100.0)
     out = {"live_trades": len(live), "replay_trades": len(replay), "matched": matched, "void_live": void_live,
@@ -346,27 +418,61 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None) -> dict:
            "total_abs_pnl": int(round(total_abs)), "per_account": per,
            "min_match_pct": min_match, "max_gap_pct": max_gap,
            "pass": bool(both is not None and both >= min_match and gap_pct <= max_gap)}
+    out["contract_changes"] = contract_changes
+    out["side_checked"] = True
+    if evidence is not None:
+        try:
+            out["diagnosis"] = replay_audit.diagnose(unpaired, *evidence, m_s,
+                                                      len(unpaired) if c.get("scan_replay") else 8)
+        except Exception as exc:
+            out["diagnosis"] = {"errors": [f"Comparison failed: {exc}"]}
     return out
 
 
 def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, deadline: dt.datetime | None = None) -> dict | None:
     data_dir = Path(data_dir)
-    work_root = data_dir / DIR / "work"
+    folder = data_dir / DIR
+    if c.get("scan_replay"):
+        # Experimental runs must never replace a nightly score or enter the strategy picker.
+        import tempfile
+        scans = folder / "scan"
+        scans.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix="run-", dir=scans))
+        log(f"Offline scan report: {folder / day}.json")
+    work_root = folder / "work"
     work = work_root / day
     t0 = time.time()
     prev = None                                             # 3.78: the day file's fidelity_tries (how many times scoring has failed)
-    pf = data_dir / DIR / f"{day}.json"
+    pf = folder / f"{day}.json"
     if pf.exists():
         try:
             prev = json.loads(pf.read_text())
         except Exception:
             prev = None
-    _stash_old_result(data_dir, day, c)                             # 3.77: a redo moves the stale result first (kept, not deleted)
+    if not c.get("scan_replay"):
+        _stash_old_result(data_dir, day, c)
+    if c.get("session_worker"):
+        from lab import sessionreview
+        if not c.get("scan_replay"):
+            raise ValueError("Recorded session requires an isolated replay")
+        sessionreview.manifest(data_dir / "session_tape" / day)
     prep = prepare(data_dir, day, work, c)
+    # The live answers stay in the parent process. They never enter the worker or saved JSON.
+    live_evidence = prep.pop("_evidence", {})
+    live_error = prep.pop("_live_error", None)
     cmd = [sys.executable, str(ROOT / "tools" / "replay_check.py"), "--one", day, "--out", str(work_root),
-           "--speed", str(int(c.get("speed", 30)))]
+           "--speed", str(int(c.get("speed", 30))), "--dated-accounts"]
+    if c.get("scan_replay"):
+        cmd.append("--scan-replay")
+    if c.get("session_worker"):
+        sessionreview.stage(data_dir, work, day)
+        cmd.append("--session-worker")
+    options = {}
+    if c.get("session_worker"):
+        import os
+        options["env"] = dict(os.environ, PYTHONHASHSEED="0")
     with open(work / "replay.log", "w") as lg:
-        p = subprocess.Popen(cmd, stdout=lg, stderr=subprocess.STDOUT, cwd=str(ROOT))
+        p = subprocess.Popen(cmd, stdout=lg, stderr=subprocess.STDOUT, cwd=str(ROOT), **options)
         while p.poll() is None:
             time.sleep(5)
             late = deadline is not None and dt.datetime.now(IST) >= deadline
@@ -383,8 +489,13 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         log(f"Replay Lab: {day} failed (see {work / 'replay.log'})")
         return None
     rr = json.loads(res_f.read_text())
+    from live import books
+    policy = books.cfg()
+    start = (policy.get("portfolio") or {}).get("valid_from")
+    dated = bool(policy.get("entry_only") and start and day >= start)
     try:
-        trades, br = trades_of(work / "data" / "live.db", data_dir, day)
+        # The old exit picker only understands A-E. Never score just A as the whole new portfolio.
+        trades, br = ([], {}) if dated else trades_of(work / "data" / "live.db", data_dir, day)
     except Exception as e:
         trades, br = [], {}
         log(f"Replay Lab: {day} branches not read: {e}")
@@ -398,14 +509,56 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         a["net"] += float(t.get("net") or 0)
     alerts = 0
     try:
-        con = sqlite3.connect(work / "data" / "live.db")
-        alerts = con.execute("SELECT COUNT(*) FROM alerts WHERE source='replay' AND day=?", (day,)).fetchone()[0]
-        con.close()
-    except Exception:
-        pass
+        from contextlib import closing
+        with closing(sqlite3.connect((work / "data" / "live.db").resolve().as_uri()+"?mode=ro", uri=True)) as con:
+            alerts = con.execute("SELECT COUNT(*) FROM alerts WHERE source='replay' AND day=?", (day,)).fetchone()[0]
+            replay_evidence = replay_audit.evidence(con, day, "replay")
+    except Exception as exc:
+        replay_evidence = {"error": f"Replay alerts unavailable: {exc}"}
     try:
+        if c.get("session_worker") and not rr.get("recorded_inputs"):
+            raise ValueError("Missing worker confirmation")
+        if live_error:
+            raise ValueError(live_error)
+        if rr.get("status") not in ("closed", "done"):
+            raise ValueError(f"Replay incomplete ({rr.get('status')})")
         fid = fidelity(prep.get("live_paper") or [],
-                       [t for t in rr.get("paper") or [] if t.get("net") is not None], c)
+                       [t for t in rr.get("paper") or [] if t.get("net") is not None], c,
+                       evidence=(live_evidence, replay_evidence))
+        try:
+            fid["coverage"] = replay_audit.coverage(data_dir, day)
+        except Exception as exc:
+            fid["coverage"] = {"error": f"Recording check failed: {exc}"}
+        if fid["coverage"].get("missing") or fid["coverage"].get("error"):
+            fid["pass"] = False
+        if dated:
+            try:
+                same = replay_audit.account_match(day, books.replay_accounts(day), rr, live_evidence,
+                                                  replay_evidence, prep["live_paper"], rr.get("paper") or [])
+            except (KeyError, ValueError, TypeError) as exc:
+                log(f"Replay Lab: account registry unavailable: {exc}")
+                same = False
+            fid["policy_mismatch"] = not same
+            fid["account_policy"] = rr.get("account_policy")
+            fid["rehearsal"] = not prep.get("unseen")
+            if not same or fid["rehearsal"]:
+                fid["pass"] = False
+        if c.get("session_worker"):
+            fid.update(sessionreview.compare_alerts(live_evidence, replay_evidence))
+            fid["analysis"] = sessionreview.compare_analysis(data_dir, day, rr["analysis_checks"], rr.get("detail_checks"))
+            full = fid["analysis"].get("full")
+            if full and not (full["live"] == full["replay"] == full["exact"]):
+                fid["pass"] = False
+            fid["fills"] = sessionreview.compare_fills(prep["live_paper"], rr.get("paper") or [])
+            fid["entry_gate"] = fid["pass"]
+            for field in ("directional_alerts", "analysis", "decisions", "fills"):
+                comp = fid[field]
+                if not (comp["live"] == comp["replay"] == comp["exact"]):
+                    fid["pass"] = False
+        for message in fid.get("diagnosis", {}).get("errors", []):
+            log(f"Replay Lab: {day} {message}")
+        if fid["coverage"].get("error"):
+            log(f"Replay Lab: {day} {fid['coverage']['error']}")
     except Exception as e:
         # 3.77: a replay takes tens of minutes - a scoring bug must never lose the day. The day is saved with
         # its fidelity marked as an error (the summary skips it; 3.78: one retry via fidelity_tries, then done).
@@ -413,6 +566,10 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
     out = {"day": day, "version": _version(), "at": time.time(), "seconds": int(time.time() - t0), "status": rr.get("status"),
            **prep, "fidelity": fid, "alerts": int(alerts), "accounts": {k: {"trades": v["trades"], "net": round(v["net"])} for k, v in acc.items()},
            "branches": br, "pattern": day_pattern(data_dir, day, c=c), "trades": trades}
+    if c.get("scan_replay"):
+        out["scan_steps"] = rr.get("scan_steps")
+    if c.get("session_worker"):
+        out["session_setups"] = sessionreview.summarize(rr.get("paper") or [])
     if isinstance(fid, dict) and fid.get("error"):
         # 3.78: the fidelity could not be scored - this is scoring try N. _done_enough allows one retry: while the
         # count is under 2 the day is replayed again (a fix may re-score it); after the 2nd failure it counts as
@@ -421,8 +578,8 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         log(f"Replay Lab: {day} fidelity not scored (try {out['fidelity_tries']}); "
             + ("it counts as done after this failure" if out["fidelity_tries"] >= 2
                else "it will be replayed once more to re-score it"))
-    (data_dir / DIR).mkdir(parents=True, exist_ok=True)
-    (data_dir / DIR / f"{day}.json").write_text(json.dumps(out))
+    folder.mkdir(parents=True, exist_ok=True)
+    pf.write_text(json.dumps(out))
     if not c.get("keep_work"):
         shutil.rmtree(work, ignore_errors=True)
     return out
@@ -582,20 +739,38 @@ def build_summary(data_dir, c: dict | None = None) -> dict:
         stacks = load_stacks(data_dir, c)
     except Exception:
         stacks = []
-    out = summarise(done_days(data_dir), c, stacks)
+    days = done_days(data_dir)
+    out = summarise(days, c, stacks)
+    # Keep days without priced branches out of picker/stack training, but count their unmatched trades.
+    extra = [{"day": d, "fidelity": r["fidelity"], "fidelity_tries": r.get("fidelity_tries")}
+             for d, r in sorted(days.items(), reverse=True)
+             if not (r.get("branches") or {}).get("_all") and r.get("fidelity")]
+    out["fidelity_only"] = extra[:60]
     out["stack_errors"] = [{"id": st["id"], "by": st["by"], "why": st["error"]} for st in stacks if st.get("error")]
     out["ai"] = {"asks": load_ideas(data_dir)["asks"][-5:][::-1], "ideas": sum(1 for st in stacks if st["by"] == "AI")}
-    fids = [(r.get("fidelity") or {}) for r in out["rows"]]
-    fids = [f for f in fids if f.get("live_trades")]                # 3.77: the fidelity so far (None before 3.77: skipped)
-    unscored = sum(1 for r in out["rows"] if (r.get("fidelity") or {}).get("error"))   # 3.78: a day whose scoring failed
+    # Older experiments remain visible but cannot dilute the fresh paper cohort.
+    from lab import histwin
+    from live import books
+    since = max(histwin.since().isoformat(), (books.cfg().get("five") or {}).get("since") or "")
+    scored = [r.get("fidelity") or {} for d, r in days.items() if d >= since]
+    unscored = sum(bool(f.get("error")) for f in scored)
+    fids = [f for f in scored if not f.get("error") and (f.get("live_trades") or f.get("replay_trades"))]
     if fids:
+        current = [f for f in fids if "account_policy" in f]
+        comparable = [f for f in current if f.get("account_policy") and not f.get("policy_mismatch")
+                      and not f.get("rehearsal") and (f.get("coverage") or {}).get("missing") == 0
+                      and not f["coverage"].get("error")]
         out["fidelity"] = {
+            "dated": {"days": len(current), "eligible": len(comparable),
+                      "passed": sum(bool(f.get("pass")) for f in comparable),
+                      "match": round(float(np.mean([f["both_ways_pct"] for f in comparable])), 1)
+                      if comparable else None},
             "days": len(fids),
             "pass_days": sum(1 for f in fids if f.get("pass")),
-            "avg_both_pct": round(float(np.mean([f["both_ways_pct"] for f in fids if f.get("both_ways_pct") is not None])), 1),
+            "avg_both_pct": round(float(np.mean([f.get("both_ways_pct") or 0.0 for f in fids])), 1),
             "avg_gap_pct": round(float(np.mean([f["pnl_gap_pct"] for f in fids])), 1),
             "min_match_pct": fids[0].get("min_match_pct"), "max_gap_pct": fids[0].get("max_gap_pct"),
-            "unscored_days": unscored,
+            "unscored_days": unscored, "legacy_days": sum(not f.get("side_checked") for f in fids),
         }
     else:
         out["fidelity"] = {"days": 0, "unscored_days": unscored}
@@ -603,7 +778,11 @@ def build_summary(data_dir, c: dict | None = None) -> dict:
         out["waiting"] = pending(data_dir, c)
     except Exception:
         out["waiting"] = []
-    (Path(data_dir) / OUT).write_text(json.dumps(out))
+    # The API may read this while a later queued day is still running.
+    target = Path(data_dir) / OUT
+    temp = target.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(out))
+    temp.replace(target)
     return out
 
 
@@ -734,9 +913,20 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     c = cfg()
     if not c.get("on", True):
         return {"ok": False, "why": "switched off (rules/replay_lab.json)"}
-    now = now or dt.datetime.now(IST)
+    now = _local_time(now)
     deadline = _deadline(now, c)
-    todo = list(days) if days else pending(data_dir, c, now.date())
+    if days is None and (Path(data_dir) / "session_tape").is_dir():
+        try:
+            from lab import sessionreview
+            sessionreview.run(data_dir, now, deadline, should_stop, log)
+        except Exception as exc:
+            log(f"Session review paused ({type(exc).__name__}). Existing Replay Lab continues.")
+    if days:
+        from lab import histwin
+        since, key = histwin.since().isoformat(), now.date().isoformat()
+        todo = [d for d in dict.fromkeys(days) if since <= d < key or (d == key and _ready_today(data_dir, now, c))]
+    else:
+        todo = pending(data_dir, c, now)
     weekend = now.weekday() >= 4                     # Friday to Sunday nights: the next session is days away
     quota = int(c["per_weekend_night" if weekend else "per_night"])
     done = 0
@@ -756,8 +946,19 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
             fid = (f" · fidelity {f['matched']}/{f['live_trades']} live reproduced ({f['live_reproduced_pct']}%), "
                    f"gap {f['pnl_gap_pct']}% ({'pass' if f.get('pass') else 'below the bar'})"
                    if f.get("live_trades") else " · fidelity: the live day traded nothing")
-            log(f"Replay Lab: {day} done in {r['seconds'] // 60} min, {r['alerts']} alerts, five accounts own exits "
-                f"Rs{a.get('actual', 0):,} ({'unseen' if r['unseen'] else 'rehearsal'}){fid}")
+            if f.get("error"):
+                fid = f" · fidelity error: {f['error']}"
+            elif f.get("policy_mismatch"):
+                fid += " · different paper account rules"
+            if f.get("account_policy"):
+                total = sum(row["net"] for row in r["accounts"].values())
+                label = "A/F/GPT"
+            else:
+                total, label = a.get("actual", 0), "five accounts"
+            log(f"Replay Lab: {day} done in {r['seconds'] // 60} min, {r['alerts']} alerts, {label} own exits "
+                f"Rs{total:,} ({'unseen' if r['unseen'] else 'rehearsal'}){fid}")
+            if day == now.date().isoformat() and i + 1 < min(quota, len(todo)):
+                build_summary(data_dir, c)
     s = build_summary(data_dir, c)
     return {"ok": True, "done": done, "days": s["days"], "waiting": len(s.get("waiting") or [])}
 

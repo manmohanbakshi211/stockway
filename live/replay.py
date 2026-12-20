@@ -34,7 +34,7 @@ PARTS = ("minutes", "bars", "chains")
 MAX_WAIT_S = 8.0                   # a replay minute waits at most this long (real seconds) for one analysis pass
 COLS = ("ltp", "vol", "oi", "iv", "bid", "ask", "tbq", "tsq", "cvd")
 STORE_TABLES = ("alerts", "paper", "outcomes", "strat_trades", "plan_outcomes", "trial_alerts", "nextcandle",
-                "candlecast", "line_touches", "mind_reads")
+                "candlecast", "line_touches", "mind_reads", "decisions")
 
 
 def _rec_dir(data_dir) -> Path:
@@ -118,8 +118,9 @@ def prepare_store(store, day: str, data_dir=None, log=print) -> dict:
 class Recording:
     """One recorded day as arrays (a full day of ~3,400 instruments is about 100 MB)."""
 
-    def __init__(self, data_dir, day: str, daily: dict | None = None, log=print):
+    def __init__(self, data_dir, day: str, daily: dict | None = None, log=print, *, scan_replay=False):
         import pandas as pd
+        self.scan_replay = scan_replay
         self.data_dir, self.day, self.log = Path(data_dir), day, log
         self.d = dt.date.fromisoformat(day)
         self.daily = daily or {}
@@ -324,6 +325,9 @@ class Recording:
                 # negative trade-count step. A known minute always has 0 <= buy, sell and buy + sell = dv.
                 eps = 1e-6
                 known = (dv > 0) & (buy >= -eps) & (sell >= -eps) & (nt >= 0) & ~np.isnan(dv)
+                if self.scan_replay:
+                    # A cumulative change across a hole cannot be attributed to one minute.
+                    known[1:] &= np.diff(ts) == 60
                 buy = np.clip(buy, 0, None)
                 sell = np.clip(sell, 0, None)
                 if self.m_ntrd is None:
@@ -754,7 +758,14 @@ class RecordingFeed:
         if hi > lo:                                            # options only the full chains recorded
             part = self.rec.c.iloc[lo:hi]
             for r in part.itertuples(index=False):
-                if r.key in subs and r.key not in self.rec.m_by_key and _f(r.ltp):
+                if r.key not in subs:
+                    continue
+                idx = self.rec.m_by_key.get(r.key)
+                # An option added later in the session must not suppress an earlier chain quote.
+                # Once minute quotes start, retain their priority (including ties in this batch).
+                if idx is not None and (not self.rec.scan_replay or self.rec.m_ts[idx[0]] <= t1):
+                    continue
+                if _f(r.ltp):
                     t = {"key": r.key, "ltp": _f(r.ltp), "vol": _f(r.vol), "oi": _f(r.oi), "iv": _f(r.iv), "bid": _f(r.bid),
                          "ask": _f(r.ask), "delta": _f(r.delta), "ltt": ltt}
                     out.append({k: v for k, v in t.items() if v is not None})
@@ -778,6 +789,17 @@ class RecordingFeed:
             self.waits += 1
             self.stop_flag.wait(0.05)
 
+    def _deliver(self, t0, t1):
+        self.clock.set(t1)
+        ticks = self.ticks(t0, t1)
+        if ticks:
+            self.msgs += 1
+            self.last_msg = time.time()
+            self.on_ticks(ticks)
+        ns = self.news(t0, t1)
+        if ns and self.on_news:
+            self.on_news(ns)
+
     def _run(self):
         self.connected = True
         self.on_status(f"Replay feed running: {self.rec.day} at {self.clock.speed:g}x")
@@ -794,17 +816,117 @@ class RecordingFeed:
                 self._wait_gate(n0)
                 n0 = self.gate()
             last_min = int(t1 // 60)
-            self.clock.set(t1)
             try:
-                ticks = self.ticks(t0, t1)
-                if ticks:
-                    self.msgs += 1
-                    self.last_msg = time.time()
-                    self.on_ticks(ticks)
-                ns = self.news(t0, t1)
-                if ns and self.on_news:
-                    self.on_news(ns)
+                self._deliver(t0, t1)
             except Exception as e:
                 self.on_status(f"Replay step at {self.clock.now():%H:%M:%S} skipped: {e}")
             self.stop_flag.wait(STEP_S / max(0.1, self.clock.speed))
         self.connected = False
+
+
+class ScanFeed(RecordingFeed):
+    """Offline experiment. Each reconstructed OHLC point gets a complete, stationary scan.
+
+    Send intervening quotes and news in their usual five-second batches. No wall-clock
+    sleeps or competing price thread. Intraminute prices remain estimates, never real ticks.
+    """
+
+    def start(self):
+        self.connected = True
+        self.scans = 0
+        self.on_status(f"Replay scan experiment: {self.rec.day}")
+
+    def stop(self):
+        super().stop()
+        self.connected = False
+
+    def advance(self):
+        if self.stop_flag.is_set() or self.done:
+            return False
+        t = self.clock.ts()
+        if not self.scans:
+            self._deliver(t - 1, t)
+        else:
+            until = min(t + 15, self.rec.close_ts)
+            while t < until:
+                end = min(t + STEP_S, until)
+                self._deliver(t, end)
+                t = end
+        self.done = self.clock.ts() >= self.rec.close_ts
+        if not self.done:
+            self.scans += 1
+        return True
+
+
+class SessionFeed(ScanFeed):
+    """Drive a lab worker from applied market batches and the recorded scanner boundaries only."""
+    def __init__(self, *args, engine, **kwargs):
+        super().__init__(*args, **kwargs)
+        from . import tape
+        self.e = engine
+        self.books = {}
+        folder = Path(engine.data_dir) / "session_tape" / self.rec.day / "worker"
+        self.events = tape.records(folder / "inputs.swz")
+        times = folder / "pulse.json"
+        self.pulse_times = set(json.loads(times.read_text())) if times.is_file() else None
+        self.last_seq = 0
+
+    def advance(self):
+        if self.stop_flag.is_set() or self.done:
+            return False
+        from . import tape
+        e = self.e
+        for seq, ts, kind, data in self.events:
+            if seq <= self.last_seq or kind not in tape.INPUT:
+                raise ValueError("Invalid session event")
+            self.last_seq = seq
+            # Ordering comes from the state lock. The scanner time is the timestamp live used.
+            self.clock.t = float(ts)
+            if kind == "scan":
+                self.market_open = (data["open"] if data is not None
+                                    else getattr(self.rec, "open_ts", 0) <= ts < self.rec.close_ts)
+                self.done = data["ended"] if data is not None else ts >= self.rec.close_ts
+                if not self.done:
+                    self.scans += 1
+                return True
+            if kind == "applied":
+                self.msgs += 1
+                self.last_msg = time.time()
+                self.on_ticks(data)
+            elif kind == "baseline":
+                e.state.set_baselines(data)
+            elif kind == "daily":
+                e.daily = data
+                e.avg_vol = {s: d.get("avg_vol") for s, d in data.items() if isinstance(d, dict) and d.get("avg_vol")}
+            elif kind == "chain":
+                data["oi"] = {float(k): v for k, v in data["oi"].items()}
+                e._cache_chain(data, dt.date.fromisoformat(data["expiry"]))
+            elif kind == "depth":
+                sym, levels, side, rows = data
+                book = self.books.setdefault((sym, levels), {"bid": [], "ask": []})
+                book[side], book["ts"] = rows, ts
+            elif kind == "fast":
+                e._fast_exits(self.clock.now())
+            elif kind == "initial_news":
+                e.news.items = data
+            elif kind == "news":
+                self.on_news(data)
+            elif kind == "context":
+                if "world" in data:
+                    e.world.rows = data["world"]
+                    if e.gift:
+                        e.gift.row = data.get("gift")
+                for field, value in data.get("nse", {}).items():
+                    if field in tape.CONTEXT:
+                        setattr(e.context, field, value)
+        raise ValueError("Recorded scan stream ended before the closing scan")
+
+    def book_fact(self, sym):
+        from .book import cfg
+        from .dhandepth import stats
+        for levels in (200, 20):
+            b = self.books.get((sym, levels))
+            if b and 0 <= self.clock.ts() - b["ts"] <= cfg()["fresh_s"]:
+                v = stats(b["bid"], b["ask"])
+                if v:
+                    return dict(v, levels=levels, age_s=round(self.clock.ts() - b["ts"], 1))

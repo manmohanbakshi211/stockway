@@ -25,6 +25,8 @@ every error text.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import json
 import multiprocessing as mp
 import os
@@ -73,7 +75,7 @@ def sub_messages(code: int, items: list) -> list:
 
 # ----------------------------------------------------------------------------------------------- the feed process
 def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: int, url_fmt: str | None,
-           batch_s: float = 0.05):
+           batch_s: float = 0.05, record=False):
     """Its own process: n_conn websockets, (re)subscriptions, decoding. Decoded packets go to the app through out_conn,
     gathered for batch_s (Dhan sends about one instrument a message: one pipe message each would cost the app more
     than the prices themselves)."""
@@ -88,6 +90,7 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
     where: dict = {}                                     # (seg, sid) -> connection index
     lock, out_lock = threading.Lock(), threading.Lock()
     buf: list = []
+    frames = []
     buf_lock = threading.Lock()
 
     def post(kind, payload):
@@ -170,10 +173,11 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
         while not st["stop"]:
             time.sleep(batch_s)
             with buf_lock:
-                if not buf:
+                if not buf and not frames:
                     continue
                 out, buf[:] = list(buf), []
-            post("pk", (time.time(), out))
+                packets, frames[:] = list(frames), []
+            post("pk", (time.time(), out, packets))
     threading.Thread(target=flusher, daemon=True, name="dhan-feed-flush").start()
 
     def run(c):
@@ -197,9 +201,12 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
             def on_message(ws, msg):
                 if not isinstance(msg, (bytes, bytearray)):
                     return
+                received = time.time() if record else None
                 try:
                     pk = parse(bytes(msg))
                 except Exception as e:
+                    if record:
+                        post("wire", (received, bytes(msg)))
                     post("status", f"Dhan feed: bad message: {e}")
                     return
                 c["last"] = time.time()
@@ -218,9 +225,11 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                             pass
                         continue
                     out.append(p)
-                if out:
+                if out or record:
                     with buf_lock:
                         buf.extend(out)
+                        if record:
+                            frames.append((received, bytes(msg)))
 
             def on_close(ws, code, msg):
                 c["connected"] = False
@@ -299,7 +308,7 @@ class DhanMainFeed:
         self.cmd_q = ctx.Queue()
         r, w = ctx.Pipe(duplex=False)
         self.proc = ctx.Process(target=_child, args=(self.cid, self._token, self.n_conn, self.cap, self.cmd_q, w,
-                                                     os.getpid(), self.url_fmt), daemon=True, name="dhan-feed")
+                                                     os.getpid(), self.url_fmt), kwargs={"record": detail.active()}, daemon=True, name="dhan-feed")
         self.proc.start()
         w.close()
         with self.lock:
@@ -360,8 +369,14 @@ class DhanMainFeed:
             except Exception as e:
                 self.on_status(f"Dhan feed: message skipped: {e}")
                 continue
-            if kind == "pk":
-                recv, pkts = p
+            if kind == "wire":
+                detail.frame("dhan", p[1], p[0])
+            elif kind == "pk":
+                recv, pkts = p[:2]
+                if len(p) > 2:
+                    detail.dhan_frames(p[2])
+                if not pkts:
+                    continue
                 self.msgs += 1
                 self.last_msg = time.time()
                 ticks = self.to_ticks(pkts, recv)

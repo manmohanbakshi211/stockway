@@ -21,6 +21,8 @@ scrubbed of it. Market data only: no orders, no account data.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import json
 import struct
@@ -227,6 +229,7 @@ class DhanOptionFeed:
 
         def on_msg(ws, msg):
             if isinstance(msg, (bytes, bytearray)):
+                detail.frame("options", msg)
                 self._on_packets(parse(bytes(msg)))
 
         def on_err(ws, err):

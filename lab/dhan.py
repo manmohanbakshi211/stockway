@@ -5,6 +5,8 @@ web.dhan.co -> Profile -> Access DhanHQ APIs.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import collections
 import threading
 import time
@@ -67,6 +69,7 @@ class Dhan:
             self._wait()
             try:
                 r = self.s.post(API + path, json=body, timeout=60)
+                detail.response("dhan", r, path)
             except requests.RequestException as e:
                 if i == tries - 1:
                     raise DhanError(f"Network error: {e}")

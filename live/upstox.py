@@ -1,6 +1,8 @@
 """Upstox login (OAuth), REST calls with rate limiting, and the live market-data websocket."""
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import collections
 import datetime as dt
 import json
@@ -142,12 +144,14 @@ class UpstoxREST:
     def get(self, path: str, params: dict | None = None) -> dict:
         self.limiter.wait()
         r = self.s.get(API + path, params=params, timeout=30)
+        detail.response("upstox", r, path)
         if r.status_code == 401:
             raise PermissionError("Upstox login expired. Log in again.")
         if r.status_code == 429:
             time.sleep(2)
             self.limiter.wait()
             r = self.s.get(API + path, params=params, timeout=30)
+            detail.response("upstox", r, path)
         r.raise_for_status()
         body = r.json()
         if body.get("status") not in (None, "success"):
@@ -352,6 +356,7 @@ class UpstoxFeed:
     def _on_message(self, ws, message):
         if isinstance(message, str):
             return
+        detail.frame("upstox", message)
         meta = {}
         try:
             typ, ticks = decode(message, self.pb, meta)

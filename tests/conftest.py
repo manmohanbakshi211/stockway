@@ -25,6 +25,9 @@ def _accounts_as_before_352(request, monkeypatch):
             return c
         if memo.get("src") is not c:
             d = copy.deepcopy(c)
+            # The historical registry predates the two-account policy and the F portfolio.
+            d.pop("entry_only", None)
+            d.pop("portfolio", None)
             five = set(d["five"]["ids"])
             for k, b in (d.get("books") or {}).items():
                 if k in five:

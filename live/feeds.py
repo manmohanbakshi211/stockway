@@ -22,6 +22,8 @@ Dhan feed is quiet for healthy_s (no message), every Upstox tick passes again - 
 """
 from __future__ import annotations
 
+from . import tape
+
 import collections
 import json
 import threading
@@ -178,12 +180,18 @@ class FeedRouter:
                 pass
 
     def subscribe(self, keys, mode):
+        if getattr(self, "_tape", None):
+            keys = list(keys)
+            tape.emit(self, "subscribe", [mode, keys])
         self.primary.subscribe(keys, mode)
         self._mirror(keys, True)
         if self.dhan is not None:
             self.dhan.subscribe(self._dhan_items(keys))
 
     def unsubscribe(self, keys):
+        if getattr(self, "_tape", None):
+            keys = list(keys)
+            tape.emit(self, "unsubscribe", keys)
         self.primary.unsubscribe(keys)
         self._mirror(keys, False)
         if self.dhan is not None:
@@ -231,6 +239,7 @@ class FeedRouter:
         """Dhan's ticks reach the app, unless Upstox already applied a newer trade of that instrument (never back in
         time). Upstox's greeks, IV, previous close and day range are added where Dhan has none."""
         now = time.time()
+        tape.emit(self, "dhan", ticks, now)
         out = []
         bad = bool(self.dhan_bad) or not self.dhan_switch
         with self.arb:
@@ -340,6 +349,7 @@ class FeedRouter:
     # ------------------------------------------------ ticks
     def _on_primary(self, ticks):
         self.primary_last = time.time()
+        tape.emit(self, "upstox", ticks, self.primary_last)
         if self.active == "kite":                       # Upstox is back
             if self._out_since:
                 self.covered_s += time.time() - self._out_since
@@ -371,6 +381,7 @@ class FeedRouter:
             t = to_tick(r, k)
             self.kite_last[k] = (t["ltp"], t.get("ltt"), now)
             out.append(t)
+        tape.emit(self, "kite", out, now)
         if out and self.active == "kite":
             self.on_ticks(out)
 

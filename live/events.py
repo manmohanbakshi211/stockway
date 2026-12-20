@@ -10,6 +10,8 @@ trade. Read-only: nothing here talks to a broker.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import collections
 import datetime as dt
 import hashlib
@@ -134,6 +136,7 @@ class EventEngine:
         for src in c.get("sources") or []:
             try:
                 r = get(src["url"])
+                detail.response("events.rss", r)
                 r.raise_for_status()
                 got = parse_rss(r.content, src, now)
                 kept = [x for x in (tag(i, src, c) for i in got) if x]

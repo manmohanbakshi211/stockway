@@ -19,6 +19,17 @@ def _c(id_, name, ok, detail=""):
 def static_checks(cfg: dict | None = None) -> list:
     from lab import dhan, dhan_budget, dhan_token
     out = []
+    try:
+        from . import tape
+        recording = tape.cfg()
+        valid = (isinstance(recording.get("market_detail"), bool) and recording["queue_events"] > 0 and recording["queue_units"] > 0 and recording["keep_sessions"] == 3
+                 and recording["reserve_gib"] >= 10 and recording["flush_s"] > 0
+                 and not tape.INPUT.intersection({"trade", "change", "analysis", "alert", "decision"}))
+        out.append(_c("session_tape", "Compressed session recording and offline four-session review", valid,
+                      f"From {recording['valid_from']}, active recordings stay local for three sessions. "
+                      f"Market response and full scan audit {'on' if recording['market_detail'] else 'off'}. Reserve {recording['reserve_gib']} GiB. No extra broker connections or upload."))
+    except Exception:
+        out.append(_c("session_tape", "Session recording rules", False, "Check rules/session_tape.json"))
     src = inspect.getsource(dhan.Dhan._wait)
     out.append(_c("dhan_shared_pace", "All Dhan calls share one speed limit and one daily counter",
                   "dhan_budget.wait" in src and "dhan_budget.spend" in src and dhan_budget.RATE <= 5.0,
@@ -102,6 +113,13 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"mode; stocks +-{dfc.get('stock_strikes')}, indices +-{dfc.get('index_strikes')} strikes"))
     except Exception as e:
         out.append(_c("dhan_options_feed", "Dhan options feed (shadow)", False, f"could not load: {e}"))
+    try:
+        from . import trendexit
+        trend = trendexit.cfg()
+        out.append(_c("trend_exit", "Paper exit comparison after the close", trendexit.valid(trend),
+                      f"Shadow only. Opening ranges {trend['windows']} min. Forward from {trend['valid_from']}."))
+    except Exception:
+        out.append(_c("trend_exit", "Paper exit comparison", False, "Check rules/trend_exit.json"))
     from lab import rules
     out += rules.check()
     from live import engine as _eng, registry
@@ -261,6 +279,20 @@ def static_checks(cfg: dict | None = None) -> list:
                                       f"book, {len(lc_.get('types') or {})} kinds of line; nothing trades from them")))
     except Exception as e:
         out.append(_c("smart_lines", "Smart chart lines", False, f"could not load: {e}"))
+    try:
+        from . import buyer_trial, books, portfolio
+        plan = portfolio.validate(books.cfg())
+        from . import gpt_book
+        ranked = books.cfg()["ranked_buyer"]
+        gpt_book.spec(ranked)
+        if ranked["id"] not in books.active_names("upstox") or ranked["quote_max_seconds"] <= 0:
+            raise ValueError("missing ranked paper book")
+        selected = books.cfg().get("entry_only")
+        spec = books.cfg()["books"].get(selected) or {}
+        ok = selected == "five_conviction" and spec.get("on") and spec["exit_switch"]["exit"] == "size15" and buyer_trial.config()["shadow"]
+        out.append(_c("buyer_trial", "Paper A, F and GPT with separate replay checks", bool(ok), f"{selected} + {plan['id']} + GPT"))
+    except Exception as exc:
+        out.append(_c("buyer_trial", "Paper A, F and GPT with separate replay checks", False, str(exc)))
     from lab import factory
     out.append(_c("lab_one_run", "Strategy Lab: one research round per Lab folder at a time",
                   hasattr(factory, "_RUN_LOCKS"), "a second run waits for the first instead of overwriting it"))
@@ -527,7 +559,8 @@ def static_checks(cfg: dict | None = None) -> list:
     from live import replay as _rp
     rsrc = inspect.getsource(_eng.LiveEngine._run)
     out.append(_c("replay", "Replay a past day: a recorded day through the same scanner, kept apart, no broker calls (2.76)",
-                  "RP.RecordingFeed(" in rsrc and 'Path(self.data_dir) / "replay"' in rsrc
+                  "else RP.RecordingFeed" in rsrc and "RP.ScanFeed if" in rsrc and "replay_feed(rec," in rsrc
+                  and issubclass(_rp.ScanFeed, _rp.RecordingFeed) and 'Path(self.data_dir) / "replay"' in rsrc
                   and not any(x in inspect.getsource(_rp) for x in ("UpstoxREST(", "import requests", "urlopen"))
                   and "replay" in __import__("live.practice", fromlist=["PRACTICE"]).PRACTICE,
                   "source 'replay' (alerts, paper, bench, trials cleared at the next replay); its own recording folder; "
@@ -628,10 +661,10 @@ def static_checks(cfg: dict | None = None) -> list:
         from . import funnel as _fn52
         fc52 = _fn52.cfg()
         ok52 = ok52 and len(fc52.get("checks") or []) >= 5 and any(c.get("must") for c in fc52.get("checks") or [])
-        out.append(_c("five_accounts", "Five paper accounts: A top technical, B + no-trade zones, C index price action, D in-play "
+        out.append(_c("five_accounts", "Five signal templates: A top technical, B + no-trade zones, C index price action, D in-play "
                                        "movers, E stock breakouts; technical grade, spread limit, lots by risk, time budget; "
-                                       "one exit on both charts (3.52, 3.56)",
-                      ok52, f"{len(on52)} accounts on, {len(bk52) - len(on52)} switched off with their records kept; paper only"))
+                                       "original exits plus the A size switch",
+                      ok52, f"{len(on52)} source definitions, {len(bk52) - len(on52)} switched off with their records kept; paper only"))
     except Exception as e:
         out.append(_c("five_accounts", "Five paper accounts", False, f"could not load: {e}"))
     try:                                                  # 3.59: the five accounts' exit shadow (recorded only)
@@ -1342,6 +1375,12 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
     jobs = jobs or {}
     free = shutil.disk_usage(Path(data_dir)).free / 1e9
     out.append(_c("disk", "Enough free disk (10 GB+)", free >= 10, f"{free:.1f} GB free"))
+    cap = getattr(engine, "_tape", None)
+    if cap:
+        status = cap.status()
+        out.append(_c("session_writer", "Market data recorder", not status["error"] and not status["dropped"],
+                      f"{status['ticks']:,} updates, {status['backlog']:,} queued, {status['dropped']} drops. "
+                      + str(status["error"] or "")))
     used = dhan_budget.used()
     out.append(_c("dhan_calls", "Dhan calls today under Dhan's daily limit", used < dhan_budget.DAY_LIMIT,
                   f"{used:,} of {dhan_budget.DAY_LIMIT:,}"))
@@ -1586,9 +1625,10 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         bk = {k: v for k, v in (c.get("books") or {}).items() if v.get("on", True)}
         bad = [k for k, v in bk.items() if not isinstance(v.get("pick"), dict)
                or (v.get("capital") is not None and not isinstance(v.get("capital"), (int, float)))]
-        out.append(_c("paper_books", "Extra paper accounts (Best only, 3% a day): own money, own trades, paper only",
+        names = _B.active_names("upstox")
+        out.append(_c("paper_books", "Paper accounts and independent balances",
                       not _B._C.get("error") and not bad,
-                      ", ".join(v.get("name") or k for k, v in bk.items()) + (f"; bad entries: {', '.join(bad)}" if bad else "")
+                      ", ".join(names.values() if names else [v.get("name") or k for k, v in bk.items()]) + (f"; bad entries: {', '.join(bad)}" if bad else "")
                       + (f"; file error: {_B._C['error']}" if _B._C.get("error") else "")))
     except Exception as e:
         out.append(_c("paper_books", "Extra paper accounts", False, str(e)[:160]))

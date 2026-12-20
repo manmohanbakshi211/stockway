@@ -18,6 +18,10 @@ a later, approved change can, after it is tested on the recorded days. Market da
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
+from . import tape
+
 import datetime as dt
 import json
 import struct
@@ -150,11 +154,13 @@ class OrderBook:
             def on_msg(ws, msg, _sym=sym):
                 if not isinstance(msg, (bytes, bytearray)):
                     return
+                detail.frame("book200", msg)
                 for _sid, side, lv in parse200(bytes(msg)):
                     if _sid == sid:
                         with self.lock:
                             b = self.books.setdefault((200, _sym), {"bid": [], "ask": [], "ts": 0.0})
                             b[side], b["ts"] = lv, time.time()
+                            tape.emit(self, "depth", [_sym, 200, side, lv], b["ts"])
                 if s["gen"] != gen:                      # moved to another stock: reconnect with it
                     ws.close()
             try:
@@ -200,6 +206,7 @@ class OrderBook:
             def on_msg(ws, msg):
                 if not isinstance(msg, (bytes, bytearray)):
                     return
+                detail.frame("book20", msg)
                 now = time.time()
                 with self.lock:
                     for seg, sid, side, lv in parse20(bytes(msg)):
@@ -207,6 +214,7 @@ class OrderBook:
                         if sym:
                             b = self.books.setdefault((20, sym), {"bid": [], "ask": [], "ts": 0.0})
                             b[side], b["ts"] = lv, now
+                            tape.emit(self, "depth", [sym, 20, side, lv], b["ts"])
                 if self.d20["gen"] != gen:
                     ws.close()
             try:

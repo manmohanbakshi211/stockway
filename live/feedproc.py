@@ -14,13 +14,15 @@ itself when the app goes away. Market data only: no order, no account call; the 
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import multiprocessing as mp
 import os
 import threading
 import time
 
 
-def _child(token: str, cmd_q, out_conn, ppid: int, ws_url: str | None):
+def _child(token: str, cmd_q, out_conn, ppid: int, ws_url: str | None, record=False):
     """Runs in its own process: the websocket, (re)subscriptions, decoding; ticks go to the app through out_conn."""
     import json
     import queue
@@ -95,14 +97,17 @@ def _child(token: str, cmd_q, out_conn, ppid: int, ws_url: str | None):
     def on_message(ws, message):
         if isinstance(message, str):
             return
+        packet = bytes(message) if record else None
         meta = {}
         try:
             typ, ticks = decode(message, pb, meta)
         except Exception as e:
+            if packet:
+                post("wire", packet)
             post("status", f"Bad feed message: {e}")
             return
         st["last"] = time.time()
-        post("ticks", (st["last"], meta.get("ts") or 0, meta.get("market"), ticks))
+        post("ticks", (st["last"], meta.get("ts") or 0, meta.get("market"), ticks, packet))
 
     def on_close(ws, code, msg):
         st["connected"] = False
@@ -177,7 +182,7 @@ class ProcFeed:
         ctx = mp.get_context("spawn")
         self.cmd_q = ctx.Queue()
         r, w = ctx.Pipe(duplex=False)
-        self.proc = ctx.Process(target=_child, args=(self.token, self.cmd_q, w, os.getpid(), self.ws_url), daemon=True,
+        self.proc = ctx.Process(target=_child, args=(self.token, self.cmd_q, w, os.getpid(), self.ws_url, detail.active()), daemon=True,
                                 name="upstox-feed")
         self.proc.start()
         w.close()
@@ -253,8 +258,12 @@ class ProcFeed:
             except Exception as e:
                 self.on_status(f"Feed message skipped: {e}")
                 continue
-            if kind == "ticks":
-                sent, srv_ts, market, ticks = p
+            if kind == "wire":
+                detail.frame("upstox", p)
+            elif kind == "ticks":
+                sent, srv_ts, market, ticks = p[:4]
+                if len(p) > 4 and p[4]:
+                    detail.frame("upstox", p[4], sent)
                 now = time.time()
                 self._msgs += 1
                 self._last = now

@@ -99,6 +99,7 @@ async function pollSnapshotOnce() {
     const s = await api(`/api/live/snapshot?since=${L.lastId}`);
     s.fetched = s.fetched || Date.now() / 1000;
     L.snap = s;
+    document.documentElement.dataset.practice = String(["sim","replay"].includes(s.status?.source));
     if (s.alerts.length) {
       const fresh = s.alerts.filter((a) => a.id > L.lastId);
       L.lastId = Math.max(L.lastId, ...s.alerts.map((a) => a.id));
@@ -950,7 +951,7 @@ function renderLive(force = false) {
           <div class="seg small-seg">${[["hot", "Most active"], ["gainers", "Gainers"], ["losers", "Losers"]].map(([k, l]) => `<button data-mtab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div></div>
           <table class="mini"><thead><tr><th>Stock</th><th class="r">Price</th><th class="r">Chg</th><th class="r">Vol</th><th class="r">Heat</th></tr></thead><tbody>${mrows}</tbody></table>
           <a class="small" href="#/scanner">Open full scanner →</a></div>
-        ${pp ? `<a class="panel tight paperbox" href="#/paper"><h3>Paper trading${pp.guard && pp.guard.blocked ? ` <span class="pill p-down">Stopped for today</span>` : ""} ${T}</h3><div class="pb-row"><div><span>Booked</span><b class="${pp.net >= 0 ? "up" : "down"}">${rupees(pp.net)}</b></div><div><span>Open</span><b class="${pp.unreal >= 0 ? "up" : "down"}">${rupees(pp.unreal)}</b></div><div><span>Trades</span><b>${pp.n}${pp.open ? ` <small class="muted">+${pp.open} open</small>` : ""}</b></div><div><span>Win rate</span><b>${pp.win_rate != null ? pp.win_rate + "%" : "–"}</b></div></div></a>` : ""}
+        ${pp ? `<a class="panel tight paperbox" href="#/paper"><h3>${["sim","replay"].includes(s.status?.source) ? "Paper trading" : "Paper A"}${pp.guard && pp.guard.blocked ? ` <span class="pill p-down">Stopped for today</span>` : ""} ${T}</h3><div class="pb-row"><div><span>Booked</span><b class="${pp.net >= 0 ? "up" : "down"}">${rupees(pp.net)}</b></div><div><span>Open</span><b class="${pp.unreal >= 0 ? "up" : "down"}">${rupees(pp.unreal)}</b></div><div><span>Trades</span><b>${pp.n}${pp.open ? ` <small class="muted">+${pp.open} open</small>` : ""}</b></div><div><span>Win rate</span><b>${pp.win_rate != null ? pp.win_rate + "%" : "–"}</b></div></div></a>` : ""}
         <div class="panel tight"><h3>Market news ${asOf(s.fetched)}</h3><ul class="news">${news || `<li class="muted">Loading headlines…</li>`}</ul></div>
       </aside>
     </div>`;
@@ -1169,7 +1170,7 @@ function drawSym(d, first) {
       <tr><th class="r">OI · change</th><th class="r">Volume</th><th class="r">IV</th><th class="r">LTP</th><th class="r">Chg</th><th class="r">Δ</th><th class="strike">Strike</th>
           <th class="r">Δ</th><th class="r">Chg</th><th class="r">LTP</th><th class="r">IV</th><th class="r">Volume</th><th class="r">OI · change</th></tr></thead>
       <tbody>${chainRows}</tbody></table></div>
-    <p class="note"><b>B / S</b> = paper Buy / Sell at the live price (S closes a position you hold, otherwise opens a paper short). Shaded = in the money. Biggest call OI above price acts as resistance, biggest put OI below acts as support. Max pain = the expiry price where option buyers collectively lose the most.</p>`;
+    <p class="note"><span class="practice-only"><b>B / S</b> = paper Buy / Sell at the live price (S closes a position you hold, otherwise opens a paper short). </span>Shaded = in the money. Biggest call OI above price acts as resistance, biggest put OI below acts as support. Max pain = the expiry price where option buyers collectively lose the most.</p>`;
   $("#exp-sel").onchange = (e) => { L.expiry = e.target.value; pageSym(); };
   $("#bs-lots").onchange = (e) => { L.bsLots = Math.max(1, Number(e.target.value) || 1); };
   if (!body.dataset.bsBound) {          // paper Buy / Sell straight from the chain (one handler, survives refreshes)
@@ -1344,11 +1345,108 @@ function sizeLine(t) {
   return `<small class="muted">Lot ${lot ? lot.toLocaleString("en-IN") : "–"} qty × ${lots} = <b>${qty ? qty.toLocaleString("en-IN") : "–"}</b> qty${used != null ? ` · ${(t.dir || 1) < 0 ? "margin ~" : "used "}${rupees(used)}` : ""}${t.acct_capital ? ` of ${rupees(t.acct_capital)}` : ""}</small><br>`;
 }
 
+function trialMoney(n) {
+  return Number.isFinite(n) ? `<b class="${n < 0 ? "down" : n > 0 ? "up" : ""}">${sgnR(n)}</b>` : "–";
+}
+function trialPanel(view) {
+  const days = view.days || [], valid = days.filter(r => r.mode === "forward");
+  const old = days.filter(r => r.mode === "diagnostic"), pending = days.filter(r => r.mode === "incomplete");
+  const fold = (id, label, body) => `<details class="fold" data-review="${id}"><summary>${label}</summary>${body}</details>`;
+  const summary = rows => {
+    if (!rows.length) return "";
+    const good = rows.filter(r => Number.isFinite(r.net) && Number.isFinite(r.a_net));
+    if (!good.length) return "";
+    const row = (name, k, qty) => `<tr><td><b>${name}</b></td><td class="r">${good.reduce((n,r)=>n+qty(r),0)}</td>
+      <td class="r nw">${trialMoney(good.reduce((n,r)=>n+r[k],0))}</td><td class="r">${good.filter(r=>r[k]>0).length}/${good.length}</td>
+      <td class="r">${good.filter(r=>r[k]>=view.objective).length}/${good.length}</td></tr>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Net after costs</th><th class="r">Green days</th><th class="r">${rupees(view.objective)}+ days</th></tr></thead><tbody>
+      ${row("A · Paper","a_net",r=>r.a_count)}${row("GPT · Replay","net",r=>r.trades.length)}</tbody></table></div>`;
+  };
+  const detail = r => {
+    const caution = [r.missing_minutes ? `${r.missing_minutes} missing minutes` : "", r.quote_halt ? "quote gap" : "",
+      r.unresolved?.length ? "unresolved exits" : "", r.failures ? "evaluation errors" : "",
+      r.mode!=="diagnostic" && r.context_missing ? "missing signal context" : "",r.regraded?"grades reconstructed":""].filter(Boolean);
+    const reasons = Object.entries(r.reasons || {}).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    return fold(r.mode+r.day, `${esc(dayLabel(r.day))} · A ${trialMoney(r.a_net)} · GPT replay ${trialMoney(r.net)} ${caution.length || r.mode==="incomplete" ? '<span class="pill p-amber">Check data</span>' : ""}`,
+      `${caution.length ? `<p class="amber small">${esc(caution.join(" · "))}</p>` : ""}
+       <p class="small">${r.a_count} paper trades · ${r.trades.length} shadow trades · One lot each, A ${trialMoney(r.a_one_lot)} / GPT replay ${trialMoney(r.one_lot)}</p>
+       ${r.trades.length ? `<div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Setup</th><th>Entry → exit</th><th class="r">Qty</th><th class="r">Premium</th><th>Exit reason</th><th class="r">Net</th></tr></thead>
+       <tbody>${r.trades.map(t=>`<tr><td><b>${esc(t.sym)}</b></td><td>${esc(t.setup)}</td><td class="nw">${hm(t.entry_ts)} → ${hm(t.exit_ts)}</td><td class="r">${t.qty}</td><td class="r nw">${fx(t.entry)} → ${fx(t.exit)}</td><td>${esc(t.reason)}</td><td class="r nw">${trialMoney(t.net)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No closed shadow trades.</p>`}
+       ${reasons.length ? `<p class="small muted">Top reasons for skipping alerts · ${reasons.map(([k,n])=>`${esc(k)} (${n})`).join(" · ")}</p>` : ""}`);
+  };
+  const history = old.length ? `<h3 style="margin:12px 0 6px">Recorded replay · ${old.length} sessions</h3>${summary(old)}
+    <p class="small muted">Replay estimates include days with quote gaps. Open a date to check data quality and exit reasons.</p>
+    ${fold("replay","Replay trades by day",old.map(detail).join(""))}` : "";
+  return `<section class="panel tight" style="margin-top:16px"><div class="toolbar" style="margin:0"><h2 style="margin:0">A vs GPT replay</h2><span class="pill">Shadow only</span></div>
+    <p class="small muted">Replay checks the selection rules after close at minute intervals. The GPT paper account above uses live quotes and exits. Results can differ.</p>
+    ${view.errors ? `<p class="amber">${view.errors} report(s) could not be loaded.</p>` : ""}
+    ${valid.length ? `<h3>New sessions · ${valid.length} complete</h3>${summary(valid)}${fold("forward","Compare daily results",valid.map(detail).join(""))}` : '<p class="note">Waiting for the first complete session after activation.</p>'}
+    ${pending.length ? fold("incomplete",`Incomplete sessions (${pending.length}) · excluded from totals`,pending.map(detail).join("")) : ""}
+    ${valid.length && old.length ? fold("history","Earlier replay results",history) : history}</section>`;
+}
+function accountLine(v, p) {
+  const f = v.portfolio || {}, current = p.book || "main";
+  const accounts = [v.entry_only, f.id, v.ranked_id].filter(Boolean);
+  const ready = (v.enabled || []).includes(current);
+  const stateText = !v.running ? "Scanner off" : ready ? "Paper entries enabled" : "Entries paused";
+  const choices = (v.books || []).filter(b=>accounts.includes(b.id));
+  const order = id => accounts.indexOf(id);
+  const link = accounts.filter(id=>id!==current).map(id=>
+    `<a href="${id===v.entry_only?"#/paper":"#/paper?b="+encodeURIComponent(id)}">Open ${id===v.entry_only?"Paper A":id===f.id?"F · Selected alerts":"GPT"}</a>`).join(" · ");
+  const note = current === v.ranked_id ? "Independent option buying · Ranked every minute · Paper fills only." :
+    current === f.id ? "Separate paper balance · A–E rules only · One trade per option per day." :
+    "Size switch · Trail the full position on a big opening. Otherwise keep A’s usual exit.";
+  return `<div class="toolbar" style="margin:10px 0"><div><b>${esc(p.name || "Paper account")}</b> <span class="pill ${ready && v.running ? "p-up" : ""}">${stateText}</span></div>
+    <label class="small">View account <select id="pp-history">${choices.sort((a,b)=>order(a.id)-order(b.id)).map(b=>`<option value="${esc(b.id)}" ${b.id===current?"selected":""}>${esc(b.name)}</option>`).join("")}</select></label></div>
+    <p class="small muted">${note} ${link} ${current===v.ranked_id && v.running && !v.trial?"GPT signal capture unavailable.":""}</p>`;
+}
+function routePanel(f, p) {
+  const exits = {all_trail:"All trail", size15:"Size switch", own:"Original exit"};
+  const rows = f.routes.map(r => {
+    const {n,net} = p.by_route?.[r.label] || {n:0,net:0};
+    const kinds = Object.entries(r.alerts).map(([k,e]) => `${esc(KIND[k]||k)} · ${esc(exits[e]||e)}`).join("<br>");
+    return `<tr><td><b>${esc(r.label)}</b></td><td>${kinds}</td><td class="r">${n}</td><td class="r ${net<0?"down":net>0?"up":""}">${n?sgnR(net):"–"}</td></tr>`;
+  }).join("");
+  return `<section class="panel tight" style="margin-top:16px"><h2>Selected alerts by account</h2>
+    <p class="small muted">Selected from ${esc(f.selected_from)} to ${esc(f.selected_through)}. Only new F trades count here. If several rules qualify, the first match below wins.</p>
+    <div class="table-wrap"><table><thead><tr><th>Source</th><th>Alert · exit</th><th class="r">Closed</th><th class="r">Net</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function routeLabel(t) {
+  if (!t.mode?.startsWith("route:")) return "";
+  const [,source,exit] = t.mode.split(":");
+  const words = {big:"Size switch · full trail",all_trail:"All trail",own:"Original exit",
+    base_normal:"Normal opening · original exit",base_small:"Small opening · original exit",
+    base_early:"Before opening read · original exit",base_missing:"Opening unavailable · original exit"};
+  return ` · ${esc(source)} · ${esc(words[exit]||exit)}`;
+}
+function rangeReview(v) {
+  if (!v) return "";
+  const tip = `Opening range · First ${v.minutes} minutes from the exchange open. Missing or duplicate minutes block a new range alert.`;
+  if (v.pending) return `<p class="note">${tip} Verification uses the saved session after close.</p>`;
+  const issues = v.rows.filter(r=>r.match!==true || r.confirmed!==true);
+  const fmt = n=>Number.isFinite(n)?n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"–";
+  const rows = issues.concat(v.rows.filter(r=>r.match && r.confirmed));
+  return `<details class="fold" data-review="range"><summary>Opening range · ${esc(dayLabel(v.day))} · ${v.rows.length} alerts <span class="pill ${issues.length?"p-amber":"p-up"}">${issues.length} to verify</span></summary>
+    <p class="small muted">${tip} ${v.rows.filter(r=>r.confirmed===false).length} closes did not clear the recorded range. These are historical checks.</p>
+    <div class="table-wrap" style="max-height:340px"><table><thead><tr><th>Time</th><th>Symbol</th><th>Level</th><th class="r">Saved</th><th class="r">Recorded</th><th>Check</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td>${hm(r.ts)}</td><td>${esc(r.sym)}</td><td>${r.side==="up"?"High":"Low"}</td><td class="r">${fmt(r.saved)}</td><td class="r">${fmt(r.level)}</td><td>${r.match==null||r.confirmed==null?"Missing data":!r.confirmed?"Close inside":!r.match?"Level differs":"Matched"}</td></tr>`).join("")}</tbody></table></div></details>`;
+}
+function keepFolds(el) {
+  const scrolls = Array.from(el.querySelectorAll("details[data-review] .table-wrap"), t=>[t.scrollTop,t.scrollLeft]);
+  const opened = new Set(Array.from(el.querySelectorAll("details[data-review][open]"), node=>node.dataset.review));
+  return () => {
+    el.querySelectorAll("details[data-review]").forEach(node=>{if(opened.has(node.dataset.review)) node.open=true;});
+    el.querySelectorAll("details[data-review] .table-wrap").forEach((t,i)=>{if(scrolls[i]) [t.scrollTop,t.scrollLeft]=scrolls[i];});
+  };
+}
+
+
 /* ---------------- page: Paper trades */
 async function pagePaper() {
   stopPageTimer();
-  { const b = new URLSearchParams(location.hash.split("?")[1] || "").get("b"); if (b) L.paperBook = b; }
-  L.paperBook = L.paperBook || "main";
+  const requested = new URLSearchParams(location.hash.split("?")[1] || "").get("b");
+  let reviewAt = 0, view;
+  const route = location.hash;
   main.innerHTML = `<div id="pp-main"><h1 class="page-title">Paper trading</h1><p class="muted" id="pp-wait">Loading paper trades…</p></div><div id="pp-top"></div>`;     // the top (capital, challenge) is not redrawn every 3 s
   let lastBooks = 0, drawn = false;
   const slow = setTimeout(() => {                                         // 2.78.1: never a blank page while the app is busy
@@ -1360,23 +1458,33 @@ async function pagePaper() {
     if (state.page !== "paper") return;
     let busy = false;
     try {
-      if (first || Date.now() - lastBooks > 15000) {                     // 2.49: the accounts + their comparison
+      if (first || Date.now() - reviewAt > 30000) {
+        try { view = await api("/api/live/paper/buyer-review"); }
+        catch (_) { view = { unavailable: true }; }
+        if (state.page !== "paper" || route !== location.hash) return;
+        reviewAt = Date.now();
+        const account = requested || view.entry_only || "main";
+        L.paperBook = view.entry_only && ![view.entry_only,view.portfolio?.id,view.ranked_id].includes(account)
+          ? view.entry_only : account;
+      }
+      if (!view.entry_only && (first || Date.now() - lastBooks > 15000)) {                     // 2.49: the accounts + their comparison
         lastBooks = Date.now();                                           // 2.78.1: never held up waiting for them
         side("/api/live/paper/books", (v) => { L.books = v || L.books || null; });
       }
-      if (first || !L.ppXsAt || Date.now() - L.ppXsAt > 120000) {       // 3.59: the exit shadow, made once a day
+      if ((!view.entry_only || L.paperBook === view.entry_only) && (first || !L.ppXsAt || Date.now() - L.ppXsAt > 120000)) {       // 3.59: the exit shadow, made once a day
         L.ppXsAt = Date.now();
         side("/api/live/paper/exit_shadow", (v) => { L.ppXs = v || L.ppXs || null; });
       }
-      if (first || !L.ppTotAt || Date.now() - L.ppTotAt > 6000) {        // 2.69: every account added up
+      if (!view.entry_only && (first || !L.ppTotAt || Date.now() - L.ppTotAt > 6000)) {        // 2.69: every account added up
         L.ppTotAt = Date.now();
         side("/api/live/paper/total", (v) => { L.ppTotal = v || L.ppTotal || null; });
       }
       const bk = L.paperBook;
-      if (bk !== "main" && L.books && !((L.books || {}).books || []).some((b) => b.id === bk)) L.paperBook = "main";
+      if (!view.entry_only && bk !== "main" && L.books && !((L.books || {}).books || []).some((b) => b.id === bk)) L.paperBook = "main";
       const p = await api(L.paperBook === "main" ? "/api/live/paper" : `/api/live/paper?book=${encodeURIComponent(L.paperBook)}`);
       if (state.page !== "paper") return;                                 // 2.56.2: you moved on while it loaded: don't draw over the new page
-      busy = (p.open || []).length > 0; drawPaper(p, first || !drawn); drawn = true; clearTimeout(slow);
+      if (route !== location.hash) return;
+      busy = (p.open || []).length > 0; drawPaper(p, first || !drawn, view); drawn = true; clearTimeout(slow);
       qApply(); qStream("paper");                                         // 2.71: live prices / P&L stream in place
     } catch (e) {
       const w = $("#pp-wait");                                            // 2.78.1: say it, and keep trying
@@ -1467,23 +1575,40 @@ function bookHead(p) {
 /* 3.59 exit shadow (live/exitshadow.py; Mandeep, 12 Dec 2026: "Pending wala complete karo"): each of the five accounts'
    closed trades with half the lots booked by its own exit and half trailed like the main account, and all trailed.
    Replayed after the close on the day's recording; nothing is traded. */
-function exitShadow(x) {
+function trendExit(test) {
+  if (!test?.groups?.length && !test?.held?.length) return "";
+  const amount = (x) => `<span class="nw ${x >= 0 ? "up" : "down"}">${sgnR(x)}</span>`;
+  const groups = [...test.groups].sort((a,b) => Number(b.forward)-Number(a.forward) || a.account.localeCompare(b.account) || b.window-a.window);
+  const rows = groups.map(g => `<tr>
+    <td><b>${esc(g.account)} · ${esc(g.asset)}</b><br><small class="muted">${g.forward ? "Forward" : "Historical"} · ${g.window} min</small></td>
+    <td class="r">${g.paired}/${g.trades}<br><small class="muted">${g.switched} switched</small></td>
+    <td class="r">${g.paired ? amount(g.own) : "–"}</td><td class="r">${g.paired ? amount(g.net) : "–"}</td>
+    <td class="r">${g.paired ? amount(g.delta) : "–"}</td><td class="r">${g.switched ? amount(g.without_best) : "–"}</td>
+    <td class="r">${g.better_days}/${g.days || "–"}</td></tr>`).join("");
+  return `<h3>Trend exit · shadow only</h3>
+    <p class="note">Same entries and lots. After a new high or low, a close beyond the opening range and VWAP must agree with the trade. The trail starts only while the position is open. At +${test.arm_pct}% the exit aims to keep ${test.keep_pct}% of peak gain. Minute bids can miss intraminute moves.</p>
+    ${rows ? `<div class="table-wrap"><table><thead><tr><th>Account · range</th><th>Paired</th><th>Original</th><th>Trend exit</th><th>Change</th><th>Change without best trade</th><th>Better days</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <p class="note">Forward from ${esc(test.forward_from)}. Review after ${test.review_days} days with switches and ${test.review_switches} switches per group. Missing data excluded from both results. No automatic changes.${test.held?.length ? " Held days · "+esc(test.held.join(", ")) : ""}</p>`;
+}
+
+function exitShadow(x, accounts, compact=false) {
   if (!x) return "";
   const nm = x.names || {}, ch = x.challengers || Object.keys(nm);
   const rs = (v) => v == null ? "–" : `<span class="nw ${v >= 0 ? "up" : "down"}">${sgnR(v)}</span>`;
-  const accts = (x.accounts || []).filter((a) => a.trades);
-  const bk = ((L.books || {}).books || []).reduce((o, b) => { o[b.id] = b.name; return o; }, {});
+  const bk = (accounts || (L.books || {}).books || []).reduce((o, b) => { o[b.id] = b.name; return o; }, {});
+  const accts = (x.accounts || []).filter((a) => a.trades && (!compact || bk[a.acct]));
   const t = x.total || {};
   const days = Math.max(0, ...accts.map((a) => a.days || 0));
   /* 3.74: which days, and when it was made (it is made once a day after the close) */
   const when = `${esc(daySpan(t.dates, days))}${x.made ? ` · made ${esc(madeAt(x.made))}` : ""}`;
-  const head = !accts.length ? `made once a day after the close (${esc(x.after || "15:50")}); the first table comes after the five accounts' next closed trades`
+  const head = !accts.length ? `made once a day after the close (${esc(x.after || "15:50")}); the first table follows the next closed trades`
     : `${when}, ${t.trades} trades: own exit ${rs(t.actual)} · ${ch.map((c) => `${esc(nm[c] || c)} ${rs(t[c])}`).join(" · ")}`;
   const rows = accts.map((a) => `<tr><td><b>${esc(bk[a.acct] || a.acct)}</b></td><td class="r">${a.trades}</td><td class="r">${rs(a.actual)}</td>
       ${ch.map((c) => `<td class="r">${rs(a[c])}<br><small class="muted nw">better ${(a.better_days || {})[c] || 0} of ${a.days} day${a.days === 1 ? "" : "s"}</small></td>`).join("")}</tr>`).join("");
-  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>Shadow tests: ${head}</summary>
+  return `<details class="fold" id="pp-xs" ${L.ppXsOpen ? "open" : ""}><summary>${compact ? "Compare exits on recorded trades" : "Shadow tests: "+head}</summary>${compact ? `<p class="note">${head}</p>` : ""}
     ${accts.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th class="r">Trades</th><th class="r">Own exit</th>${ch.map((c) => `<th class="r">${esc(nm[c] || c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : ""}
     <p class="note">Same trades, nothing traded. Half book · half trail: half the lots (rounded down) keep the account's own exit, the rest trail like the main account (stop 1.5 × ATR of the stock / index, then 2.5 × ATR behind its best price, option −40%, out 15:15); a one-lot trade trails whole. All trail: every lot like the main account. Doors: the whole trade trails when its symbol's opening door read a trend in its direction at 09:45 (trades from 09:45 on), else its own exit. Gap day: a trade before 09:45 on a symbol that opened 0.6%+ away from yesterday's close is not taken. Delta: a trade is not taken when the last closed 5-minute footprint candle before it had delta against it. Regime: the whole trade trails when its symbol's last half hour was trending its way. Size switch: the whole trade trails when its symbol's first 15 minutes were big against its usual (trades from 09:30 on). Greek check: a trade that fails it at entry (expiry day, IV dear, IV falling) is not taken (the check's own record is on Results &gt; Alert quality). Replayed on the day's recording, minute by minute (not tick by tick), sold at the recorded bid, after charges. The accounts keep their own exit until you switch. Rules: rules/exit_shadow.json, rules/doors.json, rules/regime.json, rules/effort.json, rules/open_facts.json, rules/greek_check.json, rules/mover_shadow.json.</p>
+    ${trendExit(x.trend_exit)}
     ${entryShadow(x, bk)}
     ${moverShadow(x)}
     <p class="small">The day reads (opening doors, regime, opening size, effort vs result) are on <a href="#/dayread">Day read &gt; Today</a>.</p></details>`;
@@ -1591,6 +1716,27 @@ async function pageReplayLab() {
   };
   const R = v.rules || {};
   /* 3.77: a day's fidelity against its own live day (the five paper accounts: same trades? P&L gap?) - shadow, shown only */
+  const explainReplay = (f) => {
+    const d = f.diagnosis || {}, cov = f.coverage || {}, lines = [];
+    if (!f.side_checked) lines.push("Older score · call and put sides were not checked separately.");
+    if (f.policy_mismatch) lines.push("A, F and GPT · account list or decision evidence does not match.");
+    if (f.rehearsal) lines.push("Morning snapshot missing · rehearsal only.");
+    if (cov.missing) lines.push(`Missing recording · ${cov.missing} min · ${(cov.first || []).join(", ")} IST`);
+    if (cov.error) lines.push(cov.error);
+    if (f.contract_changes) lines.push(`Different option contracts in ${f.contract_changes} matched trades`);
+    if (d.errors) lines.push(...d.errors);
+    const warnings = lines.map(x => `<br><small class="amber">${esc(x)}</small>`).join("");
+    if (!d.counts || !Object.keys(d.counts).length) return warnings;
+    const counts = Object.entries(d.counts).map(([k, n]) => esc(k) + " · " + esc(String(n))).join("<br>");
+    const examples = (d.examples || []).map(e => {
+      const who = e.side === "live" ? "Live only" : "Replay only";
+      const what = [e.time, who, e.book, e.option || e.symbol, e.kind].filter(Boolean).join(" · ");
+      return `<li>${esc(what)}<br>${esc([e.other_time, e.category, e.reason].filter(Boolean).join(" · "))}</li>`;
+    }).join("");
+    return warnings + `<details><summary>Unmatched trades</summary><div style="min-width:min(68vw,17rem);max-width:29rem;overflow-wrap:anywhere">
+      ${counts}<br><small>Decision rows · live ${d.live_decisions} · replay ${d.replay_decisions}. First differences in IST.</small>
+      <ol style="padding-left:1.3rem">${examples}</ol></div></details>`;
+  };
   const fCell = (r) => {
     const f = r.fidelity;
     if (f && f.error) {                                           // 3.78: the fidelity could not be scored; its error is shown, and one retry is allowed
@@ -1598,22 +1744,27 @@ async function pageReplayLab() {
       return `<td class="small down" title="${esc(String(f.error))}">Not scored: ${esc(String(f.error).slice(0, 50))}<br>
         <small class="muted">${tries >= 2 ? "2nd failure: it counts as done, shown here" : "one more replay will re-score it"}</small></td>`;
     }
-    if (!f || (!f.live_trades && !f.replay_trades)) return `<td class="muted">–</td>`;
-    const tag = f.pass ? `<span class="chip up">pass</span>` : `<span class="chip down">below bar</span>`;
+    if (!f) return `<td class="muted">–</td>`;
+    if (!f.live_trades && !f.replay_trades) return `<td class="muted">No trades on either side${explainReplay(f)}</td>`;
+    const tag = f.policy_mismatch || f.rehearsal || f.coverage?.missing || f.coverage?.error ? '<span class="chip down">incomplete</span>' : f.pass ? `<span class="chip up">pass</span>` : `<span class="chip down">below bar</span>`;
     return `<td class="small">${f.live_trades ? `${f.matched}/${f.live_trades} live reproduced · ${f.replay_trades ? `${f.matched}/${f.replay_trades} replay were live` : "no replay trades"} (${f.both_ways_pct ?? "–"}%)` : `live traded nothing${f.replay_trades ? ` · ${f.replay_trades} replay trades` : ""}`}<br>
-      <small class="muted">P&L ${rs(f.five_accounts_live_net)} → ${rs(f.five_accounts_replay_net)}, gap ${f.pnl_gap_pct}% (${R.fidelity_min_match_pct ?? 90}% / ${R.fidelity_max_pnl_gap_pct ?? 15}%)</small> ${tag}</td>`;
+      <small class="muted">P&L ${rs(f.five_accounts_live_net)} → ${rs(f.five_accounts_replay_net)}, gap ${f.pnl_gap_pct}% (${R.fidelity_min_match_pct ?? 90}% / ${R.fidelity_max_pnl_gap_pct ?? 15}%)</small> ${tag}${explainReplay(f)}</td>`;
   };
   const rows = (v.rows || []).map((r) => `<tr><td class="nw">${esc(dayLabel(r.day))}<br><small class="${r.unseen ? "up" : "muted"}">${r.unseen ? "unseen" : "rehearsal"}</small></td>
       <td class="small">${esc((r.pattern || {}).key || "–")}<br><small class="muted">gap ${r.pattern && r.pattern.gap_pct != null ? r.pattern.gap_pct + "%" : "–"} · VIX ${r.pattern && r.pattern.vix_open != null ? r.pattern.vix_open : "–"} · door ${esc((r.pattern || {}).door || "–")}</small></td>
       <td class="r">${r.alerts ?? "–"}<br><small class="muted">${r.trades ?? 0} trades</small></td><td class="r">${rs(r.actual)}</td>
       <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td>
       ${fCell(r)}</tr>`).join("");
+  const extra = (v.fidelity_only || []).map(r => `<tr><td class="nw">${esc(dayLabel(r.day))}</td>
+    <td colspan="5" class="muted">${r.fidelity?.account_policy ? "A · F · GPT" : "No priced branches"} · comparison only</td>${fCell(r)}</tr>`).join("");
   const pats = (v.patterns || []).map((p) => `<tr><td>${esc(p.pattern)}</td><td class="r">${p.days}</td><td class="r">${rs(p.actual)}</td><td>${p.best ? `${nm(p.best)} ${rs(p.best_value)}` : "–"}</td></tr>`).join("");
   /* 3.77: the fidelity so far across all replayed days (each day checked against its own live day, five accounts) */
   const fSum = () => {
     const F = v.fidelity || {};
-    if (!F.days) return "Fidelity vs the live day (the five accounts: same trades, P&L gap): no day checked yet.";
-    return `<b>Fidelity vs the live day</b> (${F.days} days): ${F.pass_days || 0} pass the bar (${esc(String(R.fidelity_min_match_pct ?? 90))}% of trades matched both ways, P&L gap &le; ${esc(String(R.fidelity_max_pnl_gap_pct ?? 15))}% of that day's total |trade P&L|) · average both-ways ${F.avg_both_pct ?? "–"}% · average P&L gap ${F.avg_gap_pct ?? "–"}%${F.unscored_days ? ` · <span class="down">${F.unscored_days} day${F.unscored_days > 1 ? "s" : ""} not scored (see the day's row)</span>` : ""}. Shadow only: it is shown, nothing trades on it.`;
+    if (!F.days) return F.unscored_days ? `Trade comparison unavailable · ${F.unscored_days} days with errors` : "No day with trades to compare yet.";
+    const d = F.dated;
+    const dated = d?.days ? `<b>A · F · GPT</b> · ${d.eligible} of ${d.days} days comparable · ${d.passed} passed · average match ${d.match == null ? "pending" : d.match + "%"}<br>` : "";
+    return dated + `<b>Fidelity vs the live day · all accounts over time</b> (${F.days} days): ${F.pass_days || 0} pass the bar (${esc(String(R.fidelity_min_match_pct ?? 90))}% of trades matched both ways, P&L gap &le; ${esc(String(R.fidelity_max_pnl_gap_pct ?? 15))}% of that day's total |trade P&L|)${F.legacy_days ? ` · ${F.legacy_days} older scores` : ""} · average both-ways ${F.avg_both_pct ?? "–"}% · average P&L gap ${F.avg_gap_pct ?? "–"}%${F.unscored_days ? ` · <span class="down">${F.unscored_days} day${F.unscored_days > 1 ? "s" : ""} not scored (see the day's row)</span>` : ""}. Shadow only: it is shown, nothing trades on it.`;
   };
 
   /* 3.70: every way (exit shadow branches, written stacks, the AI's stacks) against the own exits, fair days apart */
@@ -1628,10 +1779,11 @@ async function pageReplayLab() {
   const askLine = asks.length ? `Last asked ${esc(dayLabel(asks[0].day))}: ${asks[0].queued} new${(asks[0].rejected || []).length ? `, ${asks[0].rejected.length} refused (${esc(asks[0].rejected.slice(0, 3).map((x) => `${x.name || "?"}: ${x.why}`).join("; "))})` : ""}${asks[0].error ? ` (${esc(asks[0].error)})` : ""}.` : "Not asked yet: the first call comes the night after a day is replayed.";
   const errs = (v.stack_errors || []).length ? `<p class="small amber">Not scored (outside the grammar): ${esc(v.stack_errors.map((x) => `${x.id}: ${x.why}`).join("; "))}</p>` : "";
   main.innerHTML = `<h1 class="page-title">Replay Lab</h1>
-    <p class="lede">Each recorded day runs again through the whole system, from analysis to alerts to the five paper accounts, in its own folder. It uses the models and Lab rules the app had that morning, so the day is unseen. One analysis, many decisions: every exit and gate branch of the exit shadow on the same trades. Then a picker chooses, from earlier days only, the branch that did best on days with the same opening pattern. Paper only.</p>
-    <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} replayed · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).map(dayShort).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(dayLabel(v.snapshots[v.snapshots.length - 1]))})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
+    <p class="lede">Replay Lab runs the historical five paper accounts in an isolated copy. It uses the morning snapshot when available. The comparison below shows whether those trades matched the live day. A change in account rules can prevent a match.</p>
+    <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} with priced exits · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).map(dayShort).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(dayLabel(v.snapshots[v.snapshots.length - 1]))})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
     <p class="small muted">A day needs its full recording (minutes, bars and option chains) to be replayed. A day replayed with today's models is a rehearsal: shown, but not counted as a fair test. Morning snapshots start on 14 Dec 2026, so fair tests start then.</p>
-    ${sc(v.unseen, "Unseen days (fair test)", true)}
+    ${v.fidelity && v.fidelity.days > v.fidelity.pass_days ? '<p class="small amber">Some replays differ from live trading. Review Day by day before relying on simulated gains.</p>' : ""}
+    ${sc(v.unseen, "Morning snapshots", true)}
     ${sc(v.rehearsal, "Rehearsals (today's models)", false)}
     <h2>Every way against the own exits: branches, stacks and the AI's ideas</h2>
     <p class="small">A stack mixes gates (skip a trade) and exits (own, trail, half), and can be limited to some accounts or some kinds of day. Each is scored on every replayed day's trades, without replaying. <b>Fair days</b> are unseen days the way was not written after: the written stacks count only after ${esc(String(((v.ideas || []).find((r) => r.by === "written") || {}).seen_through || "the day they were written"))}, each AI stack only on days it did not see. The luck test flips the sign of each day's difference at random; p is after the best-of-${(v.ideas || []).length} correction, so a lead under ${esc(String(R.luck_p ?? 0.05))} is hard to get by chance.</p>
@@ -1641,7 +1793,7 @@ async function pageReplayLab() {
     <h2>Day by day</h2>
     <p class="small">${fSum()}</p>
     <div class="table-wrap"><table><thead><tr><th>Day</th><th>Pattern by 09:45 (${esc((R.pattern_keys || []).join(" · "))})</th><th class="r">Alerts</th><th class="r">Own exits</th><th>Picker's branch</th><th>Best in hindsight</th><th>Fidelity (vs live)</th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="7" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
+    <tbody>${(extra + rows) || `<tr><td colspan="7" class="muted">No day replayed yet: the first runs tonight after the Fusion Lab.</td></tr>`}</tbody></table></div>
     <h2>By pattern</h2>
     <div class="table-wrap"><table><thead><tr><th>Pattern</th><th class="r">Days</th><th class="r">Own exits</th><th>Best branch so far</th></tr></thead>
     <tbody>${pats || `<tr><td colspan="4" class="muted">No pattern yet.</td></tr>`}</tbody></table></div>
@@ -1756,9 +1908,15 @@ function exitCell(t) {
   return `<span title="${esc(v.words || "")}">${und} ${tgt}<br><small class="muted">stop: ${und} ${side} ${fx(v.stop)} · emergency ${fx(t.stop)}</small></span>`;
 }
 
-function drawPaper(p, first) {
+function drawPaper(p, first, view = {}) {
+  const focused = !!view.entry_only && p.source !== "sim" && p.source !== "replay";
+  const isA = focused && p.book === view.entry_only;
+  const isGPT = focused && !!view.ranked_id && p.book === view.ranked_id;
+  const isF = focused && !!view.portfolio?.id && p.book === view.portfolio.id;
+  if ($("#pp-main")?.contains(document.activeElement) && ["INPUT","SELECT"].includes(document.activeElement.tagName)) return;
+  const restore = keepFolds(main);
   const s = p.settings || {}, A = p.account || {};
-  const mode = (t) => t.manual === 3 ? ` · <span class="amber">aggressive</span>` : t.manual === 2 ? ` · <span class="down">override</span>` : t.manual === 4 ? " · by you (chain/chart)" : t.manual ? " · by you" : " · auto";
+  const mode = (t) => t.mode?.startsWith("gpt:") ? " · GPT · "+esc(t.mode.split(":")[1]) : t.mode?.startsWith("route:") ? routeLabel(t) : t.manual === 3 ? ` · <span class="amber">aggressive</span>` : t.manual === 2 ? ` · <span class="down">override</span>` : t.manual === 4 ? " · by you (chain/chart)" : t.manual ? " · by you" : " · auto";
   const sideTag = (t) => (t.dir || 1) > 0 ? `<span class="pill p-up">BUY</span>` : `<span class="pill p-down">SELL</span>`;
   const links = (t) => `<span class="row-links"><a href="#/chart?s=${encodeURIComponent(t.sym)}">Chart</a> · <a href="#/sym?s=${encodeURIComponent(t.sym)}">Option chain</a></span>`;
   const stockNow = (t) => {
@@ -1790,11 +1948,10 @@ function drawPaper(p, first) {
   $("#pp-main").innerHTML = `<div class="toolbar"><h1 class="page-title" style="margin:0">Paper trading</h1>
       <div class="btn-row" style="margin:0">${p.open.length ? `<button class="btn danger" id="pp-closeall">Exit all${isMain ? "" : ` in ${esc(p.name || "this account")}`} (${p.open.length})</button>` : ""}
         <a class="btn" href="#/briefs">Day report</a></div></div>
-    ${paperTotal(L.ppTotal)}
-    ${bookTabs()}
-    ${exitShadow(L.ppXs)}
-    ${isMain ? "" : bookHead(p)}
-    ${skippedLine(p.skipped_today)}
+    ${view.unavailable ? '<p class="banner">Buyer review unavailable. If the server was updated, restart Stockway to load the new code.</p>' : ""}
+    ${focused ? accountLine(view,p) : paperTotal(L.ppTotal)+bookTabs()+exitShadow(L.ppXs)}
+    ${!focused && !isMain ? bookHead(p) : ""}
+    ${!focused ? skippedLine(p.skipped_today) : ""}
     <div class="kpis kpi6 acct">
       <div class="kpi"><b>${rupees(A.equity)}</b><span>Account value now <small class="${cls(A.return_pct || 0)}">${A.return_pct >= 0 ? "+" : ""}${(A.return_pct || 0).toFixed(2)}%</small></span></div>
       <div class="kpi"><b class="${cls(A.today || 0)}">${rupees(A.today)}</b><span>Today: booked ${rupees(A.today_booked)} + open ${rupees(A.unrealised)}</span></div>
@@ -1802,23 +1959,33 @@ function drawPaper(p, first) {
       <div class="kpi"><b>${rupees(A.used)}</b><span>In open positions (${p.open.length})</span></div>
       <div class="kpi"><b class="${cls(A.realised || 0)}">${rupees(A.realised)}</b><span>All booked P&amp;L (${p.n} trades, ${p.win_rate != null ? p.win_rate + "% won" : "–"})</span></div>
       <div class="kpi"><b>${rupees(A.capital)}</b><span>Starting capital</span></div></div>
-    ${isMain ? "" : bookCompare()}
-    <details class="fold" id="pp-fold" ${L.ppFold ? "open" : ""} style="${isMain ? "" : "display:none"}"><summary>Capital, prop-firm challenge and auto trading${p.aggressive ? ` <span class="pill p-amber">aggressive ON</span>` : ""}</summary>
+    ${!focused && !isMain ? bookCompare() : ""}
+    ${isA || isF || isGPT ? `<details class="fold" data-review="rules"><summary>Account ${isGPT?"GPT":isF?"F":"A"} · Rules, capital and skipped alerts</summary>${bookHead(p)}${skippedLine(p.skipped_today)}</details>` : ""}
+    <details class="fold" id="pp-fold" ${L.ppFold ? "open" : ""} style="${isMain && !focused ? "" : "display:none"}"><summary>Capital, prop-firm challenge and auto trading${p.aggressive ? ` <span class="pill p-amber">aggressive ON</span>` : ""}</summary>
     <div id="pp-slot"></div>
     <div class="panel tight agg ${p.aggressive ? "on" : ""}" style="margin-top:14px;${isMain ? "" : "display:none"}"><label class="check"><input type="checkbox" id="pp-agg" ${p.aggressive ? "checked" : ""}>
       <span><b>Aggressive auto trading</b> ${p.aggressive ? `<span class="pill p-amber">ON</span>` : ""}<small>Paper only. The system takes every up/down idea automatically (Important and Act-now), even when the risk check says BLOCK; up to ${s.aggressive_max_open || 15} open at once, between 09:16 and ${esc(s.exit_time || "15:15")}. Tagged "aggressive" so the Day report shows what it earns apart. Day 1 data: trades against the risk check lost money, so watch this record before trusting it.</small></span></label></div>
     </details>
-    ${p.guard ? `<div class="${p.guard.blocked ? "banner" : "note"}" style="${p.guard.blocked ? "margin-top:14px" : ""}">${p.guard.blocked ? "⛔ " + esc(p.guard.why) + (p.aggressive ? " (aggressive mode keeps trading)" : "") : `Risk guard: ₹${fk(p.guard.risk_per_trade)} at risk per trade, stops new trades after a ₹${fk(Math.abs(p.guard.loss_limit))} loss or ${s.max_trades_day} trades in a day. Today: ${p.guard.trades_today} trades.`}</div>` : ""}
+    ${p.guard && (!focused || ((isA || isF || isGPT) && view.running)) ? `<div class="${p.guard.blocked ? "banner" : "note"}" style="${p.guard.blocked ? "margin-top:14px" : ""}">${p.guard.blocked ? "⛔ " + esc(p.guard.why) + (p.aggressive ? " (aggressive mode keeps trading)" : "") : `Risk guard: ₹${fk(p.guard.risk_per_trade)} at risk per trade, stops new trades after a ₹${fk(Math.abs(p.guard.loss_limit))} loss or ${s.max_trades_day} trades in a day. Today: ${p.guard.trades_today} trades.`}</div>` : ""}
     <h2>Open positions</h2>
-    <div class="table-wrap"><table><thead><tr><th>Option</th><th>Stock</th><th>In at</th><th class="r">Entry</th><th class="r">Now</th><th class="r">Target / stop</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody>${open || `<tr><td colspan="8" class="muted">No open paper trades. Buy from an alert, the option chain or the chart.</td></tr>`}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Option</th><th>Stock</th><th>In at</th><th class="r">Entry</th><th class="r">Now</th><th class="r">Target / stop</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody>${open || `<tr><td colspan="8" class="muted">No open paper trades.${focused ? "" : " Buy from an alert, the option chain or the chart."}</td></tr>`}</tbody></table></div>
+    ${isF ? routePanel(view.portfolio,p) : ""}
+    ${isGPT && !view.unavailable ? `<details class="fold" data-review="replay-check"><summary>GPT replay vs Paper A · Excluded from GPT balance</summary>${trialPanel(view)}</details>` : ""}
+    ${isA ? exitShadow(L.ppXs,view.books,true) : ""}
     <div class="split" style="margin-top:28px"><div><h2 style="margin-top:0">Which alerts make money${p.first_day ? ` <span class="muted small">closed trades since ${esc(dayLabel(p.first_day))}</span>` : ""}</h2>
       <div class="table-wrap"><table><thead><tr><th>Alert type</th><th class="r">Trades</th><th class="r">Win</th><th class="r">Avg</th><th class="r">Total</th></tr></thead><tbody>${kinds || `<tr><td colspan="5" class="muted">Fills in as trades close.</td></tr>`}</tbody></table></div></div>
       <div><h2 style="margin-top:0">Equity</h2><div class="chart" id="eq-chart" style="height:240px"></div></div></div>
     <h2>Closed trades <span class="muted small">${(p.n != null ? p.n : p.closed.length).toLocaleString("en-IN")}${p.first_day ? ` since ${esc(dayLabel(p.first_day))}` : ""}${p.n > p.closed.length ? ` · latest ${p.closed.length} shown` : ""}</span></h2>
     <div class="table-wrap"><table class="pp-closed"><thead><tr><th>Option</th><th>Stock</th><th>When</th><th class="r">Price</th><th>Exit</th><th class="r">Charges</th><th class="r">Net</th></tr></thead><tbody>${closed || `<tr><td colspan="7" class="muted">None yet.</td></tr>`}</tbody></table></div>
     ${p.closed.length > nShow ? `<p style="margin:8px 0 0"><button class="btn" id="pp-all">${allClosed ? `Show the latest ${nShow} only` : `Show all ${p.closed.length.toLocaleString("en-IN")} closed trades`}</button></p>` : ""}
-    ${isMain ? bookCompare() + bookReview() : ""}
-    <p class="note">Paper only: no order ever reaches a broker. Charges are real (brokerage, STT, exchange, GST, stamp). ${p.exit_words ? `Exit on the chart of the stock or index (the base since 26 Nov), on its 5-minute ATR: ${esc(p.exit_words)}; no time limit; all out by ${esc(s.exit_time)}. The old +${s.target_pct}% / −${s.stop_pct}% / ${s.max_hold_min} min exit keeps running on the same trades in "Main · old exit (%)", to compare.` : `Target +${s.target_pct}% / stop −${s.stop_pct}% on the option; alert trades exit after ${s.max_hold_min} min, all by ${esc(s.exit_time)}.`} ${p.source === "sim" ? "<b>Showing simulator trades.</b>" : p.source === "replay" ? "<b>Showing replay trades (a recorded day played again).</b>" : ""}</p>`;
+    ${!focused && isMain ? bookCompare() + bookReview() : ""}
+    <p class="note">Paper only: no order ever reaches a broker. Charges are real (brokerage, STT, exchange, GST, stamp). ${focused ? "" : p.exit_words ? `Exit on the chart of the stock or index (the base since 26 Nov), on its 5-minute ATR: ${esc(p.exit_words)}; no time limit; all out by ${esc(s.exit_time)}. The old +${s.target_pct}% / −${s.stop_pct}% / ${s.max_hold_min} min exit keeps running on the same trades in "Main · old exit (%)", to compare.` : `Target +${s.target_pct}% / stop −${s.stop_pct}% on the option; alert trades exit after ${s.max_hold_min} min, all by ${esc(s.exit_time)}.`} ${p.source === "sim" ? "<b>Showing simulator trades.</b>" : p.source === "replay" ? "<b>Showing replay trades (a recorded day played again).</b>" : ""}</p>`;
+  restore();
+  const history = $("#pp-history");
+  if (history) history.onchange = () => {
+    L.paperAll = false;
+    location.hash = history.value === view.entry_only ? "#/paper" : "#/paper?b=" + encodeURIComponent(history.value);
+  };
   main.querySelectorAll("[data-close]").forEach((b) => b.onclick = async () => { try { await post(`/api/live/paper/${b.dataset.close}/close`, {}); toast("Closed"); pagePaper(); } catch (e) { toast(e.message); } });
   main.querySelectorAll("[data-close-book]").forEach((b) => b.onclick = async () => { b.disabled = true;
     try { const r = await post(`/api/live/paper/books/${encodeURIComponent(p.book)}/${b.dataset.closeBook}/close`, {}); toast(`Closed · ${rupees(r.net)}`); L.ppTotAt = 0; pagePaper(); } catch (e) { toast(e.message); b.disabled = false; } });
@@ -1837,7 +2004,7 @@ function drawPaper(p, first) {
   // capital box + challenge + patterns: built once, then moved into place on every redraw (typing is never reset)
   let top = $("#pp-top");
   if (!top) { main.insertAdjacentHTML("beforeend", `<div id="pp-top"></div>`); top = $("#pp-top"); }
-  if (first || !top.firstChild) {
+  if (!focused && (first || !top.firstChild)) {
     top.innerHTML = capitalBox(A.capital) + `<div id="pp-coach"></div>`;
     bindCapitalBox(() => pagePaper());
     api("/api/live/coach").then((c) => { const el = $("#pp-coach"); if (el) { el.innerHTML = coachBox(c);
@@ -3486,7 +3653,7 @@ function drawChartSignals(d) {
   const el = $("#ch-sigs"); if (!el) return;
   const sig = (d.markers || []).filter((m) => (m.text === "BUY" || m.text === "SELL") && m.id).slice(-4).reverse();
   const html = sig.length ? `<ul class="plain small">${sig.map((m) => `<li><span class="pill ${m.text === "BUY" ? "p-up" : "p-down"}">${m.text}</span> ${new Date((m.time - 19800) * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })} ${esc(m.title || "")}
-      <br><button class="link-btn" data-paper="${m.id}">Paper trade this signal</button></li>`).join("")}</ul>` : `<p class="muted small">No Focus signal on ${esc(d.sym || CH.sym)} in this range. The Paper BUY / SELL buttons above trade the at-the-money option anyway.</p>`;
+      <br><button class="link-btn" data-paper="${m.id}">Paper trade this signal</button></li>`).join("")}</ul>` : `<p class="muted small">No Focus signal on ${esc(d.sym || CH.sym)} in this range.<span class="practice-only"> The Paper BUY / SELL buttons above trade the at-the-money option anyway.</span></p>`;
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; bindAlertButtons(el); }
 }
 
@@ -4367,7 +4534,7 @@ async function pageAsk() {
 async function pageWatchlist() {
   stopPageTimer();
   const syms = await symbolList().catch(() => ({ indices: [], stocks: [] }));
-  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Watchlist</h1><p class="lede" style="margin-bottom:0">Your symbols and the system's smart picks, live on one screen. Click a name for the chart; B / S = paper buy of the at-the-money call / put.</p></div>
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Watchlist</h1><p class="lede" style="margin-bottom:0">Your symbols and the system's smart picks, live on one screen. Click a name for the chart<span class="practice-only">; B / S = paper buy of the at-the-money call / put</span>.</p></div>
       <form id="wl-add" class="btn-row" style="margin:0"><input id="wl-sym" list="wl-syms" placeholder="Add symbol, e.g. RELIANCE" autocomplete="off" style="min-width:220px">
         <datalist id="wl-syms">${[...(syms.indices || []), ...(syms.stocks || [])].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
         <button class="btn primary">Add</button></form></div>
@@ -4404,14 +4571,17 @@ function drawNazar(n) {
   const item = (v) => `<li class="nz-item"><div><span class="pill">${KIND[v.kind] || v.kind}</span> ${v.kind === "sector" ? `<b>${esc(v.sym)}</b>` : `<a href="#/chart?s=${encodeURIComponent(v.sym)}"><b>${esc(v.sym)}</b></a>`}${pc(v.chg_pct)}${v.last ? ` <span class="pill ${v.last.side === "up" ? "p-up" : v.last.side === "down" ? "p-down" : "p-amber"}" title="${esc(v.last.words)}">moved ${hm(v.last.ts)}</span>` : ""}</div>
       <small class="muted">${esc((v.reasons || []).map((r) => r.words).join(" · "))}</small></li>`;
   const feed = (n.feed || []).slice(0, 30).map((f) => `<tr><td class="nw">${hm(f.ts)}</td><td><span class="pill ${f.side === "up" ? "p-up" : f.side === "down" ? "p-down" : "p-amber"}">${f.side === "up" ? "▲" : f.side === "down" ? "▼" : "●"}</span> <b>${esc(f.sym)}</b> ${esc(f.words)}${f.chg_pct != null ? pc(f.chg_pct) : ""}<br><small class="muted">on the list: ${esc((f.why_listed || []).join(" · "))}</small></td></tr>`).join("");
+  const restore = keepFolds(el);
   const nStocks = n.items.filter((v) => v.kind === "stock").length;
   el.innerHTML = `<section class="panel" style="margin:12px 0">
     <div class="toolbar" style="margin:0"><h2 style="margin:0">👀 Nazar list <small class="muted">${n.for_day ? "for " + esc(n.for_day) : ""}</small></h2>
       <small class="muted">${esc(n.phase_words || "")}${n.telegram ? " · movements also on Telegram (at most a few an hour)" : ""}</small></div>
+    ${n.audit_error ? '<p class="amber small">Opening range verification unavailable.</p>' : rangeReview(n.audit)}
     <ul class="plain nz-list">${n.items.map(item).join("") || `<li class="muted">Building…</li>`}</ul>
     <p class="small muted" style="margin:6px 0 0">${nStocks} stocks, chosen by: results / board meetings, filings since the close, breaks from their peers, expected open gap, in play at 09:20, movers, Focus alerts and your watchlist. It says where a move may come, not which way. Information only.</p>
-    ${feed ? `<h3 style="margin:12px 0 4px">Movements today</h3><div class="table-wrap"><table><tbody>${feed}</tbody></table></div>` : n.phase === "live" ? `<p class="small muted">No movement in a listed name yet today.</p>` : ""}
+    ${feed ? `<h3 style="margin:12px 0 4px">Movements ${esc(n.feed_day || "")}</h3><div class="table-wrap"><table><tbody>${feed}</tbody></table></div>` : n.phase === "live" ? `<p class="small muted">No movement in a listed name yet today.</p>` : ""}
   </section>`;
+  restore();
 }
 
 function drawWatchlist(w) {
@@ -5093,7 +5263,7 @@ async function navPnl() {
     const v = Math.round(m.today || 0);
     el.textContent = `${v >= 0 ? "+" : "−"}₹${Math.abs(v).toLocaleString("en-IN")}`;
     el.className = `nav-pnl ${v > 0 ? "pos" : v < 0 ? "neg" : ""}`;
-    el.title = `Today: ${el.textContent} (booked + ${m.open} open) · account ${rupees(m.equity)} · free ${rupees(m.free)}`;
+    el.title = `${m.book?.endsWith("#five_conviction") ? "Paper A · " : ""}Today: ${el.textContent} (booked + ${m.open} open) · account ${rupees(m.equity)} · free ${rupees(m.free)}`;
   } catch (_) {}
 }
 navPnl(); setInterval(navPnl, 5000);

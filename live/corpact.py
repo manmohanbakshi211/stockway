@@ -15,6 +15,8 @@ Numbers are bullets in rules/corp_actions.json. Market data only: nothing here t
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import json
 import re
@@ -149,8 +151,8 @@ def mcp_actions(sym: str, frm: str, to: str, url: str | None = None, post=None) 
     if sid:
         h = {**h, "Mcp-Session-Id": sid}
     post({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}, h)
-    res = body_of(post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                        "params": {"name": "get_corporate_actions", "arguments": {"symbol": sym, "fromDate": frm, "toDate": to}}}, h))
+    res = body_of(detail.response("nse.actions", post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                        "params": {"name": "get_corporate_actions", "arguments": {"symbol": sym, "fromDate": frm, "toDate": to}}}, h)))
     txt = "".join(c.get("text", "") for c in ((res.get("result") or {}).get("content") or []))
     data = json.loads(txt) if txt.strip().startswith("{") else {}
     if data.get("error"):

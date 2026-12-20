@@ -1,0 +1,58 @@
+{
+  "version": "buyer-v1",
+  "valid_from": "2026-12-19",
+  "fresh_from": "2026-12-11",
+  "shadow": true,
+  "minimum_net": 15000,
+  "grades": [
+    "A",
+    "B"
+  ],
+  "min_reward_risk": 2,
+  "index_coverage": 0.9,
+  "index_pace": 1,
+  "index_spread": 0.01,
+  "stock_spread": 0.02,
+  "slip": 0.001,
+  "atr_bars": 14,
+  "avoid_events": [
+    "high"
+  ],
+  "trap": [
+    "gh_longrun",
+    "cd_wick_against",
+    "ema5_stretched"
+  ],
+  "setups": {
+    "retest": [
+      "as_retest",
+      "gh_pause",
+      "gh_3touch"
+    ],
+    "pullback": [
+      "ema10_pullback"
+    ],
+    "reversal": [
+      "cd_engulf",
+      "as_daily_sweep"
+    ]
+  },
+  "first_minute": 15,
+  "last_before_close": 30,
+  "exit_before_close": 15,
+  "max_trades": 10,
+  "max_open": 3,
+  "per_bar": 1,
+  "one_sector": true,
+  "risk": 0.008,
+  "max_open_risk": 0.016,
+  "max_premium": 0.15,
+  "loss_budget": 0.02,
+  "hard_stop": 0.2,
+  "arm": 0.1,
+  "keep": 0.55,
+  "max_minutes": 60,
+  "max_quote_gap": 2,
+  "randomizations": 4095,
+  "tested_portfolios": 1
+}

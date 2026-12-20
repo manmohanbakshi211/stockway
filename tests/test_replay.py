@@ -271,3 +271,49 @@ def test_selfcheck_knows_the_replay():
     from live import selfcheck
     chk = {c["id"]: c for c in selfcheck.static_checks(load_config())}
     assert chk["replay"]["ok"] is True
+
+
+def test_scan_replay_holds_each_price_point_and_queues_news(tmp_path):
+    make_day(tmp_path, minutes=30)
+    rec = RP.Recording(tmp_path, DAY.isoformat())
+    uni = RP.universe_for(tmp_path, rec, log=lambda m: None)
+    rec.close_ts = O+660
+    rec.bars["AAA"][0, 1:5] = [1000, 1002, 985, 999]
+    def run(speed):
+        clk = RP.ReplayClock(DAY, speed)
+        prices, headlines = [], []
+        def take(ticks):
+            for t in ticks:
+                assert t["ltt"] <= clk.ts()*1000
+                if t["key"] == "NSE_EQ|AAA" and t.get("ltp"):
+                    prices.append((clk.ts(), t["ltp"]))
+        feed = RP.ScanFeed(rec, clk, uni, take, on_news=headlines.extend)
+        feed.subscribe(["NSE_EQ|AAA"], "full")
+        feed.start()
+        assert feed.thread is None
+        stamps = []
+        while feed.advance():
+            stamps.append(clk.ts())
+            assert all(h["seen"] <= clk.ts() for h in headlines)
+        assert stamps == list(range(int(O), int(rec.close_ts)+1, 15))
+        assert feed.scans == 44 and feed.done
+        assert [p for _, p in prices[:4]] == [1000, 1002, 985, 999]
+        assert sum(h["seen"] == O+610 for h in headlines) == 1
+        feed.stop()
+        assert not feed.connected and not feed.advance()
+        return prices
+    assert run(5) == run(30)
+
+
+def test_scan_experiment_is_not_live_or_ordinary_practice():
+    from live.engine import LiveEngine
+    from lab import replaylab
+    e = LiveEngine.__new__(LiveEngine)
+    assert not replaylab.cfg().get("scan_replay")
+    e.source = "replay"
+    assert not e._scan_replay_active()
+    e._scan_replay = True
+    assert e._scan_replay_active()
+    for source in ("sim", "upstox"):
+        e.source = source
+        assert not e._scan_replay_active()

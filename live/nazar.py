@@ -260,6 +260,19 @@ def day_moves(e) -> dict:
 
 
 # ------------------------------------------------------------------ movements (session only)
+def opening_range(rows, start, minutes):
+    """Require every distinct minute from the calendar open. Never slide a partial range."""
+    import math
+    end = start + 60 * minutes
+    first = [r for r in rows if start <= float(r[0]) < end]
+    if minutes < 1 or [float(r[0]) for r in first] != [start + 60 * i for i in range(minutes)]:
+        return None
+    pairs = [(float(r[2]), float(r[3])) for r in first]
+    if any(not (math.isfinite(h) and 0 < l <= h) for h, l in pairs):
+        return None
+    return max(h for h, _ in pairs), min(l for _, l in pairs)
+
+
 def _rows(e, sym: str, now_ts: float) -> list:
     st = getattr(e, "state", None)
     if st is None:
@@ -291,7 +304,9 @@ def check(e, item: dict, now: dt.datetime, fired: dict, c: dict) -> list:
 
     if now.time() < _hm(tg.get("after", "09:30")):
         return out
-    rows = _rows(e, sym, now_ts)
+    from .session import bounds
+    t0, end = bounds(now.astimezone(IST).date())
+    rows = [r for r in _rows(e, sym, now_ts) if t0 <= float(r[0]) < end]
     m = (getattr(e, "metrics", None) or {}).get(sym) or {}
     if len(rows) >= 3:
         last = rows[-1]
@@ -304,10 +319,10 @@ def check(e, item: dict, now: dt.datetime, fired: dict, c: dict) -> list:
                 fire("day_break", "down", f"broke today's low {lo_b:,.2f} (now {cl:,.2f})")
         ob = tg.get("orb_break") or {}
         if ob.get("on"):
-            t0 = float(rows[0][0])
-            orb = [r for r in rows if float(r[0]) < t0 + 60 * int(ob.get("orb_min", 15))]
-            if len(orb) >= int(ob.get("orb_min", 15)) * 0.6 and len(rows) > len(orb):
-                oh, ol = max(float(r[2]) for r in orb), min(float(r[3]) for r in orb)
+            minutes = int(ob.get("orb_min", 15))
+            orb = opening_range(rows, t0, minutes)
+            if orb and float(last[0]) >= t0 + minutes * 60:
+                oh, ol = orb
                 if cl > oh:                                   # beyond it now (once a day each way)
                     fire("orb_break", "up", f"broke the opening range high {oh:,.2f}")
                 elif cl < ol:

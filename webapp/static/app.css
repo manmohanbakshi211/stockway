@@ -1038,3 +1038,8 @@ details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
 .pill.ta-A { background: var(--up-soft); color: var(--up); border-color: var(--up); }
 .pill.ta-B { background: var(--paper); color: var(--ink); }
 .pill.ta-C { color: var(--muted); }
+
+/* Manual entry buttons apply only to the simulator and practice replay. */
+html:not([data-practice="true"]) :is(.practice-only, [data-paper], #ch-buy, #ch-sell, [data-wl="buy"], [data-wl="sell"], .bs [data-bs], label:has(#bs-lots)) { display: none !important; }
+#pp-history { max-width: 100%; }
+#pp-main .toolbar > label { min-width: 0; max-width: 100%; }

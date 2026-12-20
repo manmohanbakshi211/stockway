@@ -9,6 +9,10 @@ Market data only: nothing is ordered, nothing is read from the trading account.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
+from . import tape
+
 import csv
 import datetime as dt
 import json
@@ -70,6 +74,7 @@ def futures_ids(cache_dir, syms=("NIFTY", "BANKNIFTY"), today: dt.date | None = 
     if not f.exists():
         import requests
         r = requests.get(SCRIP_MASTER, timeout=120)
+        detail.response("master.dhan", r)
         r.raise_for_status()
         f.write_bytes(r.content)
     best = {}
@@ -121,10 +126,12 @@ class DepthFeed:
 
             def on_msg(ws, msg):
                 if isinstance(msg, (bytes, bytearray)):
+                    detail.frame("index200", msg)
                     for _sid, side, lv in parse(bytes(msg)):
                         b = self.books.get(self.by_id.get(_sid, sym))
                         if b is not None:
                             b[side], b["ts"] = lv, time.time()
+                            tape.emit(self, "depth", [self.by_id.get(_sid, sym), 200, side, lv], b["ts"])
 
             def on_err(ws, e):
                 self.status[sym] = f"error: {str(e)[:80]}"

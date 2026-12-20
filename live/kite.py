@@ -9,6 +9,8 @@ The access token ends at 6:00 AM the next day (Zerodha's rule): log in once a da
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import csv
 import datetime as dt
 import gzip
@@ -90,6 +92,7 @@ def kite_index(api_key: str, access_token: str, cache_dir: Path) -> tuple[dict, 
         import requests
         r = requests.get(f"{API}/instruments", timeout=120,
                          headers={**HEADERS, "Authorization": f"token {api_key}:{access_token}"})
+        detail.response("master.kite", r)
         r.raise_for_status()
         f.write_bytes(gzip.compress(r.content))
         for old in d.glob("KITE_*.csv.gz"):
@@ -309,6 +312,7 @@ class KiteFeed:
             except Exception:
                 pass
             return
+        detail.frame("kite", message)
         if len(message) <= 1:                             # heartbeat
             self.last_msg = time.time()
             return

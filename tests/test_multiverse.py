@@ -101,16 +101,33 @@ def test_finds_the_real_edge_and_beats_the_luck_line(tmp_path):
 
 
 def test_walk_forward_never_peeks(tmp_path):
-    """Kind C is great on the first three days and terrible on the last: the last day's pick is C and loses."""
-    def spec(day, i):
-        if i % 2 == 0:
-            return "orb", {"mins": 45}, _ramp(-40 if day == DAYS[-1] else 40)
-        return "day_high", {"mins": 45}, _ramp(0)
-    data = _universe(tmp_path, spec)
-    r = MV.run(data, log=lambda m: None, days=DAYS)
-    last = r["walk"][-1]
-    assert last["day"] == DAYS[-1] and last["picks"][0]["filter"].get("kind") == "orb"
-    assert last["best_avg"] < -30                                            # chosen on the past, judged on the unseen day
+    """Only the final path changes. Neither the picks nor training scores may follow it."""
+    def run(folder, final, cfg):
+        def spec(day, i):
+            if i % 2 == 0:
+                return "orb", {"mins": 45}, _ramp(final if day == DAYS[-1] else 40)
+            return "day_high", {"mins": 45}, _ramp(0)
+        data = _universe(tmp_path / folder, spec)
+        last = MV.run(data, log=lambda m: None, days=DAYS, c=cfg)["walk"][-1]
+        assert last["day"] == DAYS[-1]
+        return last
+
+    def choices(day):
+        return [(p["filter"], p["strike"], p["delay"], p["exit"], p["train_lcb"], p["train_avg"])
+                for p in day["picks"]]
+
+    # The default champion also selects these ORBs. Every stop ties on the monotone training
+    # path. Only the isolated fixture has a unique filter and a known final loss.
+    single = dict(MV.cfg(), champion=None, singles=[], strikes={"atm": "buy"}, delays=[0],
+                  exits={"targets": [None], "stops": [None], "holds": [60]})
+    for label, cfg in (("single", single), ("default", MV.cfg())):
+        loss = run(label+"-down", -40, cfg)
+        win = run(label+"-up", 40, cfg)
+        assert choices(loss) == choices(win)
+        assert loss["best_avg"] < 0 < win["best_avg"]
+        if label == "single":
+            assert loss["picks"][0]["filter"].get("kind") == "orb"
+            assert loss["best_avg"] < -30 and win["best_avg"] > 30
 
 
 def test_same_move_seen_twice_is_one_timeline(tmp_path):

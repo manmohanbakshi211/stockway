@@ -1,6 +1,8 @@
 """In-memory market state, updated by the feed thread, read by the engine and the API."""
 from __future__ import annotations
 
+from . import tape
+
 import collections
 import threading
 import time
@@ -227,6 +229,7 @@ class MarketState:
                     if b is None:
                         b = self.bars[sym] = Bars()
                     b.update(minute, i.ltp, i.vol)
+            tape.emit(self, "applied", ticks, now_ts)
             self.tick_count += len(ticks)
             self.last_tick = now_ts
 
@@ -337,6 +340,7 @@ class MarketState:
     def set_baselines(self, base: dict):
         """base: key -> {"prev_oi":..., "cp":...} (from REST quotes at startup)."""
         with self.lock:
+            tape.emit(self, "baseline", base)
             for k, v in base.items():
                 i = self.inst(k)
                 if v.get("prev_oi"):

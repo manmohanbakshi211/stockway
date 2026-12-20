@@ -1,6 +1,8 @@
 """F&O universe from Upstox's public instrument file (refreshed daily ~6 AM)."""
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import gzip
 import json
@@ -134,6 +136,7 @@ def load(cache_dir: str, fetch=True, log=print) -> Universe:
         import requests
         log("Downloading today's instrument list from Upstox...")
         r = requests.get(INSTRUMENTS_URL, timeout=120)
+        detail.response("master.upstox", r)
         r.raise_for_status()
         f.write_bytes(r.content)
         for old in d.glob("NSE_*.json.gz"):

@@ -9,6 +9,8 @@ Market data only: no orders, no account data.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import csv
 import datetime as dt
 import threading
@@ -26,6 +28,7 @@ def _scrips(cache_dir, fetch=True) -> Path | None:
         import requests
         try:
             r = requests.get(SCRIP_MASTER, timeout=120)
+            detail.response("master.dhan", r)
             r.raise_for_status()
         except Exception:
             return old[-1] if old else None

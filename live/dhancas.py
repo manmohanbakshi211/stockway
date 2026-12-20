@@ -16,6 +16,8 @@ read it later). The token is never logged. Market data only.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import json
 import struct
@@ -134,6 +136,7 @@ class CASRecorder:
             if not isinstance(msg, (bytes, bytearray)):
                 return
             now = time.time()
+            detail.frame("auction", msg, now)
             for p in parse(bytes(msg)):
                 if p["type"] == "disconnect":
                     self.error = f"Dhan closed the CAS feed: code {p['reason']}"

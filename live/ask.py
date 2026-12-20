@@ -71,7 +71,8 @@ def context(e, question: str) -> dict:
                            "score": (a.get("data") or {}).get("score"), "risk": ((a.get("data") or {}).get("risk") or {}).get("verdict")}
                           for a in list(e.alerts_mem)[:15]]
     try:
-        p = e.paper.summary(e.state) if e.paper else None
+        book = e.display_paper() if hasattr(e, "display_paper") else e.paper
+        p = book.summary(e.state) if book else None
         if p:
             d["paper"] = {"closed_trades": p.get("n"), "net_after_charges": p.get("net"), "win_rate_pct": p.get("win_rate"),
                           "open": [{k: t.get(k) for k in ("label", "entry", "last", "unreal")} for t in (p.get("open") or [])[:6]],

@@ -1,6 +1,8 @@
 """Telegram alerts, AI explanations / market pulse, and market news from free RSS feeds."""
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import collections
 import datetime as dt
 import html
@@ -467,6 +469,7 @@ class News:
         for src, url in self.feeds.items():
             try:
                 r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0 (Macintosh) Stockway"})
+                detail.response("news.rss", r)
                 r.raise_for_status()
                 root = ET.fromstring(r.content)
                 for it in root.iter("item"):

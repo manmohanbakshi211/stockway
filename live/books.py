@@ -24,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 from .clock import IST
-from .paper import PaperBook
+from .paper import DEFAULTS, PaperBook
 
 FILE = Path(__file__).resolve().parents[1] / "rules" / "paper_books.json"
 _C: dict = {}
@@ -60,6 +60,43 @@ def cfg() -> dict:
     return _C["cfg"]
 
 
+def active_names(source):
+    """Only funded paper ledgers. Practice and older registries keep their own account sets."""
+    from .practice import is_practice
+    if is_practice(source):
+        return None
+    c = cfg()
+    primary = c.get("entry_only")
+    plan = c.get("portfolio") or {}
+    if not primary or not plan:
+        return None
+    names = {primary: c["books"][primary]["name"], plan["id"]: plan["name"]}
+    r = c.get("ranked_buyer")
+    if r and r.get("id") not in {*names, "main"}:
+        names[r["id"]] = r["name"]
+    return names
+
+
+def replay_accounts(day):
+    """Only Replay Lab opts in. Preserve the original five books on older recordings."""
+    c = cfg()
+    plan = c.get("portfolio") or {}
+    if not c.get("entry_only") or not plan or day < plan["valid_from"]:
+        return ()
+    from .portfolio import validate
+    primary = validate(c)["primary"]
+    buyer = c["ranked_buyer"]
+    names = (primary, plan["id"], buyer["id"])
+    if len(set(names)) != len(names) or "main" in names or day < buyer["valid_from"]:
+        raise ValueError("Incomplete account registry for this replay date")
+    return names
+
+
+def primary_source(source):
+    names = active_names(source)
+    return source + "#" + next(iter(names)) if names else source
+
+
 def _unreal(t: dict, state) -> float:
     i = state.get(t["opt_key"]) if state is not None else None
     px = i.ltp if i is not None and getattr(i, "ltp", None) else (t.get("last") or t["entry"])
@@ -70,7 +107,14 @@ _GENERIC_NO = "account rules (open trades, trades a day, time)"   # 3.81: try_op
 
 class Books:
     def __init__(self, source: str, store, main_cfg: dict, user_books: dict | None = None, log=print, on_open=None,
-                 risk_for=None, data_dir=None):
+                 risk_for=None, data_dir=None, entry_only=None, replay_day=None):
+        self.replay_day = replay_day
+        self.record_ranked = None
+        if replay_day is not None:
+            ids = replay_accounts(replay_day)
+            if source != "replay" or not ids or entry_only != ids[0]:
+                raise ValueError("Replay Lab needs the dated primary book and replay source")
+        self.entry_only = entry_only  # engine policy survives account reloads, including followers
         self.source, self.store, self.log = source, store, log
         self.data_dir = Path(data_dir) if data_dir else None      # 2.58: where data/multiverse.json lives
         self._mv: dict = {}
@@ -82,6 +126,8 @@ class Books:
         self._pack_seen: dict = {}                                # 2.69: strategy-file signals taken today
         self.rank_ok = False          # 3.08: the engine flushes ranked signals after each scan (Pro v2); else at once
         self.pending: dict = {}       # 3.08: account -> [(rank, order, signal)] waiting for this bar's flush
+        self.ranked = None
+        self.opening = None
         self.facts = None             # 3.27: sym -> the engine's live facts (the profit keeper's stall check)
         self.zones = None             # 3.29: sym -> today's zones (live/zones.py: first-hour range, last hour's box)
         self.load(main_cfg, user_books)
@@ -91,7 +137,47 @@ class Books:
         books, specs = {}, {}
         ret = retired(self.data_dir).get("retired") or {} if self.data_dir else {}
         self.retired = {}
-        for bid, sp in (cfg().get("books") or {}).items():
+        definitions = dict(cfg().get("books") or {})
+        self.portfolio = {}
+        self.templates = {}
+        from .practice import is_practice
+        use_policy = not is_practice(self.source) or self.replay_day is not None
+        if self.entry_only and use_policy and cfg().get("portfolio"):
+            try:
+                from .portfolio import validate
+                plan = validate(cfg())
+                if self.entry_only == plan["primary"] and definitions[self.entry_only].get("on"):
+                    base = definitions[self.entry_only]
+                    definitions[plan["id"]] = {**base, "name": plan["name"], "short": plan["name"],
+                        "explain": plan["explain"], "combined": True, "pick": {"own_risk": True},
+                        "exit_switch": None, "five": False}
+                    self.portfolio = plan
+                    self.templates = {r["source"]: definitions[r["source"]] for r in plan["routes"]}
+            except Exception as exc:
+                self.log(f"Combined paper account unavailable: {exc}")
+        if self.entry_only is not None and use_policy:
+            # Templates feed the single F ledger. They never allocate paper books, capital or watchers.
+            ids = {self.entry_only, self.portfolio.get("id")}
+            buyer = cfg().get("ranked_buyer")
+            if buyer and self.entry_only == cfg().get("entry_only"):
+                try:
+                    from .gpt_book import RankedBuys, spec
+                    key = buyer["id"]
+                    if key in definitions or key == "main":
+                        raise ValueError("ranked account ID conflict")
+                    rules = spec(buyer)
+                    if self.ranked is None or self.ranked.policy != buyer:
+                        self.ranked = RankedBuys(self, buyer)
+                    definitions[key] = rules
+                    ids.add(key)
+                except Exception as exc:
+                    self.ranked = None
+                    self.log(f"GPT unavailable: {exc}")
+            else:
+                self.ranked = None
+            definitions = {k: sp for k, sp in definitions.items() if k in ids}
+            self.errors = {k: v for k, v in self.errors.items() if k in ids}
+        for bid, sp in definitions.items():
             try:
                 if not sp.get("on", True):
                     continue
@@ -131,10 +217,11 @@ class Books:
                             raise ValueError(f"unknown runner {(sp.get('exit') or {}).get('runner')!r}")
                 old = self.books.get(bid)
                 if old is not None:                       # keep today's skip counts across a settings reload
-                    old.cfg = pc
+                    old.cfg = {**DEFAULTS, **pc}
                     books[bid] = old
                 else:
                     books[bid] = PaperBook(self.store, f"{self.source}#{bid}", pc, self.log, on_open=self.on_open)
+                books[bid].allow_entries = self.entry_only is None or bid in (self.entry_only, self.portfolio.get("id"), getattr(self.ranked, "id", None))
                 specs[bid] = sp
                 books[bid].after_open = None if (sp.get("pick") or {}).get("follow") else self.followed   # 3.26
                 books[bid].facts = lambda sym: self.facts(sym) if self.facts else None   # 3.27
@@ -167,9 +254,9 @@ class Books:
                 "pct": round((booked + opn) / start * 100, 2) if start else None}
 
     # ------------------------------------------------------------------ which alerts an account takes
-    def pick(self, bid: str, a: dict, ds: dict | None = None) -> str | None:
+    def pick(self, bid: str, a: dict, ds: dict | None = None, *, ledger=None) -> str | None:
         """None = take it (subject to the risk check and the account's own rules), else why not."""
-        p = self.specs[bid].get("pick") or {}
+        p = (self.templates if ledger is not None else self.specs)[bid].get("pick") or {}
         d = a.get("data") or {}
         if a.get("direction") not in ("up", "down") or not a.get("option"):
             return "no option idea"
@@ -219,10 +306,10 @@ class Books:
             return "alert type not taken by this account"
         if p.get("skip_kinds") and a.get("kind") in p["skip_kinds"]:   # 3.30: alert types this account never takes
             return "alert type skipped by this account"
-        if p.get("first_per_sym") and bid in self.books:   # 3.27: one trade per stock a day
+        if p.get("first_per_sym") and (ledger is not None or bid in self.books):   # 3.27: one trade per stock a day
             day = str(a.get("day") or "")
             if any(x["sym"] == a.get("sym") and (not day or x["day"] == day)
-                   for x in self.store.trades(source=self.books[bid].source, limit=500)):
+                   for x in self.store.trades(source=(ledger or self.books[bid]).source, limit=500)):
                 return "already traded this stock today"
         if p.get("focus") and not d.get("focus"):
             return "not a Focus alert"
@@ -249,9 +336,14 @@ class Books:
         """Every account looks at a new alert. Returns {account: "taken" | reason}.
         main: the trade the main account just opened for this alert ({"lots": n}), None if it took none (2.56.2)."""
         out = {}
+        if self.replay_day and (a.get("source") != self.source or a.get("day") != self.replay_day
+                                or now.date().isoformat() != self.replay_day):
+            return out
         if a.get("direction") not in ("up", "down") or not a.get("option"):
             return out
         for bid, bk in list(self.books.items()):
+            if not bk.allow_entries or self.specs[bid].get("ranked"):
+                continue
             try:
                 sp = self.specs[bid]
                 if (sp.get("pick") or {}).get("multiverse") or (sp.get("pick") or {}).get("pack_prefix") \
@@ -263,6 +355,14 @@ class Books:
                 ds = self.day_state(bid, state, now) if (sp.get("day_target_pct") or sp.get("day_stop_pct")
                                                           or sp.get("compound")) else None
                 why = ("the main account did not take it" if not main else None) if mirror else self.pick(bid, a, ds)
+                route = None
+                if sp.get("combined"):
+                    from . import portfolio
+                    route, why = portfolio.choose(self, bk, a, state, now)
+                    if route:
+                        sp = self.templates[route["source"]]
+                elif bid == self.entry_only and sp.get("exit_switch") and now.date().isoformat() >= sp["exit_switch"]["valid_from"]:
+                    route = sp["exit_switch"]
                 if why is None and not mirror:            # 3.52: segment and no-trade zones (the followers' bullets)
                     why = self._zone_why(sp.get("pick") or {}, a, now, bk)
                 if why is None and not mirror:            # 3.56: the option's bid / ask spread at entry
@@ -311,7 +411,16 @@ class Books:
                                                                             "exp_today": str((a.get("option") or {}).get("expiry") or "")[:10]
                                                                             == now.date().isoformat()}    # 3.26
                         before = dict(bk.skipped)
-                        tid = bk.try_open(a2, state, now)
+                        if route:
+                            from . import portfolio
+                            why = portfolio.prepare(self, route, a, a2["data"], state, now, bk)
+                            if why:
+                                self._count(bid, now, why)
+                                out[bid] = why
+                                continue
+                            tid = bk.try_open(a2, state, now, route=a2["data"].pop("paper_route"))
+                        else:
+                            tid = bk.try_open(a2, state, now)
                         new = [k for k, v in bk.skipped.items() if v > before.get(k, 0)]
                         why = None if tid else (new[0] if new else "account rules (open trades, trades a day, time)")
                         if tid and (sp.get("pick") or {}).get("skip_against_trend_day"):
@@ -1048,7 +1157,15 @@ class Books:
         now = now or dt.datetime.now(IST)
         out = bk.summary(state)
         t = self.today.get(bid) or {}
-        out.update(book=bid, name=sp.get("name") or bid, short=sp.get("short"), explain=sp.get("explain"),
+        explain = sp.get("explain")
+        if bid == self.entry_only and sp.get("exit_switch"):
+            from . import openfacts
+            c = openfacts.cfg()
+            explain = (f"From {sp['exit_switch']['valid_from']}, grade A entries use Size switch. "
+                       f"After {c['first_min']} complete minutes a range at least {c['big_ratio']}× the usual "
+                       f"opening range triggers a full Chandelier trail. Otherwise the original level, reversal "
+                       "and premium exits apply. Open positions keep their entry-time exit.")
+        out.update(book=bid, name=sp.get("name") or bid, short=sp.get("short"), explain=explain,
                    pick=sp.get("pick"), rules={k: bk.cfg.get(k) for k in ("max_open", "max_trades_day", "risk_pct",
                                                                          "max_daily_loss_pct", "target_pct", "stop_pct")},
                    compound=bool(sp.get("compound")), day=self.day_state(bid, state, now),
@@ -1191,7 +1308,10 @@ def once_a_day(store, source: str, day: str) -> dict:
     -Rs1.13L while the same ideas taken once came to -Rs34K, as 29 accounts copy the same options): the day's paper
     trades of every account of this market, each option counted once (the first account that took it), 1 lot: booked
     net when closed, the live mark when still open."""
+    names = active_names(source)
+    sources = {source+"#"+bid for bid in names} if names else None
     trs = [t for t in store.trades(limit=50000) if t.get("day") == day
+           and (sources is None or t.get("source") in sources)
            and (t.get("source") == source or str(t.get("source") or "").startswith(source + "#"))]
     seen, net = set(), 0.0
     for t in sorted(trs, key=lambda t: t.get("entry_ts") or 0):
@@ -1217,8 +1337,9 @@ def compare(store, source: str, main_cfg: dict, books: "Books | None", days: int
             return tr
         cut = (dt.datetime.now(IST).date() - dt.timedelta(days=days)).isoformat()
         return [t for t in tr if t["day"] >= cut]
-    main = _since(store.trades(source=source, limit=20000))
-    rows.append({"id": "main", "name": "Main account", **stats(main, float(main_cfg.get("capital") or 500000))})
+    if not getattr(books, "entry_only", None):
+        main = _since(store.trades(source=source, limit=20000))
+        rows.append({"id": "main", "name": "Main account", **stats(main, float(main_cfg.get("capital") or 500000))})
     for bid, sp in ((books.specs.items()) if books else []):
         bk = books.books[bid]
         tr = _since(store.trades(source=bk.source, limit=20000))

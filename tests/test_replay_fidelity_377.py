@@ -353,3 +353,19 @@ def test_build_summary_tolerates_days_without_a_fidelity_key(tmp_path):
     assert s["fidelity"]["days"] == 1 and s["fidelity"]["pass_days"] == 1   # only the day that HAS a fidelity
     rows = {r["day"]: r for r in s["rows"]}
     assert rows["2026-12-10"]["fidelity"] is None and rows["2026-12-11"]["fidelity"]["live_trades"] == 2
+
+
+def test_scan_skips_unknown_flow_and_uses_early_chain_before_subscription(tmp_path):
+    from types import SimpleNamespace
+    m = make_min_day(tmp_path)
+    key = _opt_key(25000, "CE")
+    missing = ((m.key == FUT) & (m.ts == O+60)) | ((m.key == key) & (m.ts < O+360))
+    m[~missing].to_parquet(tmp_path / "recordings" / f"upstox_{DAY}_minutes.parquet", index=False)
+    rec = RP.Recording(tmp_path, DAY.isoformat(), scan_replay=True)
+    assert rec.flow_at(O+120, {FUT}) == {}
+    assert rec.flow_at(O+180, {FUT})[FUT][0] == O+120
+    feed = RP.ScanFeed(rec, RP.ReplayClock(DAY, 30), SimpleNamespace(underlyings={}), lambda ticks: None)
+    feed.subscribe([key], "full")
+    assert not feed.ticks(O, O+299)
+    assert [t["ltp"] for t in feed.ticks(O+299, O+300)] == [rec.row_at(key, O+300)["ltp"]]
+    assert len(feed.ticks(O+300, O+360)) == 1

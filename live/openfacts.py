@@ -293,13 +293,15 @@ _USUAL: dict = {}
 
 def usual_first15(data_dir, source: str, before: str, lookback: int, min_days: int) -> dict:
     """{sym: median first-15 range %} over up to `lookback` recorded days before `before` (cached per day)."""
-    key = (str(data_dir), source, before)
+    from lab import histwin
+    since = histwin.since().isoformat()
+    key = (str(data_dir), source, before, lookback, min_days, since)
     if key in _USUAL:
         return _USUAL[key]
     d = Path(data_dir) / DIR
     days = sorted(f.stem[len(source) + 1:] for f in d.glob(f"{source}_????-??-??.json")) if d.exists() else []
     hist = {}
-    for day in [x for x in days if x < before][-int(lookback):]:
+    for day in [x for x in days if since <= x < before][-int(lookback):]:
         try:
             for s, f in (json.loads((d / f"{source}_{day}.json").read_text()).get("syms") or {}).items():
                 hist.setdefault(s, []).append(float(f["r15"]))
@@ -311,12 +313,12 @@ def usual_first15(data_dir, source: str, before: str, lookback: int, min_days: i
     return out
 
 
-def size_today(engine, syms: list | None = None) -> dict:
+def size_today(engine, syms: list | None = None, *, at_time=None, bars=None) -> dict:
     """3.67 Day read: today's opening size live, once the first 15 minutes are over: each index's first-15 range
     against its usual (the recorded days before today). {"from": "HH:MM", "rows": [...]} or {"wait": "..."}."""
     from .session import bounds
     c = cfg()
-    now = engine.clock.now() if getattr(engine, "clock", None) else dt.datetime.now(IST)
+    now = at_time or (engine.clock.now() if getattr(engine, "clock", None) else dt.datetime.now(IST))
     day = now.date().isoformat()
     t0 = bounds(day)[0]
     t_first = t0 + 60 * int(c["first_min"])
@@ -330,7 +332,7 @@ def size_today(engine, syms: list | None = None) -> dict:
     rows = []
     for s in syms:
         try:
-            b = [r for r in engine.charts.today_bars(s) if t0 <= r[0] < t_first]
+            b = [r for r in (bars[s] if bars is not None else engine.charts.today_bars(s)) if t0 <= r[0] < t_first]
         except Exception:
             b = []
         if not b or not usual.get(s):

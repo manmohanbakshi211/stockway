@@ -1,6 +1,8 @@
 """SQLite storage for alerts, paper trades and small cached values."""
 from __future__ import annotations
 
+from . import tape
+
 import contextlib
 import json
 import sqlite3
@@ -121,6 +123,10 @@ class Store:
     def put(self, k, v):
         with self.lock:
             self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", (k, json.dumps(v)))
+            if k == "nazar:state":
+                tape.emit(self, "nazar", v)
+            elif isinstance(k, str) and k.startswith(("expmove:fc:", "opengap:", "daytype:", "doors:", "moments:")):
+                tape.emit(self, "forecast", [k, v])
             self.db.commit()
 
     # ---------------- decisions (3.81)
@@ -135,6 +141,7 @@ class Store:
                 [(a.get("day"), a.get("ts"), a.get("id"), a.get("source"), a.get("sym"), a.get("kind"), a.get("direction"),
                   str(book), str(why)[:200]) for book, why in rows])
             self.db.commit()
+            tape.emit(self, "decision", [a.get("id"), list(rows)])
 
     def decisions(self, day: str, alert_id: int | None = None) -> list:
         q, args = "SELECT * FROM decisions WHERE day=?", [day]
@@ -158,6 +165,8 @@ class Store:
                  a["detail"], a.get("price"), json.dumps(a.get("data") or {}, default=str),
                  json.dumps(a.get("option"), default=str) if a.get("option") else None))
             self.db.commit()
+            if getattr(self, "_tape", None):
+                tape.emit(self, "alert", dict(a, id=cur.lastrowid))
             return cur.lastrowid
 
     def set_alert_story(self, alert_id: int, story: int):
@@ -208,12 +217,15 @@ class Store:
                                   [t[c] for c in cols])
             self.db.commit()
             self._pver += 1
+            if getattr(self, "_tape", None):
+                tape.emit(self, "trade", dict(t, id=cur.lastrowid))
             return cur.lastrowid
 
     def update_trade(self, tid: int, **f):
         with self.lock:
             self.db.execute(f"UPDATE paper SET {', '.join(k + '=?' for k in f)} WHERE id=?", [*f.values(), tid])
             self.db.commit()
+            tape.emit(self, "change", [tid, f])
             if any(k in f for k in ("status", "source", "day", "id")):
                 self._pver += 1                       # which rows a query returns may change: read them again
             else:                                     # 3.13: only values changed (peak, plan, last), every 0.25 s on an

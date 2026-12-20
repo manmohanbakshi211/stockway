@@ -121,7 +121,8 @@ class ExpiryDesk:
         today, hm = now.date(), now.strftime("%H:%M")
         trades = self.trades()
         self._settle(trades, now)
-        for p in self.plan:
+        allow = getattr(getattr(self.e, "paper", None), "allow_entries", True)
+        for p in (self.plan if allow else ()):  # keep existing contracts marked and settled
             u = self.e.uni.underlyings.get(p["sym"])
             if not u:
                 continue

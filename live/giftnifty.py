@@ -6,6 +6,8 @@ every 30 seconds. Read-only market data: nothing is sent to NSE IX except the pa
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import threading
 import time
@@ -80,6 +82,7 @@ class GiftNifty:
         try:
             import requests
             r = requests.get(URL, headers=HEAD, timeout=10)
+            detail.response("gift", r)
             r.raise_for_status()
             row = parse(r.json())
             if row:

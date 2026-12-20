@@ -142,6 +142,8 @@ class StrategyDesk:
             return
         self._manage(now, m)
         self._guard(now, m)
+        if not getattr(getattr(self.e, "paper", None), "allow_entries", True):
+            return  # paper policy blocks new plan entries, never management above
         if self.halted or not self.cfg.get("enabled"):
             return
         for p in self.plan:

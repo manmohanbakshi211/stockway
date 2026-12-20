@@ -1,0 +1,18 @@
+{
+ "about": "Paired paper exit test on recorded option buys, by account and underlying type. Earlier dates are exploratory. No order, account or automatic promotion changes.",
+ "valid_from": "2026-12-21",
+ "research_from": "2026-12-11",
+ "version": "trend-break-v1",
+ "on": true,
+ "shadow": true,
+ "accounts": {"five_index": "C", "five_conviction": "A", "selected_alerts": "F", "gpt": "GPT"},
+ "indices": ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "SENSEX", "BANKEX"],
+ "windows": [60, 15],
+ "style": "chand",
+ "arm_pct": 10,
+ "keep": 0.55,
+ "reversal_minutes": 5,
+ "before_close": 15,
+ "review_days": 20,
+ "review_switches": 50
+}

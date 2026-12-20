@@ -53,7 +53,7 @@ def _prepare(data: Path, work: Path):
     return d
 
 
-def run_one(day: str, work: Path, speed: int, books: str | None) -> dict:
+def run_one(day: str, work: Path, speed: int, books: str | None, *, dated_accounts=False, scan_replay=False, session_worker=False) -> dict:
     """Replay one day in this process (called in a child process by main)."""
     d = work / "data"
     os.chdir(ROOT)
@@ -61,7 +61,17 @@ def run_one(day: str, work: Path, speed: int, books: str | None) -> dict:
     if books:
         from live import books as B
         B.FILE = Path(books)
+    if session_worker:
+        if not scan_replay or not dated_accounts:
+            raise ValueError("Isolated session replay only")
+        import socket
+        def offline(event, args):
+            if event == "socket.connect" and args[0].family in (socket.AF_INET, socket.AF_INET6):
+                raise OSError("Offline session replay")
+        sys.addaudithook(offline)
     from live import context as CX, engine as EN, events as EV
+    if session_worker:
+        EN.LiveEngine._world_loop = lambda self: None
     EN.LiveEngine._watch_loop = lambda self: None
     EN.LiveEngine._news_loop = lambda self: None
     CX.Context.run_forever = lambda self, *a, **k: None
@@ -76,6 +86,14 @@ def run_one(day: str, work: Path, speed: int, books: str | None) -> dict:
         return c
 
     e = EN.LiveEngine(cfg, d)
+    e._scan_replay = scan_replay
+    e._session_worker = session_worker
+    e._analysis_checks = []
+    e._detail_checks = []
+    if dated_accounts:
+        from live.books import replay_accounts
+        if replay_accounts(day):
+            e._lab_replay_day = day
     e.telegram.send = lambda *a, **k: None
     e.replay_req = {"day": day, "speed": int(speed)}
     t0 = time.time()
@@ -91,10 +109,21 @@ def run_one(day: str, work: Path, speed: int, books: str | None) -> dict:
         pass
     db = sqlite3.connect(d / "live.db")
     db.row_factory = sqlite3.Row
+    extra = ", lot" if session_worker else ""
     paper = [dict(r) for r in db.execute(
-        "SELECT source, sym, label, side, dir, kind, entry_ts, exit_ts, entry, exit, peak, lots, net, reason, mode, status "
+        f"SELECT source, sym, label, side, dir, kind, alert_id, opt_key, entry_ts, exit_ts, entry, exit, peak, lots, net, reason, mode, status{extra} "
         "FROM paper WHERE (source='replay' OR source LIKE 'replay#%') AND day=? ORDER BY entry_ts", (day,))]
     out = {"day": day, "seconds": int(time.time() - t0), "status": state, "paper": paper}
+    if scan_replay:
+        out["scan_steps"] = getattr(e.feed, "scans", 0)
+    if session_worker:
+        from live.replay import SessionFeed
+        out.update(recorded_inputs=isinstance(e.feed, SessionFeed), analysis_checks=e._analysis_checks, detail_checks=e._detail_checks)
+    group = getattr(e, "books", None)
+    if dated_accounts and group and group.replay_day == day:
+        out["account_policy"] = {"day": day, "books": sorted(group.books),
+                                 "ranked": bool(group.ranked and e._trial_grades),
+                                 "main": bool(getattr(e.paper, "allow_entries", True))}
     (work / f"{day}.json").write_text(json.dumps(out, default=str))
     return out
 
@@ -155,12 +184,17 @@ def main(argv=None):
     ap.add_argument("--books", default=None)
     ap.add_argument("--save", default=None)
     ap.add_argument("--compare", default=None)
+    ap.add_argument("--session-worker", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--scan-replay", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--dated-accounts", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--one", default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     out = Path(a.out)
     if a.one:                                             # child: one day
-        run_one(a.one, out / a.one, a.speed, a.books)
+        run_one(a.one, out / a.one, a.speed, a.books, dated_accounts=a.dated_accounts, scan_replay=a.scan_replay, session_worker=a.session_worker)
         os._exit(0)
+    if a.scan_replay or a.session_worker:
+        ap.error("--scan-replay requires an isolated --one worker")
     data = Path(a.data)
     days = [x.strip() for x in a.days.split(",") if x.strip()] or sorted(
         {p.name[7:17] for p in (data / "recordings").glob("upstox_*_minutes.parquet")})

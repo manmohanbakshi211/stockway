@@ -177,8 +177,10 @@ def build(engine, source: str | None = None, days: int = 60, trades_days: int = 
     try:
         from . import books as BK
         bs = getattr(e, "books", None)
-        if bs is None:
-            bs = BK.Books(src, e.store, pc, e.cfg()["live"].get("books"), log=lambda m: None)
+        if bs is None or bs.source != src:
+            names = BK.active_names(src)
+            bs = BK.Books(src, e.store, pc, e.cfg()["live"].get("books"), log=lambda m: None,
+                          entry_only=next(iter(names)) if names else None)
         sheets["Paper accounts"] = pd.DataFrame(BK.compare(e.store, src, pc, bs))
     except Exception as ex:
         sheets["Paper accounts"] = pd.DataFrame({"error": [str(ex)]})
@@ -220,7 +222,7 @@ def build(engine, source: str | None = None, days: int = 60, trades_days: int = 
         ("Exit styles (shadow)", "Every alert's option followed under each exit style (before charges)."),
         ("Strategy Lab 1 year", "The historical test: each rule scored on train days, then judged on validation and holdout "
                                           "days it never saw. Promoted = passed the strict bar. 'Positive in all three' is a lead, not proof."),
-        ("Paper accounts", "Main account vs Best only vs 3% a day, on their own money."),
+        ("Paper accounts", "Paper accounts with independent balances."),
         ("Credibility - alerts", "Graded alerts by what the app said about them (score, conviction model, Focus, strength, risk "
                                 "check, time, day type). A credible score: higher score, more alerts worked."),
         ("Credibility - facts", "Test-bench 'Buy ATM' trades split by each fact at the signal (with vs against, or high vs low). "

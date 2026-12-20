@@ -43,7 +43,8 @@ def _row(e, sym: str) -> dict:
         x["last_alert"] = {"id": a["id"], "ts": a["ts"], "title": a["title"], "direction": a["direction"],
                            "focus": bool((a.get("data") or {}).get("focus")), "risk": ((a.get("data") or {}).get("risk") or {}).get("verdict")}
     x["alerts_today"] = len(al)
-    x["paper_open"] = any(t["sym"] == sym for t in (e.paper.open_trades() if e.paper else []))
+    shown = e.display_paper() if hasattr(e, "display_paper") else e.paper
+    x["paper_open"] = any(t["sym"] == sym for t in (shown.open_trades() if shown else []))
     return x
 
 

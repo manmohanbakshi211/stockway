@@ -1,0 +1,11 @@
+{
+ "about": "Local shadow recording of received market updates, scanner boundaries and separate paper evidence. Three completed trading sessions remain active. Verify the fourth before local archive rotation. Never uploads or deletes the sole copy.",
+ "valid_from": "2026-12-21",
+ "on": true,
+ "market_detail": true,
+ "keep_sessions": 3,
+ "reserve_gib": 20,
+ "queue_events": 8192,
+ "queue_units": 160000,
+ "flush_s": 2
+}

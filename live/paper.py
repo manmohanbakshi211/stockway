@@ -1,6 +1,8 @@
 """Paper trading: buys the suggested option on strong alerts and manages exits, with real costs."""
 from __future__ import annotations
 
+from . import tape
+
 import datetime as dt
 import threading
 
@@ -130,8 +132,17 @@ def _settled(plan_json: str | None) -> str | None:
     return _json.dumps(x, sort_keys=True)
 
 
+class PaperSettings:
+    """Shared scanner settings, with no account, orders, capital ledger or price watcher."""
+    allow_entries = False
+
+    def __init__(self, config=None):
+        self.cfg = {**DEFAULTS, **(config or {})}
+
+
 class PaperBook:
     def __init__(self, store, source: str, cfg: dict | None = None, log=print, on_open=None):
+        self.allow_entries = True  # no impact on exits, settlement or historical reads
         self.store = store
         self.source = source
         self.cfg = {**DEFAULTS, **(cfg or {})}
@@ -192,13 +203,15 @@ class PaperBook:
             s.add(alert["sym"])
         return s
 
-    def try_open(self, alert: dict, state, now: dt.datetime, manual=False, override=False, leg: str | None = None) -> int | None:
+    def try_open(self, alert: dict, state, now: dt.datetime, manual=False, override=False, leg: str | None = None, *, route=None, max_entry=None) -> int | None:
         """manual: you clicked Paper trade (needs PASS); override: you confirmed taking a soft BLOCK (1 lot, tagged).
         Automatic trades need PASS, unless aggressive mode is on: then every directional idea is taken (tagged).
         leg (3.05): one part of a trade split in two by its exit ("book" / "trail"); the second leg may open on a symbol
         the first leg already holds, nothing else differs."""
         c = self.cfg
         self.last_why = None                              # 3.81: why this call said no (decision log)
+        if not self.allow_entries:
+            return self._quiet("entries disabled by paper account policy")
         opt = alert.get("option")
         if not opt:
             return self._quiet("no option for this alert")
@@ -248,6 +261,12 @@ class PaperBook:
         if fg is not None and quote_lagged(inst, fg):
             return self._skip("quote far from the last price, waiting for a fresh one")
         entry = inst.ask or inst.ltp
+        if c.get("paper_slip"):
+            if not inst.ask:
+                return self._quiet("ask unavailable")
+            entry *= 1 + c["paper_slip"]
+        if max_entry is not None and entry > max_entry:
+            return self._quiet("ask moved after sizing")
         if override:
             lots = 1
         else:
@@ -269,7 +288,8 @@ class PaperBook:
         return self._open(state, now, sym=alert["sym"], kind=alert["kind"], opt=opt, entry=entry, ltp=inst.ltp, lots=lots,
                           direction=1, manual=manual_code, alert_id=alert.get("id"), und_key=alert.get("und_key"),
                           why=alert.get("title", ""), exit=ex, plan=plan,
-                          tag=(((alert.get("data") or {}).get("pack") or {}).get("variant")), leg=leg)
+                          tag=(((alert.get("data") or {}).get("pack") or {}).get("variant")), leg=leg,
+                          route=route)
 
     def open_manual(self, state, now: dt.datetime, *, sym: str, opt: dict, direction: int, lots: int = 1,
                     und_key: str | None = None, kind="manual") -> dict:
@@ -289,6 +309,8 @@ class PaperBook:
         for t in self.open_trades():
             if t["opt_key"] == opt["key"] and (t.get("dir") or 1) == -direction:
                 return {"closed": self.close_manual(t["id"], state, now)}
+        if not self.allow_entries:
+            raise ValueError("Entries disabled by paper account policy")
         if self.guard(now)["blocked"] and not self.cfg.get("aggressive"):
             raise ValueError(self.guard(now)["why"])
         entry = (inst.ask or inst.ltp) if direction > 0 else (inst.bid or inst.ltp)
@@ -297,7 +319,11 @@ class PaperBook:
         return {"opened": tid}
 
     def _open(self, state, now, *, sym, kind, opt, entry, ltp, lots, direction, manual, alert_id=None, und_key=None, why="",
-              exit=None, plan=None, strict=False, tag=None, leg=None):
+              exit=None, plan=None, strict=False, tag=None, leg=None, route=None):
+        if not self.allow_entries:
+            if strict:
+                raise ValueError("Entries disabled by paper account policy")
+            return self._quiet("entries disabled by paper account policy")
         c = self.cfg
         und = state.get(und_key) if und_key else None
         # 2.48: never more money than the account has free (Mandeep, 10 Nov: "sometimes it is taking trades more than
@@ -387,6 +413,8 @@ class PaperBook:
             mm = _re.search(r"\b(S[0-9a-f]{8})\b", why or "")
             if mm:
                 t["mode"] = f"factory:{mm.group(1)}"
+        if route:
+            t["mode"] = route
         tid = self.store.add_trade(t)
         self.log(f"Paper {'BUY' if direction > 0 else 'SELL'} {opt['label']} @ {entry:.2f} ({why})")
         if self.on_open:
@@ -405,6 +433,8 @@ class PaperBook:
     def clone_open(self, src: dict, state, now: dt.datetime, lots: int = 1, why: str = "") -> int | None:
         """3.26: open the same option, at this moment's price, with the same exit as another account's new trade
         (a follower account: one trade per option, its own gates decide). Paper only."""
+        if not self.allow_entries:
+            return self._quiet("entries disabled by paper account policy")
         inst = state.get(src["opt_key"]) if state is not None else None
         if not inst or not inst.ltp:
             return self._skip("no live price for the option")
@@ -497,12 +527,12 @@ class PaperBook:
         return {"blocked": blocked, "why": why, "booked_today": round(booked, 2), "trades_today": len(today),
                 "loss_limit": round(limit, 0), "risk_per_trade": round(float(c["capital"]) * float(c["risk_pct"]) / 100, 0)}
 
-    def _budget_why(self, today: list, now: dt.datetime) -> str | None:
+    def _budget_why(self, today: list, now: dt.datetime, limits=None) -> str | None:
         """3.56 time budget (Mandeep, 11 Dec 2026: "trade limit ka bhi budget banao taaki baad me hours ki achhi trades
         na chhute"; that day the accounts used every trade by 09:20-09:35 and had none left for the 11:00-15:30 trend).
         paper cfg time_budget {"windows": [["HH:MM", "HH:MM", n], ...]}: new entries only inside a window, at most n
         trades entered in each. None = an entry may open now."""
-        ws = (self.cfg.get("time_budget") or {}).get("windows") or []
+        ws = ((limits or self.cfg).get("time_budget") or {}).get("windows") or []
         if not ws:
             return None
         hm = now.strftime("%H:%M")
@@ -567,6 +597,8 @@ class PaperBook:
             und = state.get(t["und_key"]) if t.get("und_key") else None
             inst = state.get(t["opt_key"])
             if not inst or not inst.ltp:
+                if getattr(self.store, "_tape", None):
+                    tape.emit(self.store, "exit_check", [self.source, t["id"], "no quote", force_close], now.timestamp())
                 if force_close:
                     self._close(t, t["last"] or t["entry"], now, "market closed", und)
                 continue
@@ -625,12 +657,13 @@ class PaperBook:
                 pk = (peak / t["entry"] - 1) * 100
                 if pk >= ts_ and (px / t["entry"] - 1) * 100 <= pk * keep:
                     reason = "trailing stop"
-            if not reason and not lagged:
+            routed_trail = str(t.get("mode") or "").startswith("route:") and lp is not None
+            if not reason and not lagged and not routed_trail:
                 if c.get("keeper") and d > 0 and t.get("manual") != 4:
                     reason = self._keeper(t, px, now)          # 3.27: book the profit before it melts away
-            if not reason and not lagged and c.get("handoff") and d > 0 and t.get("manual") != 4:
+            if not reason and not lagged and not routed_trail and c.get("handoff") and d > 0 and t.get("manual") != 4:
                 reason = self._handoff(t, und, inst, px, now)  # 3.45: the option takes over as the gain grows
-            if not reason and (c.get("reversal") or '"lvl"' in str(t.get("plan") or "")) and d > 0 and t.get("manual") != 4:
+            if not reason and not routed_trail and (c.get("reversal") or '"lvl"' in str(t.get("plan") or "")) and d > 0 and t.get("manual") != 4:
                 reason = self._reversal(t, und, peak, now)  # 3.30: the chart turned against an armed trade / its level broke
                 # 3.78 fix-up: _reversal runs even on a lagged minute - for the "lvl" plans it IS the chart stop
                 # ("chart stop (5-min close)"), and it builds the underlying's 5-min candles on every call; the
@@ -641,6 +674,11 @@ class PaperBook:
                 reason = "end of day"
             elif held >= (t.get("hold_max") or c["max_hold_min"]) and t.get("manual") != 4:
                 reason = "time limit"                       # your own chain/chart trades are held until you exit
+            if getattr(self.store, "_tape", None):
+                tape.emit(self.store, "exit_check", dict(book=self.source, trade=t["id"], fast=fast,
+                          quote=px, last=inst.ltp, bid=inst.bid, ask=inst.ask, stale=lagged, held=held,
+                          peak=peak, underlying=und.ltp if und else None, routed=routed_trail,
+                          stop=t.get("stop"), target=t.get("target"), reason=reason or "hold"), now.timestamp())
             if reason:
                 closed.append(self._close(t, px, now, reason, und))
             else:
@@ -781,6 +819,8 @@ class PaperBook:
         return [x for x in (self.close_manual(t["id"], state, now) for t in self.open_trades()) if x]
 
     def _close(self, t, px, now, reason, und=None):
+        if self.cfg.get("paper_slip") and str(t.get("mode") or "").startswith("gpt:"):
+            px *= 1-self.cfg["paper_slip"]
         self._mem.pop(t.get("id"), None)
         self._rv.pop(t.get("id"), None)
         self._ho.pop(t.get("id"), None)
@@ -838,7 +878,13 @@ class PaperBook:
             if ev:
                 t["exit_view"] = ev
         by = {}
+        routes = {}
         for t in closed:
+            if str(t.get("mode") or "").startswith("route:"):
+                label = t["mode"].split(":")[1]
+                row = routes.setdefault(label, {"n": 0, "net": 0.0})
+                row["n"] += 1
+                row["net"] += t["net"]
             b = by.setdefault(t["kind"], {"kind": t["kind"], "n": 0, "wins": 0, "net": 0.0})
             b["n"] += 1
             b["wins"] += t["net"] > 0
@@ -853,7 +899,7 @@ class PaperBook:
             eq.append({"ts": t["exit_ts"], "equity": round(run, 2)})
         n = len(closed)
         wins = sum(t["net"] > 0 for t in closed)
-        return {"open": opened, "closed": closed[:200], "by_kind": sorted(by.values(), key=lambda b: -b["net"]),
+        return {"open": opened, "closed": closed[:200], "by_route": routes, "by_kind": sorted(by.values(), key=lambda b: -b["net"]),
                 "equity": eq, "n": n, "win_rate": round(wins / n * 100) if n else None,
                 "first_day": min((str(t.get("day")) for t in closed if t.get("day")), default=None),   # 3.74: since when
                 "net": round(sum(t["net"] for t in closed), 2), "costs": round(sum(t["costs"] or 0 for t in closed), 2),

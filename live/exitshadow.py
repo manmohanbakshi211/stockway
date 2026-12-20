@@ -621,7 +621,14 @@ def build_all(data_dir, source: str = "upstox", log=print, today: str | None = N
             fn(data_dir, source, log, today)
         except Exception as e:
             log(f"{name} not built: {e}")
-    return build(data_dir, source, log, today)
+    result = build(data_dir, source, log, today)
+    if result:
+        try:
+            from . import trendexit
+            trendexit.build(data_dir, source, log)
+        except Exception as exc:
+            log(f"Trend exit shadow skipped ({type(exc).__name__})")
+    return result
 
 
 def summary(data_dir) -> dict:

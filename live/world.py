@@ -3,6 +3,8 @@ calendars, and global news with impact tags. All free sources (Yahoo Finance via
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import json
 import re
@@ -92,7 +94,7 @@ def _yf(yf, ticks, wait: float = 30.0, **kw):
     if not _YF_LOCK.acquire(timeout=max(0.0, float(wait))) if wait else not _YF_LOCK.acquire(blocking=False):
         raise RuntimeError("another Yahoo download is still running")
     try:
-        return yf.download(ticks, threads=False, timeout=20, **kw)
+        return detail.table(yf.download(ticks, threads=False, timeout=20, **kw))
     finally:
         _YF_LOCK.release()
 
@@ -192,6 +194,7 @@ class World:
         from urllib.parse import quote
         r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(t)}", params={"range": "1d", "interval": "2m"},
                          headers={"User-Agent": "Mozilla/5.0 (Macintosh) Stockway"}, timeout=8)
+        detail.response("world.chart", r)
         r.raise_for_status()
         res = (r.json().get("chart") or {}).get("result") or []
         if not res:
@@ -268,6 +271,7 @@ class World:
             from urllib.parse import quote
             r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(t)}", params={"range": "max", "interval": "1mo"},
                              headers={"User-Agent": "Mozilla/5.0 (Macintosh) Stockway"}, timeout=10)
+            detail.response("world.chart", r)
             r.raise_for_status()
             return extremes_from_chart(r.json())
         except Exception:
@@ -411,6 +415,7 @@ class World:
         ev = []
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json", timeout=20,
                          headers={"User-Agent": "Mozilla/5.0 Stockway"})
+        detail.response("world.calendar", r)
         r.raise_for_status()
         for x in r.json():
             if x.get("impact") not in ("High", "Medium"):

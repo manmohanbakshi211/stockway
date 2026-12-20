@@ -160,6 +160,45 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.94 · Paper accounts and session recording (21 Dec 2026)
+
+- Paper accounts A, F and GPT keep separate balances. A uses opening range size to choose its exit.
+  F pools selected alerts under one budget. GPT ranks candidates and checks a later quote before entry.
+  The selection period for F was 11–18 Dec. Evaluate it on later sessions. The main book stays off.
+- From 21 Dec, Stockway saves received market updates separately from the scanner and paper decisions.
+  The local review keeps three completed sessions active and verifies the archive before rotation.
+  See `rules/session_tape.json` for the free-space reserve and `docs/SYSTEM.md` for the review path.
+- The after-close trend exit comparison is experimental. It cannot change paper positions.
+  Use fresh sessions to verify both execution and replay accuracy before drawing conclusions.
+
+## Same-day Replay Lab · 20 Dec 2026
+
+The existing evening job now prioritises the session that just closed. The session calendar must
+allow the recording window to finish, the recorder must have removed its working file and the
+minutes, bars and chains must be readable and nonempty. The page can show the result while
+older sessions are still processing. The existing daily quota, morning cutoff and scoring rules
+still apply. A replay with missing minutes is diagnostic only. The setting is `same_day` in
+`rules/replay_lab.json`.
+
+## Dated Replay Lab accounts, 20 Dec 2026
+
+Only the offline Replay Lab worker opts into the paper registry by recording date. It keeps the
+historical accounts through 18 Dec. From the portfolio start, it runs A, F and GPT on separate
+replay ledgers with the main book off. The interactive simulator and replay keep their defaults.
+For the size switch, copy earlier opening ranges only. GPT decisions use the existing log, including
+the final decision after ranking. Missing account evidence or morning snapshots prevent a new pass.
+These days appear under Day by day for comparison only. The A–E exit picker stays separate.
+The first available post-change live recording is still required for a real fidelity measurement.
+
+## Replay comparison, 20 Dec 2026
+
+The live decision log used to disappear from the trimmed copy before comparison. Compare the two
+sides in the parent and show the first differences in Research → Replay Lab → Day by day. Both CE
+and PE purchases have dir=1, so compare the option side too. Include one-sided days in fidelity even
+when there are no priced exit branches. Recording gaps and different account policies block a pass.
+The five old daily reports (11, 14–17 Dec) still average 31.1% both ways. No fresh improvement is
+claimed. No strategy, trading setting or account was changed by this comparison update.
+
 ## 3.93: docs/SYSTEM.md - the whole system in one document (18 Dec 2026)
 
 Mandeep, 18 Dec 17:27: "make 1 document containing all about the app the logic, architecture and sab kuch taaki kisi or

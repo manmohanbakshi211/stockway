@@ -13,6 +13,8 @@ Market data only.
 """
 from __future__ import annotations
 
+from live import session_detail as detail
+
 import datetime as dt
 import json
 import math
@@ -276,6 +278,7 @@ class MTF:
         prm = {"range": rng, "interval": iv} if rng else {"period1": int(time.time() - 20 * 365 * 86400), "period2": int(time.time()), "interval": iv}
         r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{t}", params=prm,
                          headers={"User-Agent": "Mozilla/5.0 (Macintosh) Stockway"}, timeout=15)
+        detail.response("world.chart", r)
         r.raise_for_status()
         res = ((r.json().get("chart") or {}).get("result") or [None])[0] or {}
         q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
