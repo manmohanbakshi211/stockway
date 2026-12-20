@@ -174,3 +174,81 @@ def test_no_method_is_defined_twice():
                         dup.append(f"{p.name}: {getattr(node, 'name', 'module')}.{b.name} (lines {seen[b.name]} and {b.lineno})")
                     seen[b.name] = b.lineno
     assert not dup, dup
+
+
+def test_replay_one_writer_per_folder_across_processes(tmp_path, monkeypatch):
+    """The tick review and the old replay share one lock, even across independent launches."""
+    import subprocess
+    import sys
+    from lab import replaylab as lab, sessionreview
+    from live import tape
+
+    (tmp_path / tape.ACTIVE).mkdir()
+    attempts = []
+
+    def competing_run(*args):
+        probe = """
+import sys
+from lab import replaylab as lab
+lab.pending = lambda *a: []
+lab.build_summary = lambda *a: {"days": 0}
+result = lab.run(sys.argv[1], days=["1900-01-01"])
+assert not result["ok"] and result.get("busy"), result
+"""
+        subprocess.run([sys.executable, "-c", probe, str(tmp_path)], cwd=ROOT, check=True, timeout=30)
+        attempts.append("blocked")
+
+    monkeypatch.setattr(sessionreview, "run", competing_run)
+    monkeypatch.setattr(lab, "pending", lambda *a: [])
+
+    def summary(folder, c):
+        if folder == tmp_path:
+            assert lab.run(tmp_path / "other")["ok"]
+            competing_run()
+        return {"days": 0}
+    monkeypatch.setattr(lab, "build_summary", summary)
+    assert lab.run(tmp_path)["ok"]
+    assert attempts == ["blocked", "blocked"]
+    assert lab.run(tmp_path, days=["1900-01-01"])["ok"]
+
+
+def test_replay_failure_isolation_and_retry(tmp_path, monkeypatch):
+    import pytest
+    from lab import replaylab as lab, sessionreview
+    from live import tape
+
+    (tmp_path / tape.ACTIVE).mkdir()
+
+    def broken(*args):
+        raise OSError("test failure")
+    monkeypatch.setattr(sessionreview, "run", broken)
+    monkeypatch.setattr(lab, "pending", lambda *a: [])
+    monkeypatch.setattr(lab, "build_summary", broken)
+    with pytest.raises(OSError, match="test failure"):
+        lab.run(tmp_path)
+    monkeypatch.setattr(lab, "build_summary", lambda *a: {"days": 2})
+    log = []
+    assert lab.run(tmp_path, log=log.append)["days"] == 2
+    assert any("Session review paused" in msg for msg in log)
+
+
+def test_invalid_session_worker_preserves_legacy_report(tmp_path):
+    import pytest
+    from lab import replaylab as lab
+    day = "2026-12-21"
+    report = tmp_path / lab.DIR / (day + ".json")
+    report.parent.mkdir()
+    original = b'{"version":"3.69","days":1}'
+    report.write_bytes(original)
+    with pytest.raises(ValueError, match="isolated replay"):
+        lab.run_day(tmp_path, day, dict(lab.cfg(), session_worker=True, scan_replay=False))
+    assert report.read_bytes() == original
+    assert list(report.parent.iterdir()) == [report]
+
+
+def test_session_selfcheck_rejects_audit_as_replay_input(monkeypatch):
+    from live import selfcheck, tape
+    from radar.config import load_config
+    monkeypatch.setattr(tape, "INPUT", tape.INPUT | {"detail"})
+    status = next(c for c in selfcheck.static_checks(load_config()) if c["id"] == "session_tape")
+    assert status["ok"] is False

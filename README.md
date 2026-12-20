@@ -160,6 +160,14 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.94.1 · Replay safeguards (21 Dec 2026)
+
+- One Replay Lab run per data folder covers both tick review and minute replay. A second launch
+  skips the busy folder. Stockway releases the lock when the run ends or its process exits.
+- An invalid session worker request leaves the existing daily report in place. Daily reports are
+  published by atomic rename. The System check flags any change to the reviewed replay inputs.
+- Paper trading, risk settings and strategy selection are unchanged.
+
 ## 3.94 · Paper accounts and session recording (21 Dec 2026)
 
 - Paper accounts A, F and GPT keep separate balances. A uses opening range size to choose its exit.

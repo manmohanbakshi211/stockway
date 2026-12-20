@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 21 Dec 2026 for Stockway 3.94. The handover describes the earlier 3.93 snapshot.
+Updated 21 Dec 2026 for Stockway 3.94.1. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -507,6 +507,11 @@ every calculation or response. Check the daily manifest for missing minutes, ski
 `lab/sessionreview.py` writes reviews under `data/session_reviews`. Keep three completed sessions
 active and verify older local archives under `data/Stockway-Archive/Ready`. The user manages any
 external copy. A replay comparison requires a real completed recording.
+
+Since 3.94.1, `lab.replaylab.run` holds a nonblocking macOS file lock on `data/replay_lab/.run.lock`
+across tick review, minute replay and summary publication. The file stays in place between runs.
+Its presence alone does not mean a run is active. Route new scheduled replay calls through this
+entry point. The System check verifies the input list independently of the recorder.
 
 **Replay comparison.** The two-minute trade match checks account, symbol, CE/PE
 and buy/sell direction. Different contracts are counted separately. During replay preparation the parent

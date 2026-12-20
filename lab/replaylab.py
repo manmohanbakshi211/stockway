@@ -430,6 +430,9 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None, *, evide
 
 
 def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, deadline: dt.datetime | None = None) -> dict | None:
+    if c.get("session_worker") and not c.get("scan_replay"):
+        # Reject before touching the nightly report, including its legacy archive.
+        raise ValueError("Recorded session requires an isolated replay")
     data_dir = Path(data_dir)
     folder = data_dir / DIR
     if c.get("scan_replay"):
@@ -453,8 +456,6 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         _stash_old_result(data_dir, day, c)
     if c.get("session_worker"):
         from lab import sessionreview
-        if not c.get("scan_replay"):
-            raise ValueError("Recorded session requires an isolated replay")
         sessionreview.manifest(data_dir / "session_tape" / day)
     prep = prepare(data_dir, day, work, c)
     # The live answers stay in the parent process. They never enter the worker or saved JSON.
@@ -579,7 +580,10 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
             + ("it counts as done after this failure" if out["fidelity_tries"] >= 2
                else "it will be replayed once more to re-score it"))
     folder.mkdir(parents=True, exist_ok=True)
-    pf.write_text(json.dumps(out))
+    # Readers should see either the existing result or a complete new one.
+    temp = pf.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(out))
+    temp.replace(pf)
     if not c.get("keep_work"):
         shutil.rmtree(work, ignore_errors=True)
     return out
@@ -913,7 +917,21 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
     c = cfg()
     if not c.get("on", True):
         return {"ok": False, "why": "switched off (rules/replay_lab.json)"}
-    now = _local_time(now)
+    # The nightly child and an in-process retry may both reach this entry point.
+    # Keep the inode in place. Closing the descriptor releases the lock even after a crash.
+    import fcntl
+    folder = Path(data_dir) / DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".run.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("Replay Lab: already running for this folder. Duplicate skipped.")
+            return {"ok": False, "busy": True, "why": "Replay Lab already running"}
+        return _run_locked(data_dir, c, log, should_stop, days, _local_time(now))
+
+
+def _run_locked(data_dir, c, log, should_stop, days, now):
     deadline = _deadline(now, c)
     if days is None and (Path(data_dir) / "session_tape").is_dir():
         try:

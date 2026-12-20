@@ -22,9 +22,12 @@ def static_checks(cfg: dict | None = None) -> list:
     try:
         from . import tape
         recording = tape.cfg()
+        # A new input needs explicit review. Raw responses and live answers stay on the audit side.
+        replay_inputs = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain",
+                         "initial_news", "daily"}
         valid = (isinstance(recording.get("market_detail"), bool) and recording["queue_events"] > 0 and recording["queue_units"] > 0 and recording["keep_sessions"] == 3
                  and recording["reserve_gib"] >= 10 and recording["flush_s"] > 0
-                 and not tape.INPUT.intersection({"trade", "change", "analysis", "alert", "decision"}))
+                 and tape.INPUT == replay_inputs)
         out.append(_c("session_tape", "Compressed session recording and offline four-session review", valid,
                       f"From {recording['valid_from']}, active recordings stay local for three sessions. "
                       f"Market response and full scan audit {'on' if recording['market_detail'] else 'off'}. Reserve {recording['reserve_gib']} GiB. No extra broker connections or upload."))
