@@ -13,6 +13,7 @@ class Inst:
                  "delta", "gamma", "theta", "vega", "day_o", "day_h", "day_l", "base_oi", "prev_oi", "ltq",
                  "t", "hist", "ticks", "cvd", "flow", "flow_approx", "ntrd", "_side", "_pv", "_pbid", "_pask", "_pltp",
                  "ltt",                                       # 2.48: the exchange's last-trade time (ms)
+                 "_bid_ts", "_ask_ts", "_price_ts",
                  "_qt", "_lt")                                 # 3.76: when a bid / ask last came, when the price last moved
 
     def __init__(self, key):
@@ -238,6 +239,13 @@ class MarketState:
     def _quote_age(self, i: Inst, t: dict, ltp0, now_ts: float):
         """3.76: note when a real bid / ask arrives and when the price moves; drop a bid / ask left behind by the price
         (older than quote_max_age while the price moved since). Cheap: a few comparisons per tick."""
+        # Time each side independently. OI, Greeks and opposite-side packets do not refresh it.
+        if "bid" in t:
+            i._bid_ts = now_ts if (t["bid"] or 0) > 0 else None
+        if "ask" in t:
+            i._ask_ts = now_ts if (t["ask"] or 0) > 0 else None
+        if (t.get("ltp") or 0) > 0:
+            i._price_ts = now_ts
         if (t.get("bid") or 0) > 0 or (t.get("ask") or 0) > 0:
             i._qt = now_ts
         if t.get("ltp") and t.get("ltp") != ltp0:

@@ -5,6 +5,7 @@ from . import tape
 
 import datetime as dt
 import threading
+from functools import lru_cache
 
 from . import session as SESSION                     # 2.48: the NSE calendar
 from .clock import IST
@@ -132,6 +133,40 @@ def _settled(plan_json: str | None) -> str | None:
     return _json.dumps(x, sort_keys=True)
 
 
+@lru_cache(maxsize=1)
+def paper_clock():
+    import json
+    from pathlib import Path
+    c = json.loads((Path(__file__).resolve().parents[1] / "rules/quotes.json").read_text())["paper_clock"]
+    dt.date.fromisoformat(c["valid_from"])
+    if not c["accounts"] or not 0 < c["side_seconds"] <= c["spot_seconds"] < 60:
+        raise ValueError("invalid paper clock limits")
+    return c
+
+
+def _guarded(source, day):
+    origin, _, book = (source or "").partition("#")
+    if not book or origin == "sim":
+        return False
+    c = paper_clock()
+    return book in c["accounts"] and day >= c["valid_from"]
+
+
+def _waiting(source, now, inst, und, und_key, side):
+    """Use the market clock, including replay. Never use a cached last trade as a bid or ask."""
+    if not _guarded(source, now.date().isoformat()):
+        return None
+    c = paper_clock()
+    ts = now.timestamp()
+    rx = getattr(inst, "_" + side + "_ts", None)
+    if not (rx and 0 <= ts - rx <= c["side_seconds"] and (getattr(inst, side, None) or 0) > 0):
+        return "waiting for fresh option " + side
+    at = getattr(und, "_price_ts", None)
+    if und_key and not (at and 0 <= ts - at <= c["spot_seconds"] and (und.ltp or 0) > 0):
+        return "waiting for fresh underlying"
+    return None
+
+
 class PaperSettings:
     """Shared scanner settings, with no account, orders, capital ledger or price watcher."""
     allow_entries = False
@@ -153,6 +188,7 @@ class PaperBook:
         self._mem: dict = {}            # 2.85: trade id -> (saved plan, live Trend Rider plan with its bar in progress)
         self.after_open = None          # 3.26: called with (trade, state, now) after a new trade is saved (follower accounts)
         self.price_at = None            # 3.30.5: (opt_key, day, "HH:MM", dir) -> the day's recorded price, or None
+        self._waiting_for = {}
         self._stale_day = None          # 3.30.5: the day settle_stale last ran
         self.facts = None               # 3.27: sym -> the engine's live facts (order flow, last 5 minutes), for the profit keeper
         self._kp: dict = {}             # 3.27: trade id -> profit keeper state (best profit after costs, when, armed)
@@ -326,6 +362,12 @@ class PaperBook:
             return self._quiet("entries disabled by paper account policy")
         c = self.cfg
         und = state.get(und_key) if und_key else None
+        why_wait = _waiting(self.source, now, state.get(opt["key"]), und, und_key,
+                            "ask" if direction > 0 else "bid")
+        if why_wait:
+            if strict:
+                raise ValueError(why_wait)
+            return self._skip(why_wait)
         # 2.48: never more money than the account has free (Mandeep, 10 Nov: "sometimes it is taking trades more than
         # the amount"). Lots are cut to fit; if one lot does not fit, no trade (strict: say so to the person clicking).
         und_px0 = und.ltp if und and und.ltp else None
@@ -442,6 +484,9 @@ class PaperBook:
         entry = float((inst.ask or inst.ltp) if d > 0 else (inst.bid or inst.ltp))
         lot, lots = int(src["lot"]), max(1, int(lots))
         und = state.get(src["und_key"]) if src.get("und_key") else None
+        waiting = _waiting(self.source, now, inst, und, src.get("und_key"), "ask" if d > 0 else "bid")
+        if waiting:
+            return self._skip(waiting)
         und_px = und.ltp if und and und.ltp else None
         per_lot = self.need(entry, lot, d, und_px)
         if per_lot > 0 and per_lot * lots > self.free_cash(state):
@@ -574,6 +619,9 @@ class PaperBook:
             if not day or day >= today:
                 continue
             at = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(int(ex[:2]), int(ex[3:5])), IST)
+            if _guarded(self.source, day):
+                self._unpriced(t, at)
+                continue
             px, src = None, "the last price it saw"
             if self.price_at is not None:
                 try:
@@ -587,6 +635,13 @@ class PaperBook:
             n += 1
         return n
 
+    def _unpriced(self, t, now):
+        reason = "unpriced at close (missing fresh quote), excluded from paper results"
+        self.store.update_trade(t["id"], status="void", reason=reason, exit_ts=now.timestamp())
+        self._waiting_for.pop(t["id"], None)
+        VER[0] += 1
+        self.log(f"Paper {self.source} {t['label']} {reason}")
+
     def _update(self, state, now, force_close, fast):
         c = self.cfg
         from .state import fill_gap_for, quote_lagged      # 3.78: rules/quotes.json "fill_gap"
@@ -596,7 +651,31 @@ class PaperBook:
             d = t.get("dir") or 1
             und = state.get(t["und_key"]) if t.get("und_key") else None
             inst = state.get(t["opt_key"])
+            waiting = _waiting(self.source, now, inst, und, t.get("und_key"), "bid" if d > 0 else "ask")
+            # A usable bid still allows a hard premium stop or scheduled close when spot is stale.
+            if waiting == "waiting for fresh underlying":
+                executable = inst.bid if d > 0 else inst.ask
+                if force_close or now.strftime("%H:%M") >= c["exit_time"] or d * (executable - t["stop"]) <= 0:
+                    reason = "stop loss" if d * (executable - t["stop"]) <= 0 else "end of day"
+                    closed.append(self._close(t, executable, now, reason))
+                    continue
+            if waiting:
+                # A quiet contract is not a feed outage. Record transitions only.
+                last = getattr(state, "last_tick", None)
+                silent = not last or now.timestamp() - last > paper_clock()["side_seconds"]
+                if self._waiting_for.get(t["id"]) != (waiting, silent):
+                    self._waiting_for[t["id"]] = (waiting, silent)
+                    if silent:
+                        self.log(f"Paper {self.source} {t['label']} {waiting} during feed gap")
+                    tape.emit(self.store, "exit_check", [self.source, t["id"], waiting, force_close, silent], now.timestamp())
+                if force_close:
+                    self._unpriced(t, now)
+                continue
+            self._waiting_for.pop(t["id"], None)
             if not inst or not inst.ltp:
+                if force_close and _guarded(self.source, t["day"]):
+                    self._unpriced(t, now)
+                    continue
                 if getattr(self.store, "_tape", None):
                     tape.emit(self.store, "exit_check", [self.source, t["id"], "no quote", force_close], now.timestamp())
                 if force_close:
@@ -812,6 +891,9 @@ class PaperBook:
                 d = t.get("dir") or 1
                 px = ((inst.bid if d > 0 else inst.ask) or inst.ltp) if inst and inst.ltp else (t["last"] or t["entry"])
                 und = state.get(t["und_key"]) if t.get("und_key") else None
+                why = _waiting(self.source, now, inst, und, None, "bid" if d > 0 else "ask")
+                if why:
+                    return self._skip(why)
                 return self._close(t, px, now, reason, und)
         return None
 
@@ -821,6 +903,7 @@ class PaperBook:
     def _close(self, t, px, now, reason, und=None):
         if self.cfg.get("paper_slip") and str(t.get("mode") or "").startswith("gpt:"):
             px *= 1-self.cfg["paper_slip"]
+        self._waiting_for.pop(t.get("id"), None)
         self._mem.pop(t.get("id"), None)
         self._rv.pop(t.get("id"), None)
         self._ho.pop(t.get("id"), None)

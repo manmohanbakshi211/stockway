@@ -96,6 +96,9 @@ class Health:
 
     # ------------------------------------------------------------ notices
     def notify(self, key: str, text: str, every_min: float | None = None, force: bool = False) -> bool:
+        from .practice import is_practice
+        if is_practice(getattr(self.e, "source", None)):
+            return False
         c = cfg()
         rep = float(every_min if every_min is not None else c["repeat_min"]) * 60
         t = time.time()
@@ -285,16 +288,14 @@ class Health:
                 self._say(f"silent_back:{int(self.silent_from)}",
                             f"✅ Stockway: prices are back at {_hm(t)} after {g['mins']:.0f} min without the feed (from "
                             f"{_hm(self.silent_from)}). Missing 1-minute candles are refilled from the recording and Upstox; "
-                            + (f"{n} paper trade{'s were' if n != 1 else ' was'} open in the gap: their exits were not "
-                               "checked until now (marked on the day)." if n else "no paper trade was open in the gap."),
+                            + (f"{n} paper trade{'s were' if n != 1 else ' was'} open in the gap. Review the recorded exits and quote times." if n else "no paper trade was open in the gap."),
                             force=True)
             self.silent_from = None
         if self.silent_from is not None and t - self.silent_from >= 60 * float(c.get("silent_notify_min") or 2):
             n = len(getattr(self, "silent_open", None) or [])
             self._say(f"silent:{int(self.silent_from)}",                    # 3.72 (15 Dec: 27 min without internet)
                         f"⚠️ Stockway: no prices from the feed since {_hm(self.silent_from)} "
-                        f"({(t - self.silent_from) / 60:.0f} min): the internet or Upstox is down. No alerts and no paper "
-                        f"exits until it is back" + (f"; {n} paper trade{'s are' if n != 1 else ' is'} open." if n else ".")
+                        f"({(t - self.silent_from) / 60:.0f} min). Prices and paper results may be incomplete" + (f"; {n} paper trade{'s are' if n != 1 else ' is'} open." if n else ".")
                         + " Check the Mac's Wi-Fi and charger.", every_min=15)
         self.state["feed"] = f"silent since {_hm(self.silent_from)}" if self.silent_from else "ok"
 

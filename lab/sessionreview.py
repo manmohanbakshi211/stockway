@@ -59,7 +59,16 @@ def compare_analysis(root, day, checks, details=None):
     full, received = Counter(), Counter()
     expected = Counter()
     rejected = Counter()
+    # Consume the audit once, only after the independent worker has returned its answers.
+    shadow = None
+    try:
+        from lab.afshadow import Review
+        shadow = Review(day)
+    except Exception as exc:
+        shadow_error = type(exc).__name__
     for _, ts, kind, obj in tape.records(part / "audit.swz"):
+        if shadow is not None and shadow.enabled:
+            shadow.feed(ts, kind, obj)
         if kind == "analysis":
             expected[ts, tape.signature(ts, obj)[1]] += 1
         if kind == "detail":
@@ -74,6 +83,13 @@ def compare_analysis(root, day, checks, details=None):
     if received != Counter(info.get("responses", {})):
         raise ValueError("Response count mismatch")
     out = _matches(expected, checks)
+    if shadow is None:
+        out["af_shadow"] = dict(held=shadow_error, promotion=False)
+    elif shadow.enabled:
+        try:
+            out["af_shadow"] = shadow.report()
+        except Exception as exc:
+            out["af_shadow"] = dict(held=type(exc).__name__, promotion=False)
     out.update(skips=[[k[0], k[1], count] for k, count in rejected.most_common(30)], responses=dict(received))
     if info.get("detailed"):
         if sum(full.values()) != info["scans"]:
@@ -315,4 +331,15 @@ def run(root, now, deadline, stop, log):
         except Exception as exc:
             errors[day] = type(exc).__name__
             log(f"Archive held for {day} ({type(exc).__name__})")
+    try:
+        from lab.afshadow import forward
+        history = dict(reports)
+        for path in (root / LEARNING / key).glob("????-??-??.json"):
+            if histwin.since().isoformat() <= path.stem < today and path.stem not in days:
+                saved = json.loads(path.read_text())
+                if saved.get("code") == key and saved.get("day") == path.stem:
+                    history[path.stem] = saved
+        summary["af_shadow"] = forward(history)
+    except Exception as exc:
+        log(f"A/F shadow held ({type(exc).__name__})")
     tape.write_json(root / LEARNING / "latest.json", summary)

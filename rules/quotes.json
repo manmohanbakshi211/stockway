@@ -2,6 +2,13 @@
   "about": "3.76 quote freshness (live/state.py MarketState._quote_age; Mandeep, 16 Dec 2026: AUBANK 960 CE kept its 09:01 bid / ask 21.05 / 21.20 all day while it traded at 16.50, and two accounts bought it at 21.20). A bid / ask that has not come again for max_age_s seconds while the option's price kept moving is dropped: paper fills then use the price, and every spread check (the accounts' max_spread_pct, the risk check) sees no live quote, so an account that needs one does not take the trade. Applies to sessions from valid_from (earlier days replay as they were traded).",
   "valid_from": "2026-12-17",
   "max_age_s": 120,
+  "paper_clock": {
+    "about": "Executable quote receipt age for paper A and F. An option update on the other side or another instrument cannot refresh a fill. No stale settlement.",
+    "valid_from": "2026-12-23",
+    "accounts": ["five_conviction", "selected_alerts"],
+    "side_seconds": 10,
+    "spot_seconds": 30
+  },
   "void_fills": {
     "about": "live/badfill.py: a paper trade whose entry or exit was filled while the option's bid / ask had stayed the same for min_frozen_min minutes and its price moved min_moves times, at least gap_pct % away from the price then, is void (kept, not counted). Checked for recorded days from from_day.",
     "min_frozen_min": 30,

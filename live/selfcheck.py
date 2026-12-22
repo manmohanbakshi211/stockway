@@ -33,6 +33,16 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"Market response and full scan audit {'on' if recording['market_detail'] else 'off'}. Reserve {recording['reserve_gib']} GiB. No extra broker connections or upload."))
     except Exception:
         out.append(_c("session_tape", "Session recording rules", False, "Check rules/session_tape.json"))
+    try:
+        from .paper import paper_clock
+        from lab.afshadow import config as af_config
+        clock, shadow = paper_clock(), af_config()
+        ok = set(clock["accounts"]) == set(shadow["accounts"]) and clock["valid_from"] == shadow["valid_from"]
+        message = (f"From {clock['valid_from']}, paper A/F require the fill side within {clock['side_seconds']} s. "
+                   "Sizing, exits and selection are compared offline only.")
+    except Exception:
+        ok, message = False, "Check quotes.json and af_shadow.json"
+    out.append(_c("af_paper", "A/F paper quotes and shadow review", ok, message))
     from lab import market_limits as ml
     src = inspect.getsource(dhan.Dhan._wait)
     out.append(_c("dhan_shared_pace", "All Dhan calls share one speed limit and one daily counter",

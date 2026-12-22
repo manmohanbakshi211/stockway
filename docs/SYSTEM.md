@@ -967,6 +967,7 @@ in git and let `Start Radar.command` pull.
 
 | File | What it is (its own first sentence) |
 |---|---|
+| `lab/afshadow.py` | Forward A/F checks on existing live paper evidence. |
 | `lab/bhav.py` | NSE F&O bhavcopy: the exchange's free end-of-day file with every futures and options contract (open, high, low, close, settlement price, open interest, volume). |
 | `lab/bigmove.py` | Big move ahead (3.31, Phase 3 of the 5 Dec plan): how likely is it that this symbol's at-the-money option moves 20% (up or down) in the next 60 minutes, from what is known right now? Mandeep, 5 Dec 2026: "kya ulta seedha kisi bhi tarike se ... |
 | `lab/chart_exit.py` | Chart-level exit (3.08, Stockway Pro v2): targets and stops from the chart, not from a premium percentage. |
@@ -1084,6 +1085,7 @@ in git and let `Start Radar.command` pull.
 <!-- BEGIN generated:rules -->
 | File | Valid from | What it controls (its own `about`, first sentence) |
 |---|---|---|
+| `rules/af_shadow.json` | 2026-12-23 | Forward comparison on actual paper option buys. |
 | `rules/ai_models.json` | 2026-11-11 | 2.62 AI router (Mandeep, 11 Nov 2026: 'model bhi vo choose karo jo sabse zada capable ho or fit ho or bina bhot zada time liye near to accuracy analysis kar sake'). |
 | `rules/alert_quality.json` | 2026-12-03 | 3.19: the alert quality score's bullets (live/quality.py). |
 | `rules/alert_repeats.json` | - | 3.05 (Mandeep, 24 Nov 2026: alerts were 1,042 on 16 Nov and 5,551 on 23 Nov; 'okay sab karo' on: one alert per stock every 30 minutes unless a stronger one comes, every alert still recorded). |

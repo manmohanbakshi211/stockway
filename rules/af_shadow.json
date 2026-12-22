@@ -1,0 +1,21 @@
+{
+  "about": "Forward comparison on actual paper option buys. Same entry, earlier executable exit only. Never send signals or change paper trades.",
+  "version": "af-v1",
+  "valid_from": "2026-12-23",
+  "shadow": true,
+  "accounts": {"five_conviction": "A", "selected_alerts": "F"},
+  "breakouts": ["orb", "day_high", "day_low", "setup_pdh_break"],
+  "confirmation_s": 10,
+  "max_scan_age_s": 5,
+  "index_volume_pace": 1.0,
+  "arm_gain": 0.10,
+  "keep": {"trend": 0.35, "range": 0.60, "reversal": 0.80},
+  "risk": 0.008,
+  "max_open_risk": 0.016,
+  "max_direction_risk": 0.012,
+  "max_premium": 0.15,
+  "loss_budget": 0.02,
+  "one_per_sector_side": true,
+  "review_days": 20,
+  "minimum_pairs": 50
+}

@@ -160,6 +160,30 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.94.4 · A/F paper fills and forward comparison (23 Dec 2026)
+
+On 22 Dec two timed paper exits used bids unchanged throughout a feed outage. Starting on
+23 Dec, A and F require the actual fill side received in the last 10 seconds. A fresh ask
+cannot renew a bid. Entries and chart checks need an underlying price received within 30 seconds.
+A fresh bid can still trigger the premium stop or scheduled exit. On recovery use the current
+quote, with no retroactive fill. If the final close has no price, retain an unpriced void row.
+The 22 Dec history and earlier replays stay unchanged. Practice health notices never send
+Telegram messages. A quiet contract pauses the trial until a fresh price arrives. Feed
+silence during a blocked fill disqualifies the comparison.
+
+The existing session review compares original results with earlier exits, smaller size, and
+the combined selection and exposure rules in rules/af_shadow.json. It observes the same
+paper entries and bids through the original exit, never after it. It adds no broker calls.
+The shadow reserves expected stop loss plus costs, capped by the original lots and available
+capital. Gaps can exceed this estimate. The combined test checks volume, flow, failed breaks,
+day direction, shared sector and directional risk. F also checks momentum and VWAP.
+A bid gain of 10% arms protection. The test keeps 35% of peak gain in a continuing move,
+60% in a range and 80% on a reversal, subject to the next observed bid.
+
+See data/session_reviews/latest.json under af_shadow. Only matched sessions count.
+The first review requires 20 active days and 50 paired entries per account. No automatic
+promotion or claim of improved returns. Daily files retain skipped trades and reasons.
+
 ## 3.94.3 · Dhan reconnects and session recording (22 Dec 2026)
 
 The 21 Dec journal counted 342 closing-auction and 23 main-feed rate warnings. A shared socket
