@@ -519,6 +519,21 @@ every calculation or response. Check the daily manifest for missing minutes, ski
 active and verify older local archives under `data/Stockway-Archive/Ready`. The user manages any
 external copy. A replay comparison requires a real completed recording.
 
+**3.94.3 recovery.** Each main-feed socket requests permission from its parent before connecting.
+All Dhan streams check the token keeper and the shared `websocket` cooldown in the Dhan ledger.
+The ledger stores timestamps only for reconnects. A 429 pauses new connections, respecting
+Retry-After and increasing the cooldown on repeated failures. Existing streams stay connected.
+
+Daily snapshots own their symbol maps. The final one includes IV history. A Dhan option-chain
+Greek update is a separate ordered input under the state lock and leaves price age and tick count
+unchanged. The replay worker uses its virtual clock and restores the near and next chain cache.
+Market temperature uses the scan timestamp. Only the isolated session worker recomputes
+the pre-open GIFT estimate in practice. It cannot grade or save it. Each published daily
+history batch stays stable until the next batch is ready.
+An encoder RuntimeError gets one retry before counters advance. A skipped event keeps the day
+ineligible even if later recording succeeds. Disk or writer failures remain visible. The closing
+message distinguishes minute continuity from a pending or incomplete tick recording.
+
 Since 3.94.1, `lab.replaylab.run` holds a nonblocking macOS file lock on `data/replay_lab/.run.lock`
 across tick review, minute replay and summary publication. The file stays in place between runs.
 Its presence alone does not mean a run is active. Route new scheduled replay calls through this

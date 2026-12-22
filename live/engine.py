@@ -886,8 +886,10 @@ class LiveEngine:
             except Exception as e:
                 self.log(f"History for {u.symbol} failed: {e}")
             if len(out) % 25 == 0:
-                self.daily = out
-                tape.emit(self, 'daily', dict(out))
+                # Publish the same batch the tape sees. Further REST results stay private
+                # until their next publication instead of leaking into the running scan.
+                self.daily = dict(out)
+                tape.emit(self, "daily", self.daily)
                 self.avg_vol = {s: d.get("avg_vol") for s, d in out.items() if d.get("avg_vol")}
         try:
             cs = sorted(self.rest.daily_candles(VIX_KEY, 400), key=lambda c: c[0])
@@ -896,10 +898,11 @@ class LiveEngine:
             raise
         except Exception as e:
             self.log(f"VIX history failed: {e}")
+        out = {k: v.copy() if isinstance(v, dict) else v for k, v in out.items()}
+        self._attach_iv_history(out)
         self.daily = out
-        tape.emit(self, 'daily', dict(out))
         self.avg_vol = {s: d.get("avg_vol") for s, d in out.items() if d.get("avg_vol")}
-        self._attach_iv_history()
+        tape.emit(self, "daily", self.daily)
         self.store.put(f"daily:{self.source}:{self.clock.now().date()}", out)
         self.log(f"One-year history ready for {len(out)} symbols")
         if not is_practice(self.source) and not self._daily_fresh(out, self.clock.now().date()) and not getattr(self, "_daily_retry", None):
@@ -915,10 +918,11 @@ class LiveEngine:
             self._daily_retry.daemon = True
             self._daily_retry.start()
 
-    def _attach_iv_history(self):
+    def _attach_iv_history(self, daily=None):
+        target = self.daily if daily is None else daily
         hist = self.store.get(f"ivhist:{self.source}", {}) or {}
         for sym, rows in hist.items():
-            self.daily.setdefault(sym, {})["iv_hist"] = [iv for _, iv in rows][-250:]
+            target.setdefault(sym, {})["iv_hist"] = [iv for _, iv in rows][-250:]
 
     def _save_iv_history(self):
         hist = self.store.get(f"ivhist:{self.source}", {}) or {}
@@ -1323,8 +1327,15 @@ class LiveEngine:
 
     def _cache_chain(self, res, exp):
         sym = res["sym"]
+        u = self.uni.underlyings.get(sym)
+        if u is None:
+            raise ValueError(f"Option chain outside the current universe: {sym}")
         self.chain_cache[sym, exp] = res
         near = u.near_expiry(self.clock.now().date())
+        if getattr(self, "_session_worker", False) and near and exp > near:
+            nxt = min((x for x in u.expiries if x > near), default=None)
+            if exp == nxt and sym in ("NIFTY", "BANKNIFTY"):
+                self.next_chains[sym] = res
         if exp == near:
             self.full_chains[sym] = res
             m = self.metrics.get(sym)
@@ -1345,7 +1356,7 @@ class LiveEngine:
 
     # ------------------------------------------------------------ main loop
     def _every(self, name, seconds, clock_time=True):
-        now = self.clock.ts() if clock_time else time.time()
+        now = self.clock.ts() if clock_time or getattr(self, "_session_worker", False) else time.time()
         if now - self.timers[name] >= seconds:
             self.timers[name] = now
             return True
@@ -1433,7 +1444,7 @@ class LiveEngine:
                 if self._every(f"chain:{u.symbol}", 180 if u.symbol in ("NIFTY", "BANKNIFTY") else 360):
                     self._bg(f"option_chain:{u.symbol}", self.chain, u.symbol, 0)
             for sym in ("NIFTY", "BANKNIFTY"):
-                if sym in self.uni.underlyings and self._every(f"next:{sym}", 600):
+                if not getattr(self, "_session_worker", False) and sym in self.uni.underlyings and self._every(f"next:{sym}", 600):
                     self._bg(f"next_expiry_chain:{sym}", self._next_expiry_chain, sym)
             if self.dguard is not None:              # before the alerts: a suspect price holds its symbol's alerts
                 self._guard("Data quality guard", self.dguard.check, now)
@@ -1993,7 +2004,8 @@ class LiveEngine:
                 h = self._temp_hist = {"day": day, "pts": []}
             h["pts"].append([now.strftime("%H:%M"), r["temp"], r["heat"]])
             h["pts"] = h["pts"][-int(c.get("keep_points", 400)):]
-            self.temperature = r
+            # A worker may process hours in minutes. Stamp this observation with the scan.
+            self.temperature = dict(r, at=now.timestamp())
         except Exception as e:
             if self._every("temperature_err", 600, clock_time=False):
                 self.log(f"Market temperature skipped: {e}")
@@ -2075,8 +2087,13 @@ class LiveEngine:
     def _opengap_tick(self, now):
         """3.28: keep GIFT Nifty's value at Nifty's close (15:15-15:35), the last estimate before 9:15, and grade it
         against the real open once the first Nifty bar is in. Every 30 seconds; information only."""
-        if not self._every("opengap", 30) or is_practice(self.source):
+        if not self._every("opengap", 30):
             return
+        if is_practice(self.source):
+            # The isolated worker can recompute the estimate from recorded market inputs.
+            # Never write a close or grade the day in practice.
+            if not getattr(self, "_session_worker", False) or now.strftime("%H:%M") >= "09:15":
+                return
         try:
             from . import opengap as _og
             hm, day = now.strftime("%H:%M"), now.date().isoformat()

@@ -893,6 +893,8 @@ class SessionFeed(ScanFeed):
                 self.msgs += 1
                 self.last_msg = time.time()
                 self.on_ticks(data)
+            elif kind == "greeks":
+                e.state.set_greeks(data)
             elif kind == "baseline":
                 e.state.set_baselines(data)
             elif kind == "daily":

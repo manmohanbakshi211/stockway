@@ -26,6 +26,7 @@ every error text.
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 import json
 import multiprocessing as mp
@@ -74,7 +75,7 @@ def sub_messages(code: int, items: list) -> list:
 
 
 # ----------------------------------------------------------------------------------------------- the feed process
-def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: int, url_fmt: str | None,
+def _child(cid: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: int, url_fmt: str | None,
            batch_s: float = 0.05, record=False):
     """Its own process: n_conn websockets, (re)subscriptions, decoding. Decoded packets go to the app through out_conn,
     gathered for batch_s (Dhan sends about one instrument a message: one pipe message each would cost the app more
@@ -84,8 +85,9 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
     import websocket
 
     url_fmt = url_fmt or URL
-    st = {"token": token, "stop": False}
-    conns = [{"i": i, "ws": None, "connected": False, "subs": {}, "last": 0.0, "dead": None, "need_token": False}
+    st = {"stop": False}
+    stopped = threading.Event()
+    conns = [{"i": i, "ws": None, "connected": False, "subs": {}, "last": 0.0, "dead": None, "permit": queue.Queue()}
              for i in range(n_conn)]
     where: dict = {}                                     # (seg, sid) -> connection index
     lock, out_lock = threading.Lock(), threading.Lock()
@@ -108,7 +110,7 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
             for m in sub_messages(code, items):
                 ws.send(m)
         except Exception as e:
-            post("status", f"Dhan feed: send failed on connection {c['i'] + 1}: {scrub(e, st['token'])}")
+            post("status", f"Dhan feed: send failed on connection {c['i'] + 1}: {type(e).__name__}")
 
     def subscribe(items):
         by_c: dict = {}
@@ -153,7 +155,9 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                 os._exit(0)
             if c[0] == "stop":
                 st["stop"] = True
+                stopped.set()
                 for x in conns:
+                    x["permit"].put((None, 0))
                     try:
                         x["ws"] and x["ws"].close()
                     except Exception:
@@ -163,10 +167,8 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                 subscribe(c[1])
             elif c[0] == "unsub":
                 unsubscribe(c[1])
-            elif c[0] == "token":
-                st["token"] = c[1]
-                for x in conns:
-                    x["need_token"] = False
+            elif c[0] == "permit":
+                conns[c[1]]["permit"].put(c[2:])
     threading.Thread(target=commands, daemon=True, name="dhan-feed-commands").start()
 
     def flusher():
@@ -183,9 +185,13 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
     def run(c):
         backoff = 2
         while not st["stop"] and not c["dead"]:
-            if c["need_token"]:
-                time.sleep(2)
+            post("permit", c["i"])
+            token, delay = c["permit"].get()
+            if delay:
+                stopped.wait(delay)
                 continue
+            if st["stop"] or not token:
+                break
 
             def on_open(ws):
                 c["connected"] = True
@@ -209,22 +215,23 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                         post("wire", (received, bytes(msg)))
                     post("status", f"Dhan feed: bad message: {e}")
                     return
-                c["last"] = time.time()
                 out = []
                 for p in pk:
                     if p["code"] == 50:
                         r = int(p.get("reason") or 0)
                         post("closed", (c["i"], r))
-                        if r in FATAL:
+                        if r in FATAL and r != 809:
                             c["dead"] = REASONS.get(r, f"code {r}")
-                        elif r == 807:
-                            c["need_token"] = True
+                        if r in (807, 809):
+                            post("refused", (c["i"], r, 0))
                         try:
                             ws.close()
                         except Exception:
                             pass
                         continue
                     out.append(p)
+                if out:
+                    c["last"] = time.time()
                 if out or record:
                     with buf_lock:
                         buf.extend(out)
@@ -236,21 +243,23 @@ def _child(cid: str, token: str, n_conn: int, cap: int, cmd_q, out_conn, ppid: i
                 post("conn", (c["i"], False))
 
             def on_error(ws, e):
-                post("status", f"Dhan feed connection {c['i'] + 1}: {scrub(e, st['token'])}")
+                code, retry = limits.handshake_error(e)
+                if code in (401, 403, 429):
+                    post("refused", (c["i"], code, retry))
+                reason = f"HTTP {code}" if code else scrub(e, token)
+                post("status", f"Dhan feed connection {c['i'] + 1}: {reason}")
 
-            c["ws"] = websocket.WebSocketApp(url_fmt.format(token=st["token"], cid=cid), on_open=on_open,
+            c["ws"] = websocket.WebSocketApp(url_fmt.format(token=token, cid=cid), on_open=on_open,
                                              on_message=on_message, on_close=on_close, on_error=on_error)
             c["ws"].run_forever(ping_interval=20, ping_timeout=10)
             c["connected"] = False
             post("conn", (c["i"], False))
             if st["stop"] or c["dead"]:
                 break
-            if c["need_token"]:
-                post("need_token", c["i"])
-                continue
             if c["last"] and time.time() - c["last"] < 60:
                 backoff = 2
-            time.sleep(backoff)
+            c["last"] = 0.0
+            stopped.wait(backoff)
             backoff = min(backoff * 2, 60)
             if os.getppid() != ppid:
                 break
@@ -289,17 +298,13 @@ class DhanMainFeed:
         self.proc = self.cmd_q = None
         self.stop_flag = threading.Event()
         self.restarts: list = []
-        self._token = None
+        self._issued = {}
+        self._refused = None
 
     connected = property(lambda s: any(s.conn_up.values()))
 
     def start(self):
         self.stop_flag.clear()
-        self._token = self.token_fn()
-        if not self._token:
-            self.error = "no Dhan token yet"
-            errlog.note("Dhan main feed", self.error)                      # 3.92: kept for the day
-            return
         if self.spawn_proc:
             self._spawn()
 
@@ -307,7 +312,7 @@ class DhanMainFeed:
         ctx = mp.get_context("spawn")
         self.cmd_q = ctx.Queue()
         r, w = ctx.Pipe(duplex=False)
-        self.proc = ctx.Process(target=_child, args=(self.cid, self._token, self.n_conn, self.cap, self.cmd_q, w,
+        self.proc = ctx.Process(target=_child, args=(self.cid, self.n_conn, self.cap, self.cmd_q, w,
                                                      os.getpid(), self.url_fmt), kwargs={"record": detail.active()}, daemon=True, name="dhan-feed")
         self.proc.start()
         w.close()
@@ -383,6 +388,7 @@ class DhanMainFeed:
                     continue
                 self.msgs += 1
                 self.last_msg = time.time()
+                self.error = None
                 ticks = self.to_ticks(pkts, recv)
                 if ticks:
                     try:
@@ -392,7 +398,7 @@ class DhanMainFeed:
             elif kind == "conn":
                 self.conn_up[p[0]] = bool(p[1])
             elif kind == "status":
-                self.error = scrub(p, self._token)
+                self.error = scrub(p, None)
                 errlog.note("Dhan main feed", self.error)
                 self.on_status(self.error)
             elif kind == "closed":
@@ -400,8 +406,14 @@ class DhanMainFeed:
                 self.error = f"Dhan closed connection {p[0] + 1}: {why}"
                 errlog.note("Dhan main feed", self.error)
                 self.on_status(self.error)
-            elif kind == "need_token":
-                self._hand_token()
+            elif kind == "permit":
+                self._permit(p)
+            elif kind == "refused":
+                i, code, retry = p
+                token = self._issued.get(i)
+                if code in (401, 807, 809):
+                    self._refused = token
+                limits.socket_failure(token, code, retry)
             elif kind == "dead":
                 self.dead = p[1]
                 self.conn_up[p[0]] = False
@@ -419,34 +431,26 @@ class DhanMainFeed:
             return
         time.sleep(1)
         try:
-            self._token = self.token_fn() or self._token
-            self._spawn()
+            if not self.stop_flag.is_set():
+                self._spawn()
         except Exception as e:
             self.error = f"could not restart the Dhan feed process ({e})"
             errlog.note("Dhan main feed", self.error)
             self.on_status(self.error)
 
-    def _hand_token(self, wait_s: float = 60.0):
-        """Dhan said the token expired: hand the process the renewed one. The same (still expired) token is handed
-        back only after wait_s - never a reconnect loop on a token Dhan just refused."""
-        tok = self.token_fn()
-        if tok and tok != self._token:
-            self._token = tok
-            try:
-                self.cmd_q.put(("token", tok))
-            except Exception:
-                pass
-            return
-        def later():
-            if not self.stop_flag.is_set():
-                self._token = self.token_fn() or self._token
-                try:
-                    self.cmd_q.put(("token", self._token))
-                except Exception:
-                    pass
-        t = threading.Timer(wait_s, later)
-        t.daemon = True
-        t.start()
+    def _permit(self, i):
+        """Each reconnect needs a fresh decision from the process that owns the token and budgets."""
+        token = self.token_fn()
+        delay = 15 if not token or token == self._refused else limits.socket_delay(token)
+        if not delay:
+            self._issued[i] = token
+            self._refused = self._last_wait = None
+        elif delay > 1:
+            self.error = "Dhan connection waiting for a valid token or cooldown"
+            if not self.conn_up.get(i) and self.error != getattr(self, "_last_wait", None):
+                errlog.note("Dhan main feed", self.error)
+                self._last_wait = self.error
+        self.cmd_q.put(("permit", i, None if delay else token, delay))
 
     # -------------------------------------------------------------------- Dhan packets -> the app's ticks
     def _ltt_ms(self, ltt, recv) -> int | None:

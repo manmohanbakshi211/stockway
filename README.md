@@ -160,6 +160,19 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.94.3 · Dhan reconnects and session recording (22 Dec 2026)
+
+The 21 Dec journal counted 342 closing-auction and 23 main-feed rate warnings. A shared socket
+cooldown now covers the main feed, auction, option stream and depth feeds. Every connection
+checks the current token. Upstox can continue during a Dhan pause.
+
+The chain cache now resolves the underlying for each incoming result. Session replay applies
+recorded option Greeks independently of price ticks and uses recorded market time for timers.
+The recorder snapshots daily history before IV enrichment can modify earlier events. A transient
+encoding failure gets one retry. Any skipped event invalidates the evidence while capture continues.
+The close summary reports minute gaps and tick recording separately. The 21 Dec tick stream
+ended before the open. Its missing events cannot be reconstructed from minute bars.
+
 ## 3.94.2 · Market data limits and coverage (21 Dec 2026)
 
 - Dhan reserves every data request before sending it. Background work stops at 92,000 and all

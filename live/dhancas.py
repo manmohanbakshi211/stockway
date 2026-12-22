@@ -17,6 +17,7 @@ read it later). The token is never logged. Market data only.
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 import datetime as dt
 import json
@@ -107,7 +108,8 @@ class CASRecorder:
                 self.stop_ev.wait(20)
                 continue
             self._session()
-            self.stop_ev.wait(2)
+            # The closing window is short. Back off even on silent disconnects.
+            self.stop_ev.wait(15)
 
     def _session(self):
         items = dict(self.items_fn() or {})
@@ -118,9 +120,11 @@ class CASRecorder:
         codes = {"IDX_I": 0, "NSE_EQ": 1, "BSE_EQ": 4}
         self.last = {}
         self.names = {(codes.get(s, -1), int(i)): sym for (s, i), sym in items.items()}
-        self._token = self.token_fn()
+        self._token = limits.socket_token(self.token_fn, self.stop_ev)
+        if not self._window(self.now_fn()):
+            return
         if not self._token:
-            self.error = "no Dhan token"
+            self.error = "waiting for Dhan token or cooldown"
             errlog.note("Dhan closing auction", self.error, self.log)     # 3.92: kept for the day
             self.stop_ev.wait(60)
             return
@@ -141,7 +145,9 @@ class CASRecorder:
                 if p["type"] == "disconnect":
                     self.error = f"Dhan closed the CAS feed: code {p['reason']}"
                     errlog.note("Dhan closing auction", self.error, self.log)
-                    if p["reason"] in (805, 806, 808, 809):
+                    if p["reason"] in (807, 809):
+                        limits.socket_failure(self._token, p["reason"])
+                    if p["reason"] in (805, 806, 808):
                         self.dead = self.error
                     ws.close()
                     continue
@@ -155,7 +161,7 @@ class CASRecorder:
             s = str(e)
             if self._token and self._token in s:
                 s = s.replace(self._token, "***")
-            self.error = s.split("token=")[0][:160]
+            self.error = limits.socket_error(self._token, e) or s.split("token=")[0][:160]
             errlog.note("Dhan closing auction", self.error, self.log)
 
         def rows_loop():
@@ -172,8 +178,7 @@ class CASRecorder:
                 self.ws = websocket.WebSocketApp(url, on_open=on_open, on_message=on_msg, on_error=on_err)
             self.ws.run_forever(ping_interval=20, ping_timeout=10)
         except Exception as e:
-            self.error = str(e)[:160]
-            errlog.note("Dhan closing auction", self.error, self.log)
+            on_err(None, e)
         finally:
             stop_rows.set()
             self._snap()

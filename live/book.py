@@ -19,6 +19,7 @@ a later, approved change can, after it is tested on the recorded days. Market da
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 from . import tape
 
@@ -100,7 +101,6 @@ class OrderBook:
         self.last_min = None
         self.last_flush = None
         self.status = {"error": None}
-        self._token = None
         self.threads: list = []
 
     # ------------------------------------------------------------------ connections (each its own thread)
@@ -123,9 +123,9 @@ class OrderBook:
                 pass
         self.flush(sync=True)
 
-    def _ws(self, url, on_open, on_msg):
+    def _ws(self, url, on_open, on_msg, token):
         def on_err(ws, e):
-            self.status["error"] = _scrub(e, self._token)
+            self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
             errlog.note("Dhan order book", self.status["error"], self.log)   # 3.92: kept for the day
         if self.ws_factory is not None:
             return self.ws_factory(url, on_open, on_msg, on_err)
@@ -141,9 +141,9 @@ class OrderBook:
                 continue
             sym, seg, sid = inst
             gen = s["gen"]
-            self._token = self.token_fn()
-            if not self._token:
-                s["state"] = "no Dhan token"
+            token = limits.socket_token(self.token_fn, self.stop_ev)
+            if not token:
+                s["state"] = "waiting for Dhan token or cooldown"
                 self.stop_ev.wait(60)
                 continue
 
@@ -164,10 +164,10 @@ class OrderBook:
                 if s["gen"] != gen:                      # moved to another stock: reconnect with it
                     ws.close()
             try:
-                ws = s["ws"] = self._ws(URL200.format(token=self._token, cid=self.cid), on_open, on_msg)
+                ws = s["ws"] = self._ws(URL200.format(token=token, cid=self.cid), on_open, on_msg, token)
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
-                self.status["error"] = _scrub(e, self._token)
+                self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
                 errlog.note("Dhan order book", self.status["error"], self.log)
             s["ws"] = None
             if self.stop_ev.is_set():
@@ -187,9 +187,9 @@ class OrderBook:
                 self.stop_ev.wait(1.0)
                 continue
             gen = self.d20["gen"]
-            self._token = self.token_fn()
-            if not self._token:
-                self.d20["state"] = "no Dhan token"
+            token = limits.socket_token(self.token_fn, self.stop_ev)
+            if not token:
+                self.d20["state"] = "waiting for Dhan token or cooldown"
                 self.stop_ev.wait(60)
                 continue
             by_id = {(1 if seg == "NSE_EQ" else 2, sid): sym for sym, (seg, sid) in insts.items()}
@@ -218,10 +218,10 @@ class OrderBook:
                 if self.d20["gen"] != gen:
                     ws.close()
             try:
-                ws = self.d20["ws"] = self._ws(URL20.format(token=self._token, cid=self.cid), on_open, on_msg)
+                ws = self.d20["ws"] = self._ws(URL20.format(token=token, cid=self.cid), on_open, on_msg, token)
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
-                self.status["error"] = _scrub(e, self._token)
+                self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
                 errlog.note("Dhan order book", self.status["error"], self.log)
             self.d20["ws"] = None
             if self.stop_ev.is_set():

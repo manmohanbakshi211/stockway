@@ -22,6 +22,7 @@ scrubbed of it. Market data only: no orders, no account data.
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 import datetime as dt
 import json
@@ -198,17 +199,17 @@ class DhanOptionFeed:
         backoff = 2
         while not self.stop_ev.is_set() and not self.dead:
             from lab.dhan_token import latest
-            self._token = latest()
+            self._token = limits.socket_token(latest, self.stop_ev)
             if not self._token:
-                self.status.update(state="waiting", error="no Dhan token yet")
-                self.stop_ev.wait(300)
+                self.status.update(state="waiting", error="waiting for Dhan token or cooldown")
+                self.stop_ev.wait(15)
                 continue
             try:
                 ws = self._connect()
                 self.ws = ws
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
-                self.status.update(error=self._scrub(e))
+                self.status.update(error=limits.socket_error(self._token, e) or self._scrub(e))
             self.ws = None
             with self.lock:
                 self.subbed = set()
@@ -233,7 +234,7 @@ class DhanOptionFeed:
                 self._on_packets(parse(bytes(msg)))
 
         def on_err(ws, err):
-            self.status["error"] = self._scrub(err)
+            self.status["error"] = limits.socket_error(self._token, err) or self._scrub(err)
             errlog.note("Dhan options feed", self.status["error"], self.log)   # 3.92: kept for the day
 
         url = URL.format(token=self._token, cid=self.cid)
@@ -252,7 +253,9 @@ class DhanOptionFeed:
                     why = REASONS.get(r, f"code {r}")
                     self.status["error"] = f"Dhan closed the feed: {why}"
                     errlog.note("Dhan options feed", self.status["error"], self.log)
-                    if r in FATAL:
+                    if r in (807, 809):
+                        limits.socket_failure(self._token, r)
+                    if r in FATAL and r != 809:
                         self.dead = why
                     continue
                 if c not in (2, 4, 5, 8):

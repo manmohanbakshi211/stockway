@@ -368,18 +368,19 @@ def test_a_day_recorded_with_dhan_replays_its_dhan_only_options(monkeypatch):
     assert old.dhan is None and old.set_dhan_extra({"NSE_FO|2"}) == 0 and not old.dhan_healthy()
 
 
-def test_an_expired_token_is_handed_back_only_when_renewed_or_after_a_wait():
+def test_refused_token_never_returns_to_the_socket_even_after_a_wait(monkeypatch):
     import queue
     toks = ["OLD"]
     f = DM.DhanMainFeed("1100", lambda: toks[0], None, lambda m: None, spawn=False)
-    f._token, f.cmd_q = "OLD", queue.Queue()
-    f._hand_token(wait_s=0.2)
-    assert f.cmd_q.empty()                                    # the same refused token: not at once
-    time.sleep(0.4)
-    assert f.cmd_q.get_nowait() == ("token", "OLD")           # only after the wait
+    f._refused, f.cmd_q = "OLD", queue.Queue()
+    monkeypatch.setattr(DM.limits, "socket_delay", lambda token: 0)
+    for i in (0, 1, 0):
+        f._permit(i)
+        _, _, token, delay = f.cmd_q.get_nowait()
+        assert token is None and delay > 0
     toks[0] = "NEW"
-    f._hand_token(wait_s=60)
-    assert f.cmd_q.get_nowait() == ("token", "NEW") and f._token == "NEW"
+    f._permit(0)
+    assert f.cmd_q.get_nowait() == ("permit", 0, "NEW", 0)
 
 
 def test_an_expired_token_reconnects_with_the_renewed_one_end_to_end():

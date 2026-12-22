@@ -24,7 +24,7 @@ def static_checks(cfg: dict | None = None) -> list:
         recording = tape.cfg()
         # A new input needs explicit review. Raw responses and live answers stay on the audit side.
         replay_inputs = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain",
-                         "initial_news", "daily"}
+                         "initial_news", "daily", "greeks"}
         valid = (isinstance(recording.get("market_detail"), bool) and recording["queue_events"] > 0 and recording["queue_units"] > 0 and recording["keep_sessions"] == 3
                  and recording["reserve_gib"] >= 10 and recording["flush_s"] > 0
                  and tape.INPUT == replay_inputs)
@@ -54,7 +54,7 @@ def static_checks(cfg: dict | None = None) -> list:
     from live import upstox
     out.append(_c("market_limits", "Market data request budgets",
                   upstox.RateLimiter is ml.RateLimiter and issubclass(upstox_hist.Limiter, ml.RateLimiter)
-                  and ml.VALID and ml.valid(), "Upstox live and history share three time windows. Dhan quotes and chains are paced separately."))
+                  and ml.VALID and ml.valid(), "Upstox live and history share three time windows. Dhan quotes and chains are paced separately. Stream reconnects share a cooldown."))
     from live import dhandepth
     try:                                                  # 3.86: 2 fixed + the rotating slots <= Dhan's 5 sockets
         from live import book as _bk86
@@ -1390,7 +1390,7 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
         status = cap.status()
         out.append(_c("session_writer", "Market data recorder", not status["error"] and not status["dropped"],
                       f"{status['ticks']:,} updates, {status['backlog']:,} queued, {status['dropped']} drops. "
-                      + str(status["error"] or "")))
+                      + str(status["error"] or status.get("last_drop") or "")))
     from lab import market_limits as ml
     for broker, ledger in (("Dhan", ml.dhan), ("Upstox", ml.upstox)):
         paused = ledger.active()

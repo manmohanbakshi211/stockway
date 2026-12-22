@@ -116,11 +116,18 @@ class DhanChains:
                 continue
             try:
                 self.fetch(sym)
+                self.errors.pop("_token", None)
                 self.cool = 0.0
             except PermissionError as e:
                 self.errors["_token"] = str(e)[:160]
                 errlog.note(SOURCE, self.errors["_token"], self.log)     # 3.92: kept for the day, never hidden
-                self.stop_ev.wait(1800)
+                # Wait locally for the existing keeper. A replacement can arrive while the
+                # scanner is running. Do not probe the broker to check for a new token.
+                from lab import dhan_token
+                while not self.stop_ev.wait(15):
+                    token = dhan_token.latest()
+                    if token and dhan_token.usable(token):
+                        break
             except Exception as e:
                 self.errors[sym] = str(e)[:160]
                 self.err_at[sym] = time.time()

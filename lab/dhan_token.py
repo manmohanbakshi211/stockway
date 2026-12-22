@@ -121,6 +121,14 @@ def latest() -> str | None:
         return None
 
 
+def usable(token):
+    """Read-only preflight. Renewals and recovery probes still belong to the one token keeper."""
+    if not token or is_dead(token):
+        return False
+    exp = expiry(token)
+    return exp is None or exp > time.time()
+
+
 def expiry(token: str | None) -> float | None:
     """Expiry (unix seconds) read from the token itself (a JWT carries 'exp'); None if it can't be read."""
     try:

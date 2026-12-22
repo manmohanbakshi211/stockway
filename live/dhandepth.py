@@ -10,6 +10,7 @@ Market data only: nothing is ordered, nothing is read from the trading account.
 from __future__ import annotations
 
 from live import session_detail as detail
+from lab import market_limits as limits
 
 from . import tape
 
@@ -134,15 +135,24 @@ class DepthFeed:
                             tape.emit(self, "depth", [self.by_id.get(_sid, sym), 200, side, lv], b["ts"])
 
             def on_err(ws, e):
-                self.status[sym] = f"error: {str(e)[:80]}"
-            from lab.dhan_token import latest
-            self.token = latest() or self.token          # picks up a renewed token on every reconnect
-            ws = websocket.WebSocketApp(URL.format(token=self.token, cid=self.cid), on_open=on_open, on_message=on_msg, on_error=on_err)
-            ws.run_forever(ping_interval=20, ping_timeout=10)
+                from . import errlog
+                self.status[sym] = limits.socket_error(token, e) or type(e).__name__
+                errlog.note("Dhan index depth", self.status[sym], self.log)
+            from lab import dhan_token
+            token = limits.socket_token(lambda: dhan_token.latest() if dhan_token.provider else self.token, self.stop_ev)
+            if not token:
+                self.status[sym] = "waiting for Dhan token or cooldown"
+                self.stop_ev.wait(15)
+                continue
+            try:
+                ws = websocket.WebSocketApp(URL.format(token=token, cid=self.cid), on_open=on_open, on_message=on_msg, on_error=on_err)
+                ws.run_forever(ping_interval=20, ping_timeout=10)
+            except Exception as exc:
+                on_err(None, exc)
             if self.stop_ev.is_set():
                 break
             self.status[sym] = "reconnecting"
-            time.sleep(backoff)
+            self.stop_ev.wait(backoff)
             backoff = min(60, backoff * 2)
 
     def view(self, sym) -> dict | None:

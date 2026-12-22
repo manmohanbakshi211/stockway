@@ -68,7 +68,8 @@ def today():
 
 
 def retry_seconds(response, now):
-    value = (getattr(response, "headers", None) or {}).get("Retry-After")
+    headers = getattr(response, "headers", None) or getattr(response, "resp_headers", None) or {}
+    value = (headers.get("Retry-After") or headers.get("retry-after")) if hasattr(headers, "get") else None
     try:
         return max(0, int(value))
     except (TypeError, ValueError, OverflowError):
@@ -136,6 +137,66 @@ def setup(path):
     global dhan, upstox
     dhan = Ledger(path)
     upstox = Ledger(Path(path).with_name("upstox_calls.json"))
+
+
+def socket_delay(token):
+    """Reserve one handshake across the scanner and the main feed process. Never block the tick receiver."""
+    from . import dhan_token
+    if not dhan_token.usable(token):
+        return 15
+    try:
+        with dhan.edit() as state:
+            now = time.time()
+            until = state.get("pauses", {}).get("websocket", {}).get("until", 0)
+            delay = max(until, state.get("socket_next", 0)) - now
+            if delay > 0:
+                return min(delay + .002, 30)
+            state["socket_next"] = now + 1 / DHAN["rate"]
+            return 0
+    except (OSError, ValueError, TypeError, AttributeError, Paused):
+        return RULES["cooldown_s"]
+
+
+def socket_token(provider, stop):
+    """Depth, options and closing auction wait interruptibly and re-read the token after each wait."""
+    while not stop.is_set():
+        token = provider()
+        delay = socket_delay(token)
+        if not delay:
+            return token
+        if delay > 1:
+            return None
+        stop.wait(delay)
+    return None
+
+
+def handshake_error(exc):
+    """Only send a numeric status and delay across the pipe, never the server's headers or body."""
+    import re
+    match = re.search(r"(?i)handshake status (401|403|429)\b", str(exc))
+    code = getattr(exc, "status_code", None) or (int(match[1]) if match else 0)
+    if code not in (401, 403, 429):
+        return 0, 0
+    return code, retry_seconds(exc, time.time()) if code == 429 else 0
+
+
+def socket_error(token, exc):
+    code, seconds = handshake_error(exc)
+    socket_failure(token, code, seconds)
+    return f"Dhan socket HTTP {code}" if code else None
+
+
+def socket_failure(token, code, retry=0):
+    from . import dhan_token
+    from types import SimpleNamespace
+    if code in (401, 807, 809):
+        if token and dhan_token.latest() == token:
+            with dhan_token.LOCK:
+                if dhan_token.latest() == token:
+                    dhan_token.mark_dead(token)
+    elif code in (403, 429):
+        # A 403 can be a route permission, not a bad login. Never force a token renewal for it.
+        dhan.pause("websocket", SimpleNamespace(headers={"Retry-After": str(retry)}))
 
 
 def dhan_group(path):

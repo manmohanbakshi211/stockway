@@ -373,7 +373,12 @@ class Health:
             txt = f"📊 Stockway today: {today['mb']} MB recorded (the day's counts are not known after a restart)."
         elif not ran:
             txt = "📊 Stockway today: the live scanner did not run today, so nothing was recorded."
-        txt += f" Gaps: {len(gaps)} ({lost:.0f} market minutes lost)." if gaps else " No gaps: the whole session was recorded."
+        txt += f" Gaps: {len(gaps)} ({lost:.0f} market minutes lost)." if gaps else " No minute gaps reported."
+        try:
+            from . import tape
+            txt += " " + tape.summary(e, day)
+        except Exception:
+            txt += " Tick recording unverified."
         try:                                                # 3.13: the speed guard's word on the day
             sl = e.speed.summary_line() if getattr(e, "speed", None) is not None and ran else ""
             if sl:

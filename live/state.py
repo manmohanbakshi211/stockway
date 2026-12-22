@@ -193,6 +193,8 @@ class MarketState:
                     if v is not None:
                         setattr(i, f, v)
                 n += 1
+            if n:
+                tape.emit(self, "greeks", rows)
         return n
 
     def get(self, key) -> Inst | None:

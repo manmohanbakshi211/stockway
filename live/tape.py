@@ -23,7 +23,7 @@ ACTIVE = "session_tape"
 READY = "Stockway-Archive/Ready"
 HEADER = struct.Struct("<II")
 MAX_FRAME = 64 * 1024 * 1024
-INPUT = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain", "initial_news", "daily"}
+INPUT = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain", "initial_news", "daily", "greeks"}
 FEEDS = {"dhan", "upstox", "kite", "applied"}
 FIELDS = frozenset("key ltp cp vol oi iv atp bid ask bidq askq tbq tsq delta gamma theta vega day_o day_h day_l base_oi prev_oi ltq ltt".split())
 CONTEXT = ("fii_dii", "participants", "mwpl", "deals", "global_", "filings", "events_cal", "updated", "sector_map", "weights")
@@ -52,7 +52,7 @@ def digest(path):
 
 def clean(v):
     if isinstance(v, dict):
-        return {str(k): clean(x) for k, x in v.items() if not any(s in str(k).lower() for s in EXCLUDE)}
+        return {str(k): clean(x) for k, x in v.copy().items() if not any(s in str(k).lower() for s in EXCLUDE)}
     if isinstance(v, (list, tuple, set)):
         return [clean(x) for x in v]
     if isinstance(v, str) and ("Bearer " in v or "access_token=" in v or "api_key=" in v):
@@ -99,7 +99,8 @@ class Capture:
         self.detailed = False
         self.pulses = []
         self.highwater = 0
-        self.error = None
+        self.error = self.last_drop = None
+        self.recovered = 0
         self.complete = False
         self.started = time.time()
         self.counts, self.minutes = Counter(), set()
@@ -119,7 +120,7 @@ class Capture:
                 units = (len(data) + sum(len(pkt) for _, pkt in data) // 256 if kind == "batch" else
                          1 + len(data[2]) // 256 if kind in ("wire", "http") else
                          1 + len(data) // 256 if kind == "detail" else
-                         len(data) if kind in FEEDS else
+                         len(data) if kind in FEEDS or kind == "greeks" else
                          10000 if kind in ("daily", "context", "chain") else
                          2 * len(data) if kind == "analysis" else
                          100 if kind in ("depth", "alert") else 1)
@@ -144,7 +145,7 @@ class Capture:
     def status(self):
         return dict(day=self.day, events=self.seq, dropped=self.drops, ticks=self.ticks,
                     backlog=self.queue.qsize(), peak_units=self.highwater,
-                    sources=dict(self.received), error=self.error)
+                    sources=dict(self.received), error=self.error, last_drop=self.last_drop, recovered=self.recovered)
 
     def _run(self):
         try:
@@ -152,6 +153,27 @@ class Capture:
         except Exception as exc:
             self.error = type(exc).__name__
             self.log(f"Session recording paused ({self.error}). Scanner continues. Day incomplete.")
+
+    def _encode(self, seq, ts, kind, obj):
+        counts = None
+        if kind == "scan" and obj is not None and (not isinstance(obj, dict) or "ended" not in obj):
+            raise ValueError("invalid scan")
+        if kind in FEEDS:
+            obj = [{k: v for k, v in t.items() if k in FIELDS} for t in obj]
+        elif kind in ("http", "wire", "batch"):
+            counts = Counter()
+            obj = detail.encode(obj, counts, kind == "batch")
+            if kind == "batch":
+                kind = "wire"
+        elif kind not in ("depth", "analysis", "baseline", "health", "detail"):
+            obj = clean(obj)
+        if kind == "detail":
+            line = b'[%d,%s,"detail",' % (seq, str(ts).encode()) + obj + b"]"
+        else:
+            line = json.dumps((seq, ts, kind, obj), separators=(",", ":"), default=str).encode()
+        if len(line) > MAX_FRAME - 2**21:
+            raise ValueError("oversize event")
+        return kind, line, counts
 
     def _write(self):
         import pyarrow as pa
@@ -194,28 +216,34 @@ class Capture:
                     if time.monotonic() - last >= self.c["flush_s"]:
                         flush()
                     continue
+                # Retry a transient mutation once, before updating any counters. A poison
+                # event invalidates the day but must not end capture of all later prices.
+                try:
+                    try:
+                        encoded = self._encode(seq, ts, kind, obj)
+                    except RuntimeError:
+                        encoded = self._encode(seq, ts, kind, obj)
+                        self.recovered += 1
+                    kind, line, counts = encoded
+                except Exception as exc:
+                    self.drops += 1
+                    self.last_drop = f"{kind} #{seq} ({type(exc).__name__})"
+                    if self.drops == 1 or self.drops % 100 == 0:
+                        self.log(f"Session recording skipped {self.last_drop}. Continuing with incomplete evidence.")
+                    continue
+                if counts:
+                    self.responses.update(counts)
                 if kind in FEEDS:
-                    obj = [{k: v for k, v in t.items() if k in FIELDS} for t in obj]
                     self.received[kind] += len(obj)
                     if kind == "applied" and obj:
                         self.ticks += len(obj)
                         self.minutes.add(int(ts // 60))
-                elif kind in ("http", "wire", "batch"):
-                    obj = detail.encode(obj, self.responses, kind == "batch")
-                    if kind == "batch":
-                        kind = "wire"
-                elif kind not in ("depth", "analysis", "baseline", "health", "detail"):
-                    obj = clean(obj)
                 if kind == "scan":
                     scan_minutes.add(int(ts // 60))
                     regular_scans += int(not obj["ended"] if obj is not None else ts < end)
                     first = first if first is not None else ts
                     final = ts
                 stream = "inputs" if kind in INPUT else "audit"
-                if kind == "detail":
-                    line = b'[%d,%s,"detail",' % (seq, str(ts).encode()) + obj + b"]"
-                else:
-                    line = json.dumps((seq, ts, kind, obj), separators=(",", ":"), default=str).encode()
                 if kind == "context":
                     value = line.split(b",", 3)[-1]
                     if value == self.last_context:
@@ -253,12 +281,37 @@ def emit(owner, kind, obj, at=None):
     try:
         if kind in FEEDS:
             obj = [row.copy() for row in obj]
+        elif kind == "daily":
+            # OHLC arrays are immutable here. The daily loader extends the outer map and
+            # adds iv_hist to individual symbol maps after intermediate publications.
+            obj = {k: v.copy() if isinstance(v, dict) else v for k, v in obj.copy().items()}
+        elif kind == "greeks":
+            obj = {k: {f: g[f] for f in ("delta", "gamma", "theta", "vega", "iv") if f in g}
+                   for k, g in obj.items()}
         elif kind == "alert":
             # The engine adds more evidence to an alert after it has been stored.
             obj = json.loads(json.dumps(obj, default=str))
         t.put(kind, obj, at)
     except Exception:
         t.drops += 1
+
+
+def summary(engine, day):
+    """A healthy minute recorder cannot certify the independent tick stream."""
+    rec = getattr(engine, "_tape", None)
+    folder = Path(engine.data_dir) / ACTIVE / day
+    parts = list(folder.glob("[0-9]*")) if folder.exists() else []
+    if len(parts) > 1:
+        return "Tick recording incomplete (multiple segments)."
+    if rec and rec.day == day:
+        if rec.error or rec.drops or not rec.worker.is_alive():
+            return f"Tick recording incomplete ({rec.error or rec.last_drop or 'check dropped events'})."
+        return "Tick recording in progress. Final verification pending."
+    if len(parts) == 1 and (parts[0] / "manifest.json").is_file():
+        info = json.loads((parts[0] / "manifest.json").read_text())
+        if info.get("day") == day and info.get("usable"):
+            return "Tick recording closed. See the separate replay verdict."
+    return "Tick recording missing or incomplete."
 
 
 def start(e, day, lc):

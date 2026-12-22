@@ -72,7 +72,13 @@ class Dhan:
         swapped = False
         last, last_txt = None, ""
         for i in range(tries):
+            from . import dhan_token
+            if not dhan_token.usable(self.token):
+                if not self._fresh_token() or not dhan_token.usable(self.token):
+                    raise PermissionError("Dhan market data waiting for a valid token")
             self._wait(path)
+            if not dhan_token.usable(self.token):
+                raise PermissionError("Dhan token expired while waiting")
             try:
                 r = self.s.post(API + path, json=body, timeout=60)
                 detail.response("dhan", r, path)
