@@ -46,8 +46,8 @@ def static_checks(cfg: dict | None = None) -> list:
     from lab import market_limits as ml
     src = inspect.getsource(dhan.Dhan._wait)
     out.append(_c("dhan_shared_pace", "All Dhan calls share one speed limit and one daily counter",
-                  "dhan_budget.wait" in src and "dhan_budget.spend" in src and dhan_budget.RATE <= 5.0,
-                  f"{dhan_budget.RATE} calls/s for everything together (Dhan allows 5)"))
+                  "dhan_budget.wait" in src and "dhan_budget.spend" in src and dhan_budget.RATE <= 4.0,
+                  f"{dhan_budget.RATE} calls/s for everything together (Dhan refuses the fifth call inside one second, 3.95)"))
     reserve = dhan_budget.DAY_LIMIT - dhan_budget.DOWNLOAD_CAP
     out.append(_c("dhan_day_split", "Background downloads (the daily index-member refresh) leave room for live news and movers",
                   0 < dhan_budget.DOWNLOAD_CAP < dhan_budget.DAY_LIMIT < 100000 and reserve >= 5000,
@@ -108,6 +108,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"on: {', '.join(on89) or 'none'}; Live Market Feed connections in use: {conns} of 5"))
     except Exception as e:
         out.append(_c("dhan_extras_389", "Dhan extras", False, f"could not load: {e}"))
+    try:                                                  # 3.95: one set of Dhan workers, whatever was restarted
+        import collections as _co95
+        import threading as _th95
+        names95 = ("dhan-movers", "dhan-quote-seed", "dhan-record", "dhan-cas", "book-20", "book-200-1")
+        n95 = _co95.Counter(x.name for x in _th95.enumerate() if x.name in names95)
+        two = [f"{k} x{v}" for k, v in sorted(n95.items()) if v > 1]
+        out.append(_c("dhan_one_worker_set", "Each Dhan worker (movers, technical, first quotes, auction, books) runs once, "
+                                             "also after a restart or a night with the app open (3.95)", not two,
+                      f"running twice: {', '.join(two)} (an old one can need a minute to end after a restart)" if two
+                      else f"{len(n95)} running, one of each" if n95 else "none running now"))
+    except Exception as e:
+        out.append(_c("dhan_one_worker_set", "Dhan workers", False, f"could not load: {e}"))
     try:                                                  # 3.87: Dhan option chains inside Dhan's one-call-in-3-s limit
         from live import dhanchain as _dc87, engine as _en87
         c87 = _dc87.cfg()

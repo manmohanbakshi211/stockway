@@ -160,6 +160,30 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.95 · Dhan errors at the source (23 Dec 2026)
+
+Mandeep, 23 Dec 10:55, with the Dhan card showing 401 errors: "resolve the dhan error things". Measured on that morning's
+1,465 recorded Dhan answers (09:00 to 10:58): only 8 were real refusals (HTTP 429), each the fifth or later call inside one
+second; four in a second passed all 103 times. What made 8 into 401:
+
+- **Workers running twice.** `LiveEngine._reset` forgot the last run's Dhan workers without stopping them, so with the app
+  open overnight there were two movers and two technical workers from 09:00 and three movers workers after the 09:35
+  restart (first quotes, company info and the closing auction recorder leaked the same way). Each new start now stops all
+  of the last run's Dhan workers first; the movers worker belongs to its own client. Self-check `dhan_one_worker_set`.
+- **Pace.** 4.6 calls a second for everything together is 3.3 (rules/market_limits.json), so five never land in a second.
+- **One refusal stopped everything.** A refused data call paused charts, technical, news and movers for 2 to 15 minutes.
+  The limit is per second: the rest is now 15 s, doubling to 5 min only while refusals repeat. Quotes, chains and sockets
+  keep their longer rests.
+- **Errors that were not errors.** During a pause every remaining stock was tried and counted (160 for technical). The
+  technical round now waits the pause out and goes on with the same stock; news and movers wait for their next minute. A call
+  the app holds back itself is not an error. Real refusals still are, and a refused chart call, which was never shown, now is.
+- **Mover list `opt_volume`.** Dhan has answered it with HTTP 400 "no data present" since 22 Dec (last good answer
+  10:59) with the same request that worked before; the other four lists work. It is asked again after 10 minutes, then up to
+  an hour apart, and the card names it while it is missing.
+- The order book and extras lines show when their last error was, and "live again" once every socket is back.
+
+Not fixed here: "No route to host" and read timeouts are the Mac's internet connection. Tests: tests/test_dhan_calls_395.py.
+
 ## 3.94.4 · A/F paper fills and forward comparison (23 Dec 2026)
 
 On 22 Dec two timed paper exits used bids unchanged throughout a feed outage. Starting on

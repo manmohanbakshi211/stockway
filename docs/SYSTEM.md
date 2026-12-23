@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 21 Dec 2026 for Stockway 3.94.2. The handover describes the earlier 3.93 snapshot.
+Updated 23 Dec 2026 for Stockway 3.95. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -510,6 +510,12 @@ keys, mapped subscriptions and prices observed at least once during this session
 does not establish delivery. The recent count uses the time Stockway received each price and the
 existing `key_stale_s` threshold. A quiet contract may have no update in this window. This count
 does not establish exchange trade time or the freshness of a bid, ask or Greek.
+
+**Dhan data calls (3.95).** All Dhan calls together go out at most 3.3 a second: measured on 23 Dec, Dhan refuses the
+fifth call inside one second. A refused data call (charts, technical, news, movers) rests that group 15 s, doubling to
+300 s while refusals repeat; quotes, chains and sockets keep 120 to 900 s. A call held back by the app's own pause raises
+`DhanError` with `sent = False`: it is not an error and is not journaled. A mover list Dhan answers with "no data" rests by
+itself (10 min to 1 h). `LiveEngine._reset` stops every Dhan worker of the last run before a new one starts.
 
 **Session recording and verification (3.94).** From 21 Dec the live engine uses `live/tape.py` and
 `live/session_detail.py` for local capture. Inputs and audit answers have separate streams under

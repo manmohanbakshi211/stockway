@@ -125,6 +125,7 @@ class OrderBook:
 
     def _ws(self, url, on_open, on_msg, token):
         def on_err(ws, e):
+            self.status["at"] = time.time()
             self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
             errlog.note("Dhan order book", self.status["error"], self.log)   # 3.92: kept for the day
         if self.ws_factory is not None:
@@ -167,6 +168,7 @@ class OrderBook:
                 ws = s["ws"] = self._ws(URL200.format(token=token, cid=self.cid), on_open, on_msg, token)
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
+                self.status["at"] = time.time()
                 self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
                 errlog.note("Dhan order book", self.status["error"], self.log)
             s["ws"] = None
@@ -221,6 +223,7 @@ class OrderBook:
                 ws = self.d20["ws"] = self._ws(URL20.format(token=token, cid=self.cid), on_open, on_msg, token)
                 ws.run_forever(ping_interval=20, ping_timeout=10)
             except Exception as e:
+                self.status["at"] = time.time()
                 self.status["error"] = limits.socket_error(token, e) or _scrub(e, token)
                 errlog.note("Dhan order book", self.status["error"], self.log)
             self.d20["ws"] = None
@@ -353,4 +356,16 @@ class OrderBook:
         return {"slots": [{"sym": s["inst"][0] if s["inst"] else None, "state": s["state"],
                            "held_min": round((now - s["since"]) / 60, 1) if s["inst"] else None} for s in self.slots],
                 "d20": {"n": len(self.d20["insts"]), "state": self.d20["state"]},
-                "books": len(fresh), "error": self.status.get("error")}
+                "books": len(fresh), "error": self.status.get("error"), **self._drop(now)}
+
+    def _drop(self, now: float) -> dict:
+        """3.95: when the last connection error was, and whether every socket in use is live again since then (the page
+        showed an hour-old "No route to host" in red next to 53 live books)."""
+        at = self.status.get("at")
+        if not at or not self.status.get("error"):
+            return {"error_at": None, "back": None}
+        used = [s["state"] for s in self.slots if s["inst"]] + ([self.d20["state"]] if self.d20["insts"] else [])
+        with self.lock:
+            newest = max((b["ts"] for b in self.books.values()), default=0)
+        return {"error_at": dt.datetime.fromtimestamp(at).strftime("%H:%M"),
+                "back": bool(used) and all(str(x).startswith("live") for x in used) and newest > at and now - newest < 60}

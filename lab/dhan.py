@@ -24,6 +24,7 @@ FIELDS = ["open", "high", "low", "close", "iv", "volume", "strike", "oi", "spot"
 class DhanError(RuntimeError):
     def __init__(self, msg: str = "", status: int | None = None):
         super().__init__(msg)
+        self.sent = True             # 3.95: False = the app's own pause held the call back, Dhan was not asked
         self.status = status          # 2.56.2: Dhan's last HTTP answer (429 = too many calls, 5xx = Dhan's side), None if unknown
 
 
@@ -52,7 +53,9 @@ class Dhan:
             try:
                 dhan_budget.spend(1, path=path, background=self.background)
             except limits.Paused as exc:
-                raise DhanError(str(exc), status=429 if "429" in str(exc) else None) from exc
+                err = DhanError(str(exc), status=429 if "429" in str(exc) else None)
+                err.sent = False
+                raise err from exc
             self.last = time.time()
 
     def _fresh_token(self) -> bool:
@@ -119,6 +122,9 @@ class Dhan:
     @staticmethod
     def _throttled(path, response):
         limits.dhan.pause(limits.dhan_group(path), response)
+        if path.startswith("/charts/"):      # 3.95: charts fall back to saved bars quietly, so their refusal is kept here
+            from live import errlog
+            errlog.note("Dhan charts", f"Dhan refused {path} (HTTP 429): too many calls in one second")
         raise DhanError(f"Dhan {path}: too many retries (HTTP 429, calls paused)", status=429)
 
     def profile(self) -> dict:

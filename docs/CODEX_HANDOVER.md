@@ -310,6 +310,8 @@ Main went past its ₹15,000 daily limit because the limit only blocks **new** t
 - "Range direction" (+₹21,256) was chosen for a forward test only.
 
 ### 5.8 Data and limits measured live
+- **Dhan data calls (measured 23 Dec, 3.95):** the fifth call inside one second is refused (8 of 8 refusals); four pass.
+  Stockway sends 3.3 a second in all.
 - **Dhan option chain:** at most ten calls in a window longer than 76 s, then 429 "805 Too many requests". Stockway
   allows 9 in any 120 s, 14 s apart (3.91). Zero refusals after that.
 - **Dhan feed:** 2 of its 5 sockets for the main feed; up to 4,800 instruments each.

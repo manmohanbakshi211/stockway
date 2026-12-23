@@ -143,6 +143,7 @@ def test_rules_wiring_and_limits():
     assert all((c.get(k) or {}).get("on") for k in ("cas", "technical", "company", "quote_seed"))
     assert float(c["quote_seed"]["gap_s"]) >= 1.0                                 # Dhan's quote limit: one a second
     src = inspect.getsource(E.LiveEngine)
-    assert src.count("self._stop_dhan_extra()") == 1                              # only a real stop: they run past 15:30
+    assert src.count("self._stop_dhan_extra()") == 2                              # a real stop, and 3.95: before a new start
+    assert "_stop_dhan_extra" not in inspect.getsource(E.LiveEngine._end_of_day)  # they run past 15:30
     assert "rec.want_seed(extra)" in inspect.getsource(E.LiveEngine._set_dhan_extra)
     assert "is_practice(self.source)" in inspect.getsource(E.LiveEngine._start_dhan_extra)

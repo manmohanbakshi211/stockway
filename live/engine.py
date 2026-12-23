@@ -284,6 +284,7 @@ class LiveEngine:
         self.log(message)
 
     def _reset(self):
+        self._stop_dhan_workers()                        # 3.95: before the references below are dropped
         self.replay = None                               # 2.76: {day, speed, ...} while a recorded day is replayed
         self.trading_open = False                        # 2.48: set by the loop from the NSE calendar
         self.clock = Clock()
@@ -3065,7 +3066,7 @@ class LiveEngine:
                 from lab.dhan import Dhan
                 from .dhanintel import DhanIntel
                 self.dhan_intel = DhanIntel(Dhan(lab["dhan_client_id"], lab["dhan_token"], per_sec=2.0), self.data_dir, self.log)
-                threading.Thread(target=self._movers_loop, daemon=True, name="dhan-movers").start()
+                threading.Thread(target=self._movers_loop, args=(self.dhan_intel,), daemon=True, name="dhan-movers").start()
                 self.log("Dhan news headlines and market movers: on")
             except Exception as e:
                 self.dhan_intel = None
@@ -3229,6 +3230,24 @@ class LiveEngine:
                 out[("NSE_EQ", int(ex[u.key]))] = sym
         return out
 
+    def _stop_dhan_workers(self):
+        """3.95: every Dhan worker of the last run is stopped before a new run starts. Until 3.94 the auction, technical /
+        company, first-quote and movers workers of yesterday kept running next to today's when the app stayed open
+        overnight (23 Dec 2026: two of each from 09:00, three after the 09:35 restart), and together they passed Dhan's
+        limit. Safe on the very first call, when nothing exists yet."""
+        for name in ("depth", "book", "dhanfeed", "dhanchain"):
+            x = getattr(self, name, None)
+            if x is not None:
+                try:
+                    x.stop()
+                except Exception:
+                    pass
+                setattr(self, name, None)
+        self._stop_dhan_extra()
+        intel = getattr(self, "dhan_intel", None)
+        if intel is not None and getattr(intel, "stop_ev", None) is not None:
+            intel.stop_ev.set()
+
     def _stop_dhan_extra(self):
         for name in ("dhanrec", "dhancas"):
             x = getattr(self, name, None)
@@ -3247,9 +3266,10 @@ class LiveEngine:
                 pass
             self.dhanfeed = None
 
-    def _movers_loop(self):
-        """Market movers every minute in market hours (stock options / futures OI and volume, F&O stock price)."""
-        while self.dhan_intel:
+    def _movers_loop(self, intel):
+        """Market movers every minute in market hours (stock options / futures OI and volume, F&O stock price).
+        3.95: the loop belongs to one DhanIntel; a new start replaces it and this one ends."""
+        while self.dhan_intel is intel and not intel.stop_ev.is_set():
             now = dt.datetime.now(IST)
             if now.weekday() < 5 and dt.time(9, 15) <= now.time() <= dt.time(15, 30) and self.running:
                 try:
@@ -3258,14 +3278,14 @@ class LiveEngine:
                         exp = u.near_expiry(now.date())
                         if exp:
                             break
-                    self.dhan_intel.refresh_movers(exp)
+                    intel.refresh_movers(exp)
                 except PermissionError as e:
                     self.log(f"Dhan movers: {e}")
-                    time.sleep(1800)
+                    intel.stop_ev.wait(1800)
                 except Exception as e:
                     if self._every("movers_err", 600, clock_time=False):
                         self.log(f"Dhan movers failed: {e}")
-            time.sleep(60)
+            intel.stop_ev.wait(60)
 
     def market_ctx(self, sym) -> dict:
         """Everything outside the stock itself that an alert's strength may depend on: the index, breadth, its sector,

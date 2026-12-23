@@ -29,8 +29,9 @@ def valid(rules=None):
                 and type(d["chain_calls"]) is int and type(d["quote_batch"]) is int
                 and 0 < m["option_greeks"] <= 2000 and 0 < m["ltpc"] <= 2000 and 0 < m["full"] <= 1500
                 and set(m) == {"full", "ltpc", "option_greeks"}
-                and 0 < d["rate"] < 5 and 0 < d["background"] < d["daily"] < 100000
+                and 0 < d["rate"] <= 4 and 0 < d["background"] < d["daily"] < 100000
                 and 0 < d["quote_batch"] <= 1000 and d["quote_gap_s"] >= 1.0
+                and 5 <= d["data_cooldown_s"] <= d["data_cooldown_max_s"]
                 and d["chain_gap_s"] >= 14 and 0 < d["chain_calls"] <= 9 and d["chain_window_s"] >= 120
                 and 120 <= rules["cooldown_s"] <= rules["cooldown_max_s"])
     except (AttributeError, TypeError, KeyError, ValueError):
@@ -46,7 +47,8 @@ if not VALID:
     # A missing or unsafe policy cannot take down the scanner or increase any quota.
     RULES = {
         "cooldown_s": 120, "cooldown_max_s": 900,
-        "dhan": {"daily": 98000, "background": 92000, "rate": 4.6, "quote_gap_s": 1.1, "quote_batch": 1000,
+        "dhan": {"daily": 98000, "background": 92000, "rate": 3.3, "quote_gap_s": 1.1, "quote_batch": 1000,
+                 "data_cooldown_s": 15, "data_cooldown_max_s": 300,
                  "chain_gap_s": 14, "chain_calls": 9, "chain_window_s": 120},
         "upstox": {"live": [15, 180, 850], "history": [10, 220, 850], "combined": [25, 400, 1700],
                    "stream": {"ltpc": 1900, "option_greeks": 1900, "full": 1400}}
@@ -110,9 +112,11 @@ class Ledger:
             now = time.time()
             state["pauses"] = dict(state.get("pauses", {}))
             old = state["pauses"].get(group, {})
-            base = RULES["cooldown_s"]
-            if old and now - old.get("until", 0) < RULES["cooldown_max_s"]:
-                base = min(RULES["cooldown_max_s"], max(base, 2 * old.get("base", 0)))
+            # 3.95: Dhan's data limit is per second, so its rest is short. Every other group keeps the long one.
+            base, top = ((DHAN["data_cooldown_s"], DHAN["data_cooldown_max_s"]) if group == "data"
+                         else (RULES["cooldown_s"], RULES["cooldown_max_s"]))
+            if old and now - old.get("until", 0) < top:
+                base = min(top, max(base, 2 * old.get("base", 0)))
             until = max(old.get("until", 0), now + max(base, retry_seconds(response, now)))
             state["pauses"][group] = {"until": until, "base": base}
 

@@ -5431,7 +5431,7 @@ function extraLine(r, c) {                        // 3.89: closing auction, tech
   if (!r && !c) return "";
   const n = (x) => (x || 0).toLocaleString("en-IN");
   return `<br>Closing auction (record): ${c ? `${esc(c.state || "–")}${c.quoted ? ` · ${n(c.quoted)} quoted` : ""}${c.error ? ` <span class="down">${esc(c.error)}</span>` : ""}` : "off"}`
-    + (r ? ` · first quotes for Dhan-only options: ${n(r.seeded)}${r.waiting ? ` (${n(r.waiting)} waiting)` : ""} · technical rows ${n(r.technical)} · company files ${n(r.company)}${r.error ? ` <span class="down">${esc(r.error)}</span>` : ""}` : "");
+    + (r ? ` · first quotes for Dhan-only options: ${n(r.seeded)}${r.waiting ? ` (${n(r.waiting)} waiting)` : ""} · technical rows ${n(r.technical)} · company files ${n(r.company)}${r.error ? ` <span class="down">${r.error_at ? `${esc(r.error_at)}: ` : ""}${esc(r.error)}</span>` : ""}` : "");
 }
 
 function errorsTodayLine(rows) {                   // 3.92: every Dhan error of the day stays on the card (never hidden)
@@ -5448,7 +5448,7 @@ function chainLine(c) {                           // 3.87: greeks for the option
 function bookLine(b) {                            // 3.86: the rest of Dhan's depth, record only
   if (!b) return "";
   const sl = (b.slots || []).map((x) => x.sym ? `${esc(x.sym)}${x.held_min != null ? ` (${x.held_min} min)` : ""}` : "free").join(", ");
-  return `<br>Order book (record only): 200 levels on ${sl || "–"} · 20 levels: ${(b.d20 || {}).n || 0} stocks (${esc((b.d20 || {}).state || "–")}) · ${b.books || 0} books${b.error ? ` <span class="down">${esc(b.error)}</span>` : ""}`;
+  return `<br>Order book (record only): 200 levels on ${sl || "–"} · 20 levels: ${(b.d20 || {}).n || 0} stocks (${esc((b.d20 || {}).state || "–")}) · ${b.books || 0} books${b.error ? (b.back ? ` · last drop ${esc(b.error_at)}, live again` : ` <span class="down">${b.error_at ? `${esc(b.error_at)}: ` : ""}${esc(b.error)}</span>`) : ""}`;
 }
 
 function mainFeedLine(m) {                        // 3.85: Dhan as the main live feed, Upstox the backup

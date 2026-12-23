@@ -1,9 +1,10 @@
 {
   "about": "Stockway market-data budgets. The Upstox windows are one second, one minute and thirty minutes. Live requests have reserved room during background work. Dhan chain limits retain the stricter observed ceiling.",
   "valid_from": "2026-12-21",
+  "about_395": "3.95 (23 Dec 2026, measured on that morning's 1,465 recorded Dhan answers): every one of the 8 refusals (HTTP 429) was the fifth or later call inside one second; four a second passed all 103 times. rate 4.6 -> 3.3 calls a second for everything together. A refused data call (charts, technical, news, movers) rests that group data_cooldown_s, doubling to data_cooldown_max_s while refusals repeat (it was 120 s to 900 s: the limit is per second, and one refusal kept news and movers waiting for minutes). Quotes, chains and sockets keep cooldown_s / cooldown_max_s.",
   "cooldown_s": 120,
   "cooldown_max_s": 900,
-  "dhan": {"daily": 98000, "background": 92000, "rate": 4.6, "quote_gap_s": 1.1, "quote_batch": 1000,
+  "dhan": {"daily": 98000, "background": 92000, "rate": 3.3, "data_cooldown_s": 15, "data_cooldown_max_s": 300, "quote_gap_s": 1.1, "quote_batch": 1000,
            "chain_gap_s": 14, "chain_calls": 9, "chain_window_s": 120},
   "upstox": {"live": [15, 180, 850], "history": [10, 220, 850], "combined": [25, 400, 1700],
              "stream": {"ltpc": 1900, "option_greeks": 1900, "full": 1400}}

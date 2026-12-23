@@ -79,6 +79,7 @@ class DhanRecord:
         self.stop_ev = threading.Event()
         self.n = collections.Counter()
         self.errors: dict = {}
+        self.err_at: dict = {}            # 3.95: when each was last seen (the page shows the newest, with its time)
         self.seed_q: collections.deque = collections.deque()
         self.seeded: set = set()
         self.tech_at = 0.0
@@ -110,10 +111,12 @@ class DhanRecord:
             try:
                 self.seed_once(int(c.get("batch") or 1000))
             except PermissionError as e:
+                self.err_at["quote"] = time.time()
                 self.errors["quote"] = str(e)[:160]
                 errlog.note("Dhan first quotes", self.errors["quote"], self.log)   # 3.92: kept for the day
                 self.stop_ev.wait(600)
             except Exception as e:
+                self.err_at["quote"] = time.time()
                 self.errors["quote"] = str(e)[:160]
                 errlog.note("Dhan first quotes", self.errors["quote"], self.log)
             from lab.market_limits import dhan
@@ -152,6 +155,7 @@ class DhanRecord:
             self.e._on_ticks(ticks)
         self.n["seeded"] += len(ticks)
         self.n["quote_calls"] += 1
+        self.errors.pop("quote", None)
         return len(ticks)
 
     # ------------------------------------------------------------------ technical data + company info (record only)
@@ -170,10 +174,12 @@ class DhanRecord:
                     self.company_day = now.date()
                     self.record_company(now, co)
             except PermissionError as e:
+                self.err_at["record"] = time.time()
                 self.errors["record"] = str(e)[:160]
                 errlog.note("Dhan records", self.errors["record"], self.log)
                 self.stop_ev.wait(1800)
             except Exception as e:
+                self.err_at["record"] = time.time()
                 self.errors["record"] = str(e)[:160]
                 errlog.note("Dhan records", self.errors["record"], self.log)
             self.stop_ev.wait(30)
@@ -206,26 +212,44 @@ class DhanRecord:
         syms += [s for s in self.hot(int(t.get("max_syms") or 20)) if s not in syms]
         d = self.data_dir / "dhan_technical"
         d.mkdir(parents=True, exist_ok=True)
-        n = 0
+        from lab.market_limits import dhan as ledger
+        n = waits = 0
+        asks = collections.deque((sym, ids, tf) for sym in syms for ids in [self._ids(sym)] if ids
+                                 for tf in t.get("timeframes") or ["5"])
+        total = len(asks)
         with open(d / f"{now.date().isoformat()}.jsonl", "a", encoding="utf-8") as fh:
-            for sym in syms:
-                ids = self._ids(sym)
-                if not ids:
-                    continue
-                for tf in t.get("timeframes") or ["5"]:
-                    try:
-                        res = self.bg.post("/data/technical", {"securityId": ids[0], "exchangeSegment": ids[1],
-                                                               "instrument": ids[2], "timeframe": str(tf),
-                                                               "indicators": list(t.get("indicators") or [])}, tries=2)
-                    except PermissionError:
-                        raise
-                    except Exception as ex:
-                        self.errors[f"tech:{sym}"] = str(ex)[:120]
-                        errlog.note("Dhan technical", self.errors[f"tech:{sym}"], self.log, detail=sym)
+            while asks and not self.stop_ev.is_set():
+                sym, ids, tf = asks[0]
+                try:
+                    res = self.bg.post("/data/technical", {"securityId": ids[0], "exchangeSegment": ids[1],
+                                                           "instrument": ids[2], "timeframe": str(tf),
+                                                           "indicators": list(t.get("indicators") or [])}, tries=2)
+                except PermissionError:
+                    raise
+                except Exception as ex:
+                    busy = getattr(ex, "status", None) == 429
+                    if not busy or getattr(ex, "sent", True):         # a call the app held back itself is not an error
+                        self.err_at["technical"] = time.time()
+                        self.errors["technical"] = str(ex)[:120]
+                        errlog.note("Dhan technical", self.errors["technical"], self.log, detail=sym)
+                    if not busy:
+                        asks.popleft()
                         continue
-                    fh.write(json.dumps({"ts": round(time.time(), 1), "sym": sym, "tf": str(tf),
-                                         "data": (res or {}).get("data", res)}) + "\n")
-                    n += 1
+                    # 3.95: Dhan is busy: wait the rest out once for the whole list, then go on with the same stock.
+                    # Until 3.94 every remaining stock was tried against the pause and counted as an error (160 on 23 Dec).
+                    waits += 1
+                    if waits > 3:
+                        self.err_at["technical"] = time.time()
+                        self.errors["technical"] = f"stopped this round, Dhan busy: {len(asks)} of {total} not read"
+                        errlog.note("Dhan technical", self.errors["technical"], self.log)
+                        break
+                    self.stop_ev.wait(ledger.active().get("data", 0) + 0.5)
+                    continue
+                asks.popleft()
+                self.errors.pop("technical", None)
+                fh.write(json.dumps({"ts": round(time.time(), 1), "sym": sym, "tf": str(tf),
+                                     "data": (res or {}).get("data", res)}) + "\n")
+                n += 1
         self.n["technical"] += n
         return n
 
@@ -251,6 +275,7 @@ class DhanRecord:
             except PermissionError:
                 raise
             except Exception as ex:
+                self.err_at[f"company:{sym}"] = time.time()
                 self.errors[f"company:{sym}"] = str(ex)[:120]
                 errlog.note("Dhan company info", self.errors[f"company:{sym}"], self.log, detail=sym)
                 continue
@@ -264,6 +289,9 @@ class DhanRecord:
         return n
 
     def view(self) -> dict:
+        last = max(self.errors, key=lambda k: self.err_at.get(k, 0), default=None)
         return {"seeded": self.n["seeded"], "quote_calls": self.n["quote_calls"], "waiting": len(self.seed_q),
                 "technical": self.n["technical"], "company": self.n["company"],
-                "error": next(iter(self.errors.values()), None)}
+                "error": self.errors.get(last),                       # 3.95: the newest, with its time, gone once it works again
+                "error_at": (dt.datetime.fromtimestamp(self.err_at[last], IST).strftime("%H:%M")
+                             if last in self.err_at else None)}

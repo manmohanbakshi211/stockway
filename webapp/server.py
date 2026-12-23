@@ -1975,7 +1975,8 @@ def system_view():
                      chains=(e.dhanchain.view() if getattr(e, "dhanchain", None) is not None else None),      # 3.87
                      records=(e.dhanrec.view() if getattr(e, "dhanrec", None) is not None else None),         # 3.89
                      cas=(e.dhancas.view() if getattr(e, "dhancas", None) is not None else None),             # 3.89
-                     news_movers=("on" if intel else "off"), movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
+                     news_movers=("on" + (f", no answer from Dhan for {intel.missing()}" if intel.missing() else "") if intel else "off"),   # 3.95
+                     movers_at=_ago(getattr(intel, "movers_at", 0)) if intel else None,
                      options_feed=(e.dhanfeed.view() if getattr(e, "dhanfeed", None) is not None else None),   # 3.83 shadow
                      main_feed=_dhan_main_view(e),                                                            # 3.85
                      intel_errors=dict(getattr(intel, "errors", {}) or {}) if intel else {},

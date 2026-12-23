@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import json
 import datetime as dt
+import threading
 import time
 from pathlib import Path
 
@@ -76,6 +77,7 @@ def id_map(cache_dir) -> dict:
 
 
 LIVE_TRIES = 2                        # 2.56.2: a live call tries twice (was 5 tries, up to 45 s, which stalled the news loop)
+LIST_FIRST, LIST_MAX = 600, 3600      # 3.95: a mover list Dhan answers with "no data" is asked again after 10 min, then up to 1 h
 COOL_FIRST, COOL_MAX = 120, 900       # after Dhan says busy (429 / 5xx): rest 2 min, doubling up to 15 min, then try again
 
 
@@ -88,6 +90,14 @@ class DhanIntel:
         self.errors: dict = {}
         self.cool: dict = {}              # "news" / "movers" -> (resting till, current rest in seconds)
         self.news_at = 0.0
+        self.list_rest: dict = {}         # 3.95: mover list -> (asked again at, current rest in seconds)
+        self.stop_ev = threading.Event()  # 3.95: ends this object's movers worker when the scanner starts again
+
+    def missing(self) -> str | None:
+        """3.95: the mover lists Dhan does not answer now, for the System page."""
+        rows = [f"{k} (next try {dt.datetime.fromtimestamp(t).strftime('%H:%M')})"
+                for k, (t, _) in sorted(self.list_rest.items()) if t > time.time()]
+        return ", ".join(rows) or None
 
     def _resting(self, what: str) -> bool:
         till = self.cool.get(what, (0, 0))[0]
@@ -146,6 +156,8 @@ class DhanIntel:
             self.log(f"Dhan news paused: {e}")
             return []
         except Exception as e:
+            if not getattr(e, "sent", True):
+                return []                      # 3.95: the shared pause held it back: asked again next minute, not an error
             if getattr(e, "status", None) or "too many retries" in str(e) or "Network error" in str(e):
                 self._busy("news", e)
             else:
@@ -180,6 +192,8 @@ class DhanIntel:
         ids = self._ids()
         out = {}
         for key, seg, inst, cat, needs_exp, uni in MOVER_LISTS:
+            if time.time() < self.list_rest.get(key, (0, 0))[0]:
+                continue
             body = {"exchangeSegment": seg, "instrument": inst, "category": cat, "limit": 50}
             if needs_exp:
                 if not expiry:
@@ -193,12 +207,17 @@ class DhanIntel:
                 self.log(f"Dhan movers paused: {e}")
                 return
             except Exception as e:
+                if not getattr(e, "sent", True):
+                    break                              # 3.95: the shared pause, see news()
                 if getattr(e, "status", None) or "too many retries" in str(e) or "Network error" in str(e):
                     self._busy("movers", e)            # Dhan is busy: don't ask for the other lists now either
                     break
-                self.errors["movers"] = str(e)[:160]
+                rest = min(LIST_MAX, max(LIST_FIRST, self.list_rest.get(key, (0, 0))[1] * 2))
+                self.list_rest[key] = (time.time() + rest, rest)
+                self.errors["movers"] = f"{key}: {str(e)[:150]}"
                 errlog.note("Dhan movers", self.errors["movers"], self.log)
                 continue
+            self.list_rest.pop(key, None)
             syms = []
             for r in _rows(res):
                 s = _pick(r, "underlyingSymbol", "symbol", "tradingSymbol", "displayName")
