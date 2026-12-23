@@ -10,7 +10,7 @@
  "cloud": {
   "on": true,
   "valid_from": "2026-12-22",
-  "piece_mb": 64,
+  "piece_mb": 16,
   "max_gb": 500,
   "keep_local_days": 10
  }

@@ -10,7 +10,7 @@ from pathlib import Path as Path_
 
 import numpy as np
 
-from . import patterns as PT, setups, ta
+from . import patterns as PT, setups, ta, tape
 from .clock import IST
 
 IST_SHIFT = 19800          # the chart library shows UTC; shift so the axis reads IST
@@ -162,6 +162,7 @@ class ChartData:
             m = self.e.metrics.get(sym)
             if not m:
                 continue
+            tape.step(self.e, "bar:lab:" + sym)     # 3.97: the prices this look of the scan's own thread saw
             is_stock = sym not in factory.INDEX_SYMS
             o = m.get("opt") or {}
             # remember ATM IV and the priced move for each closed bar (the backtest has them per bar too)
@@ -802,6 +803,7 @@ class ChartData:
         parts["Strategy Lab rules"], t_ = time.perf_counter() - t_, time.perf_counter()
         for sym, m in list(self.e.metrics.items()):
             try:                                   # one stock's bad data or a setup bug never stops the others
+                tape.step(self.e, "bar:setup:" + sym)      # 3.97
                 self._scan_one(sym, m, now, slot, emit)
             except Exception as ex:
                 if self._rate(f"scan_err:{sym}", 600):

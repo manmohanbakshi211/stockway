@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import random
@@ -174,7 +175,9 @@ class B2:
             slot = self._slot or self._call("b2_get_upload_url", {"bucketId": self.bucket})
             self._slot = None
             try:
-                r = self._send("POST", self._host(slot["uploadUrl"]), tries=1, data=data, headers={
+                # 3.97: as a file, so it goes out in small blocks. Given as one piece, all of it had to leave within the 20 s that are
+                # meant for one step: on 23 Dec 2026 no 64 MB piece did on Mandeep's line ("ConnectionError", six times).
+                r = self._send("POST", self._host(slot["uploadUrl"]), tries=1, data=io.BytesIO(data), headers={
                     "Authorization": slot["authorizationToken"], "X-Bz-File-Name": urllib.parse.quote(name),
                     "Content-Type": "application/octet-stream", "Content-Length": str(len(data)), "X-Bz-Content-Sha1": sha}).json()
             except CloudError as e:                  # any trouble with an upload address: take a new one
@@ -284,11 +287,13 @@ def upload_day(data_dir, day: str, b2, key: bytes, c: dict | None = None, log=pr
         st = {}                                      # another key or bucket: this day starts again there, the old one stays
     if st.get("done"):
         return st
-    pieces = st.get("pieces") or {}
-    st = {"day": day, "key": key_id(key), "bucket": b2.bucket, "pieces": pieces}
     size = int(c["piece_mb"] * 1e6)
+    pieces = (st.get("pieces") or {}) if st.get("piece_bytes") == size else {}      # 3.97: other cuts have the same names
+    st = {"day": day, "key": key_id(key), "bucket": b2.bucket, "piece_bytes": size, "pieces": pieces}
     left = c["max_gb"] * 1e9 - used(data_dir)
     index, sent, t0 = [], 0, time.time()
+    total, said = sum(p.stat().st_size for _, p in files), t0
+    there = sum(p["bytes"] for p in pieces.values())
     for rel, path in files:
         sha, n = digest(path), path.stat().st_size
         names = []
@@ -309,6 +314,10 @@ def upload_day(data_dir, day: str, b2, key: bytes, c: dict | None = None, log=pr
                 pieces[name] = b2.upload(name, box)
                 sent += len(box)
                 save(data_dir, day + ".json", st)
+                if time.time() - said >= 300:            # 3.97: a day can take hours on a slow line: say how far it is
+                    said = time.time()
+                    log(f"Cloud copy {day}: {(there + sent) / 1e9:.2f} of {total / 1e9:.2f} GB is there, "
+                        f"{sent * 8 / 1e6 / (said - t0):.1f} Mbit/s")
         if digest(path) != sha:
             raise CloudError(f"{rel} changed during the upload")
         index.append({"file": rel, "bytes": n, "sha256": sha, "pieces": names})

@@ -868,6 +868,49 @@ def session_part(data_dir, day: str) -> dict | None:
         return None
 
 
+class Turns:
+    """3.97, tick replay only. Live scans the closed 5-minute bar in its own thread for 2 to 8 seconds while prices come in, and
+    notes in the recording when it began each stock ("bar:..." steps). Here the scan is a second thread too, but it works
+    only when it is given the turn: one stock per note, with exactly the prices recorded before that note."""
+    WAIT_S = 600
+
+    def __init__(self, job, at: float):
+        self.at, self.waits, self.done, self.free = at, None, False, False
+        self._go, self._back = threading.Semaphore(0), threading.Semaphore(0)
+
+        def run():
+            self._go.acquire()
+            try:
+                job()
+            finally:
+                self.done, self.waits = True, None
+                self._back.release()
+        self.thread = threading.Thread(target=run, daemon=True, name="scan-worker")
+        self.thread.start()
+
+    def step(self, name: str):
+        """The scan's own thread is about to look at this stock: wait for the turn."""
+        if self.free:
+            return
+        self.waits = name
+        self._back.release()
+        self._go.acquire()
+
+    def turn(self, name: str | None = None) -> bool:
+        """The loop's thread: let the scan do one stock. A note about another stock than the one it waits for is no turn."""
+        if self.done or (name is not None and name != self.waits):
+            return False
+        self._go.release()
+        if not self._back.acquire(timeout=self.WAIT_S):
+            raise RuntimeError("The bar scan does not come back")
+        return True
+
+    def finish(self):
+        """Live's scan ended here: whatever is left is done now."""
+        self.free = True
+        self.turn()
+
+
 class SessionFeed(ScanFeed):
     """Drive a lab worker from applied market batches and the recorded scanner boundaries only."""
     def __init__(self, *args, engine, **kwargs):
@@ -885,7 +928,7 @@ class SessionFeed(ScanFeed):
         self.pulse_times = set(json.loads(times.read_text())) if times.is_file() else None
         self.last_seq = 0
         self.waiting = []
-        self.fills = self.steps = self.stepping = False
+        self.fills = self.steps = self.bars = self.stepping = False
         self.ahead, self.marks = collections.deque(), collections.Counter()
         first = next(self.events, None)
         if first is not None:
@@ -927,6 +970,13 @@ class SessionFeed(ScanFeed):
             return False
         self._more()
         return self.marks[name] > 0
+
+    def names(self) -> list:
+        """The steps live still had ahead of it in this look, in order."""
+        if not self.steps:
+            return []
+        self._more()
+        return [x[3] for x in self.ahead if x[2] == "step"]
 
     def step(self, name: str):
         """The scanner is at this step: take in what live had received by then. A step live did not have changes nothing."""
@@ -998,7 +1048,7 @@ class SessionFeed(ScanFeed):
             if data.get("grades"):
                 e.tracker.resume(data["grades"], e.und_key_of)
         elif kind == "begin":
-            self.fills, self.steps = bool(data.get("fills")), bool(data.get("steps"))
+            self.fills, self.steps, self.bars = (bool(data.get(k)) for k in ("fills", "steps", "bars"))
         elif kind == "daily":
             e.daily = data
             e.avg_vol = {s: d.get("avg_vol") for s, d in data.items() if isinstance(d, dict) and d.get("avg_vol")}
@@ -1015,6 +1065,12 @@ class SessionFeed(ScanFeed):
             e.news.items = [{"link": "", **n} for n in data]
         elif kind == "news":                             # the recording keeps no links; a news alert needs the field
             self.on_news([{"link": "", **n} for n in data])
+        elif kind == "step":
+            if str(data).startswith("bar:"):
+                e._scan_turn(data)
+        elif kind == "outside":                          # 3.97: a world move or a filing: live got it from outside the feed
+            if e.running:
+                e._emit_safe(data, self.clock.now(), e.cfg()["live"])
         elif kind == "context":
             if data.get("corr"):                         # 3.96: how Nifty moved with each world market (the alerts' global fact)
                 e.world.corr = data["corr"]

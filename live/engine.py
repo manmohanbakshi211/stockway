@@ -4075,6 +4075,7 @@ class LiveEngine:
                 if self._every("setup_err", 300, clock_time=False):
                     self.log(f"Setup scan error: {e}")
             finally:
+                tape.step(self, "bar:end")               # 3.97
                 dur = time.perf_counter() - t0
                 self.status["scan_ms"] = round(dur * 1000)
                 self._scan_busy = False
@@ -4088,19 +4089,50 @@ class LiveEngine:
         """3.96, tick replay only: live scans the closed 5-minute bar in its own thread and raises what it found a few looks
         later, at the prices of that moment. Here the scan is done at once and each alert waits for the look in which the
         recording has it; one live never raised is raised after wait_s."""
-        out = self.__dict__.setdefault("_scan_out", collections.deque())
-        try:
-            if self.charts.due(now):
+        out, raised = self.__dict__.setdefault("_scan_out", collections.deque()), []
+
+        def job(now=now, lc=lc):
+            try:
                 self.charts.scan(now, lambda a, now=now, lc=lc: out.append((a, now, lc)))
-        except Exception as e:
-            if self._every("setup_err", 300, clock_time=False):
-                self.log(f"Setup scan error: {e}")
+            except Exception as e:
+                if self._every("setup_err", 300, clock_time=False):
+                    self.log(f"Setup scan error: {e}")
+        scan = getattr(self, "_scan_turns", None)
+        if scan is not None and not scan.done and now.timestamp() - scan.at > wait_s:
+            scan.finish()                                # its end is not in the recording
+        if (scan is None or scan.done) and self.charts.due(now):
+            if getattr(self.feed, "bars", False):        # 3.97: stock by stock, when live came to it
+                from .replay import Turns
+                self._scan_turns = Turns(job, now.timestamp())
+                self._scan_turns.turn()
+            else:
+                job()
+        if getattr(self.feed, "bars", False):            # 3.97: live raises an alert as soon as the scan has found it, also one
+            while (left := self.feed.names()):           # found later in this same look
+                k = next((i for i, s in enumerate(left) if s.startswith("alert:")), None)
+                before = [s for s in left[:k] if s.startswith("bar:")] if k is not None else []
+                hit = next((x for x in out if tape.alert_step(x[0]) == left[k]), None) if k is not None else None
+                if hit is not None:
+                    out.remove(hit)
+                    raised.append(hit[1])
+                    self._emit_safe(*hit)
+                elif before:
+                    self.feed.step(before[-1])
+                else:
+                    break
         ready = [x for x in out if self.feed.has(tape.alert_step(x[0])) or now.timestamp() - x[1].timestamp() > wait_s]
         for x in ready:
             out.remove(x)
+            raised.append(x[1])
             self._emit_safe(*x)
-        if ready:
-            self._rider_flush(ready[-1][1])
+        if raised:
+            self._rider_flush(raised[-1])
+
+    def _scan_turn(self, name: str):
+        """3.97, tick replay only: the recording says live's bar scan came to this stock now, or that it ended ("bar:end")."""
+        scan = getattr(self, "_scan_turns", None)
+        if scan is not None:
+            scan.finish() if name == "bar:end" else scan.turn(name)
 
     def _scan_drain(self) -> int:
         """2.81: raises the alerts the background scan found (in the loop thread, in order, with the scan's own time).
@@ -4149,6 +4181,7 @@ class LiveEngine:
         t = getattr(self, "_scan_thread", None)
         if t is not None and t.is_alive() and t is not threading.current_thread():
             t.join(timeout)
+        self._scan_turn("bar:end")
         self._scan_drain()
 
     def _refresh_stats_bg(self) -> bool:
@@ -4182,10 +4215,16 @@ class LiveEngine:
         if not is_practice(self.source) and (now.weekday() >= 5 or not (dt.time(8, 0) <= now.time() <= dt.time(15, 30))):
             return                                   # 2.42: a world move at night is not an alert of the next day (India indication covers it)
         if self.running and not is_practice(self.source):
-            self._emit_safe(a, self.clock.now(), self.cfg()["live"])
+            self._outside_alert(a)
         elif self.running and self.source == "sim":      # 2.76: a replayed day gets no world move of today
             a["title"] = "[real market] " + a["title"]
             self._emit_safe(a, self.clock.now(), self.cfg()["live"])
+
+    def _outside_alert(self, a):
+        """3.97: an alert from outside the market feed (a world move, an event ahead, a filing, an insider trade). The tick
+        recording has no source for it, so what came in is written there: the replay gives it again at the same moment."""
+        tape.emit(self, "outside", a)
+        self._emit_safe(a, self.clock.now(), self.cfg()["live"])
 
     def _world_loop(self):
         time.sleep(8)
@@ -4312,7 +4351,7 @@ class LiveEngine:
         a = {"sym": f["sym"], "kind": "filing", "direction": d, "severity": f["severity"],
              "title": f"{f['sym']} filing: {f['label']}", "detail": (f.get("text") or f.get("desc") or "")[:220],
              "price": m.get("spot"), "data": {"link": f.get("link"), "desc": f.get("desc")}}
-        self._emit_safe(a, self.clock.now(), self.cfg()["live"])
+        self._outside_alert(a)
 
     # ------------------------------------------------------------ market-wide views
     def _market_view(self):

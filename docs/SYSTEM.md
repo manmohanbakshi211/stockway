@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 23 Dec 2026 for Stockway 3.96. The handover describes the earlier 3.93 snapshot.
+Updated 24 Dec 2026 for Stockway 3.97. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -544,12 +544,20 @@ live. Setup alerts, which live finds in a second thread, are raised in the look 
 (`LiveEngine._scan_as_live`). A step live did not have changes nothing. Recordings before 3.96 have no steps: there the
 prices stand still during a look and a break at the edge can come one look later.
 
+**The bar scan and outside alerts in the recording (3.97).** Live scans each closed 5-minute bar in its own thread for some
+seconds while prices come in. That thread now notes each stock it comes to (`bar:lab:`, `bar:setup:`, `bar:rider:` steps, then
+`bar:end`). In the tick replay the scan is a second thread as well, but it works only when the recording gives it the turn
+(`Turns` in live/replay.py), so each stock is scanned with the prices live had. `begin.bars` says that a recording has these
+notes; without them the scan is done at once, as in 3.96. An alert whose source is not the market feed (a world move, an event
+ahead, a filing, an insider trade) goes through `LiveEngine._outside_alert`, which writes it into the inputs as `outside`; the
+replay gives it again at that moment, and the accounts' answers to it are the replay's own.
+
 **Packing and the cloud copy (3.96).** After the replays the job `tape_cloud` (`lab/cloudcopy.py`,
 rules/tape_cloud.json) packs each finished part: `lab/tapepack.py` writes blocks of columns (`.swp`), reads
 the pack back from the disk and compares every line's checksum. The unpacked `.swz` of the last
 `keep_raw_days` (2) recorded days stay next to their packs; older ones go, never before that check (null keeps them all). `tape.records`
 reads both kinds. A packed day is then encrypted on the Mac (AES-256-GCM, key `tape_box_key` in the Keychain)
-and uploaded in pieces to one private Backblaze B2 bucket, with the day's recording files and model snapshot
+and uploaded in pieces (16 MB, sent in small blocks so that a slow line is no error) to one private Backblaze B2 bucket, with the day's recording files and model snapshot
 (`SUPPORT`). Pieces already there are not sent again, the contents list goes last, and the bucket's own list is
 compared with ours. Nothing there is ever deleted by the app. Packs older than `keep_local_days` recorded days
 leave the Mac only after the bucket was asked again. `tools/cloud_setup.py` is run by the owner in Terminal;

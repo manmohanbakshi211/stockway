@@ -24,7 +24,7 @@ def static_checks(cfg: dict | None = None) -> list:
         recording = tape.cfg()
         # A new input needs explicit review. Raw responses and live answers stay on the audit side.
         replay_inputs = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain",
-                         "initial_news", "daily", "greeks", "begin", "filled", "step"}
+                         "initial_news", "daily", "greeks", "begin", "filled", "step", "outside"}
         valid = (isinstance(recording.get("market_detail"), bool) and recording["queue_events"] > 0 and recording["queue_units"] > 0 and recording["keep_sessions"] == 3
                  and recording["reserve_gib"] >= 10 and recording["flush_s"] > 0
                  and tape.INPUT == replay_inputs)

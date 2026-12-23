@@ -24,8 +24,9 @@ READY = "Stockway-Archive/Ready"
 HEADER = struct.Struct("<II")
 MAX_FRAME = 64 * 1024 * 1024
 INPUT = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain", "initial_news", "daily", "greeks",
-         "begin", "filled", "step"}                # 3.96: what this recording holds; the candles and minutes a restart
+         "begin", "filled", "step",                # 3.96: what this recording holds; the candles and minutes a restart
 #                                                    filled in; how far a look had come when the next prices arrived
+         "outside"}                                # 3.97: an alert whose source is not the market feed (world move, filing)
 FEEDS = {"dhan", "upstox", "kite", "applied"}
 FIELDS = frozenset("key ltp cp vol oi iv atp bid ask bidq askq tbq tsq delta gamma theta vega day_o day_h day_l base_oi prev_oi ltq ltt".split())
 CONTEXT = ("fii_dii", "participants", "mwpl", "deals", "global_", "filings", "events_cal", "updated", "sector_map", "weights")
@@ -304,7 +305,7 @@ def emit(owner, kind, obj, at=None):
         elif kind == "greeks":
             obj = {k: {f: g[f] for f in ("delta", "gamma", "theta", "vega", "iv") if f in g}
                    for k, g in obj.items()}
-        elif kind == "alert":
+        elif kind in ("alert", "outside"):
             # The engine adds more evidence to an alert after it has been stored.
             obj = json.loads(json.dumps(obj, default=str))
         t.put(kind, obj, at)
@@ -342,7 +343,8 @@ def start(e, day, lc):
         e._tape = e.store._tape = rec
         if getattr(e, "state", None) is not None:
             e.state._tape = rec
-        rec.put("begin", {"version": (ROOT / "VERSION").read_text().strip(), "fills": True, "steps": True, "resumes": True})
+        rec.put("begin", {"version": (ROOT / "VERSION").read_text().strip(), "fills": True, "steps": True, "resumes": True,
+                          "bars": True})
         rec.detailed = bool(c.get("market_detail"))
         detail.attach(rec)
         rec.put("settings", {"version": (ROOT / "VERSION").read_text().strip(),
@@ -363,7 +365,11 @@ def step(e, name: str):
     the fills see newer prices than the first. Live notes each step between the prices; the tick replay takes in the prices
     up to the same step."""
     if getattr(e, "_session_worker", False):
-        e.feed.step(name)
+        scan = getattr(e, "_scan_turns", None)
+        if scan is not None and threading.current_thread() is scan.thread:
+            scan.step(name)
+        else:
+            e.feed.step(name)
         return
     t = getattr(e, "_tape", None)
     if t is not None and not t.error:

@@ -12,6 +12,7 @@ logged and skipped, never stopping the scan.
 """
 from __future__ import annotations
 
+from . import tape
 from .store import reading                # 2.99: reads off the writer lock
 
 import collections
@@ -230,6 +231,7 @@ class Rider:
         n = 0
         for sym, m in list(self.e.metrics.items()):
             try:
+                tape.step(self.e, "bar:rider:" + sym)      # 3.97
                 n += self._one(sym, m, now, day, slot, tod, nifty, cap, c_, emit)
             except Exception as ex:
                 if self.e.charts._rate(f"rider_err:{sym}", 900):

@@ -160,6 +160,30 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.97 · The replay test, longer and stricter; the upload on a slow line; NSE holidays of 2027 (24 Dec 2026)
+
+Mandeep, 23 Dec: "toh replay match karo". Until a day is recorded by 3.96 on the Mac, the nearest test is a closed one: the app
+runs on the recorded ticks of 23 Dec as if live, prices move at random inside every look, it writes its own recording, and the
+replay plays that recording.
+
+- **3.96:** the opening (09:00 to 09:34) 492 of 492 alerts, 915 of 915 answers; 09:35 to 11:25 983 of 983 alerts, 2,505 of
+  2,505 answers and every trade the same. One alert had a stop and a target 0.3 points apart.
+- **The one difference** came from the 5-minute bar scan. Live runs it in its own thread while prices come in, and the recording
+  did not say at which moment each stock was scanned. Now it does (`bar:` steps), and the replay scans each stock at that moment.
+  With it: 09:35 to 11:25 983 of 983 alerts with every fact the same; 11:27 to the close 2,127 of 2,127 alerts, 5,811 of 5,811
+  answers and 13 of 13 trades to the rupee. In that part five alerts differ in a detail: four in a text ("47 min ago" or
+  "48 min ago"), one in a stop and target by 0.01 and 0.04.
+- **Alerts from outside the feed** (world markets, an event ahead, filings, insider trades; seven on 23 Dec) never came in a
+  replay: nothing in the recording said they were there. They are written into the recording now (`outside`).
+- **The first real upload failed** (23 Dec, 23:55, "Backblaze not reachable"). Packing was fine: 28 GB became 5.7 GB in 86 minutes on
+  the Mac. A piece of 64 MB had to leave within 20 seconds, which needs 26 Mbit/s upwards. It goes out in small blocks now, each with
+  its own 20 seconds, in pieces of 16 MB, and the log says every five minutes how far the day is and how fast.
+- **NSE holidays of 2027** are in rules/health.json (circular NSE/FAOP/78112 of 22 Dec 2026: 10 weekdays). Without them the System
+  page shows a fault from 24 Dec.
+- What this test cannot show: how the app's threads and the brokers' feeds behave on the Mac on a live day. That is what the
+  recording of the first full live day is for.
+- tests/test_tick_396.py
+
 ## 3.96 · Tick replay part by part, packed ticks, cloud copy (23 Dec 2026)
 
 Mandeep, 23 Dec: "dekho pehli priority humari replay ko match karna hai", then "okay go with it" for the plan: the Mac

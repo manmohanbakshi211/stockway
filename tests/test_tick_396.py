@@ -324,6 +324,32 @@ def test_an_older_recording_without_steps_plays_as_before(tmp_path):
     assert e.state.get("A").ltp == 100 and f.advance() and e.state.get("A").ltp == 101
 
 
+def test_an_alert_from_outside_the_feed_comes_again_in_the_replay(tmp_path):
+    """3.97: on 23 Dec 2026 five world moves and two filings were alerts live and never in the replay."""
+    from live.engine import LiveEngine as E
+    cap = tape.Capture(tmp_path / "live", DAY, print, dict(tape.cfg(), reserve_gib=0))
+    seen, clock = [], types.SimpleNamespace(now=lambda: dt.datetime.fromtimestamp(m(5), IST), ts=lambda: float(m(5)))
+    live = types.SimpleNamespace(_tape=cap, source="upstox", running=True, clock=clock, cfg=lambda: {"live": {}}, metrics={"IOC": {"spot": 141.5}},
+                                 uni=types.SimpleNamespace(underlyings={"IOC": 1}))
+    def emit(a, now, lc):
+        seen.append(dict(a))
+        a["score"] = 61                                                    # the engine adds to an alert after it was given
+    live._emit_safe = emit
+    live._outside_alert = types.MethodType(E._outside_alert, live)
+    E._filing_alert(live, {"sym": "IOC", "tone": 1, "severity": 2, "label": "Dividend", "desc": "Dividend", "link": "x"})
+    live._outside_alert({"sym": "GLOBAL", "kind": "macro", "direction": "down", "severity": 2, "title": "Nikkei 225 -2.02% today", "price": None, "data": {}})
+    cap.close()
+    got = list(tape.records(cap.folder / "inputs.swz"))
+    assert [k for _, _, k, _ in got] == ["outside", "outside"] and not cap.drops and "score" not in got[0][3]
+    e, f = feed_of(tmp_path / "again", [line(1, m(1), "begin", {"fills": True}), *(line(i + 2, m(5) + i, k, d) for i, (_, _, k, d) in enumerate(got)),
+                                        line(9, CLOSE + 60, "scan", {"open": False, "ended": True})])
+    back = []
+    e.running, e.cfg = True, lambda: {"live": {}}
+    e._emit_safe = lambda a, now, lc: back.append((a["sym"], a["kind"], a["direction"], a["title"], a["price"], now.timestamp()))
+    assert f.advance()
+    assert back == [(a["sym"], a["kind"], a["direction"], a["title"], a["price"], float(m(5) + i)) for i, a in enumerate(seen)]
+
+
 def test_live_notes_each_step_in_the_recording(tmp_path):
     cap = tape.Capture(tmp_path, DAY, print, dict(tape.cfg(), reserve_gib=0))
     e = types.SimpleNamespace(_tape=cap)
@@ -373,6 +399,75 @@ def test_a_setup_alert_waits_for_the_look_in_which_live_raised_it():
     assert raised == [("PFC", now)]
     look(61)
     assert raised == [("PFC", now), ("ABB", now)] and not e._scan_out
+
+
+class BarScan:
+    """The 5-minute scan of three stocks: it reads the price at each and finds an alert in two of them."""
+    def __init__(self, e):
+        self.e, self.saw, self.left = e, [], 1
+
+    def due(self, now):
+        return self.left > 0
+
+    def scan(self, now, emit):
+        self.left -= 1
+        for sym in ("ABB", "PFC", "SRF"):
+            tape.step(self.e, "bar:setup:" + sym)
+            self.saw.append((sym, self.e.state.get("A").ltp))
+            if sym != "PFC":
+                emit({"sym": sym, "kind": "setup", "direction": "up"})
+
+
+def test_the_bar_scan_sees_each_stock_at_the_price_live_saw(tmp_path):
+    """3.97: live scans in its own thread while prices come in; the replay gives that thread the turn at the recorded moment."""
+    from live.engine import LiveEngine as E
+    t = m(20)
+    begin = {"fills": True, "steps": True, "resumes": True, "bars": True}
+    e, f = feed_of(tmp_path, [
+        line(1, m(1), "begin", begin), price(2, t - 1, 100), line(3, t, "scan", {"open": True, "ended": False}),
+        price(4, t + .1, 101), line(5, t + .2, "step", "bar:setup:ABB"), price(6, t + .3, 102), line(7, t + .4, "step", "ABB"),
+        line(8, t + .5, "step", "alert:ABB:setup:up"), price(9, t + .6, 103), line(10, t + .7, "step", "bar:setup:PFC"),
+        line(11, t + 3, "scan", {"open": True, "ended": False}), price(12, t + 3.1, 104), line(13, t + 3.2, "step", "bar:setup:SRF"),
+        price(14, t + 3.3, 105), line(15, t + 3.4, "step", "bar:end"), line(16, t + 3.5, "step", "alert:SRF:setup:up"),
+        line(17, t + 6, "scan", {"open": True, "ended": False}), line(18, CLOSE + 60, "scan", {"open": False, "ended": True})])
+    raised = []
+    e.charts, e.log, e._every = BarScan(e), print, lambda *x, **k: True
+    e._emit_safe = lambda a, now, lc: (tape.step(e, tape.alert_step(a)), raised.append((a["sym"], e.state.get("A").ltp, now.timestamp())))
+    e._rider_flush = lambda now: None
+    e._scan_turn, look = types.MethodType(E._scan_turn, e), lambda: E._scan_as_live(e, f.clock.now(), {})
+    assert f.advance() and f.bars
+    look()                                                                 # finds ABB's alert further on in this same look
+    assert raised == [("ABB", 102, t)] and e.charts.saw == [("ABB", 101)]
+    assert f.advance() and e.charts.saw == [("ABB", 101), ("PFC", 103)]
+    look()
+    assert e.charts.saw[-1] == ("SRF", 104) and raised[1:] == [("SRF", 105, t)] and e._scan_turns.done
+    assert f.advance()
+    look()
+    assert len(raised) == 2 and not e._scan_out
+    e.charts.left = 1                                                      # its end is not in the recording: done after a minute
+    look()
+    assert len(e.charts.saw) == 3 and not e._scan_turns.done
+    E._scan_as_live(e, f.clock.now() + dt.timedelta(seconds=61), {})
+    assert len(e.charts.saw) == 6 and e._scan_turns.done
+    e.charts.left = 1                                                      # an older recording without these notes: at once, as before
+    f.bars = False
+    look()
+    assert len(e.charts.saw) == 9
+
+
+def test_live_notes_where_its_bar_scan_is(tmp_path):
+    from live.engine import LiveEngine as E
+    cap = tape.Capture(tmp_path, DAY, print, dict(tape.cfg(), reserve_gib=0))
+    e = E.__new__(E)
+    e.__dict__.update(_tape=cap, source="upstox", clock=types.SimpleNamespace(ts=lambda: float(m(20))), status={}, log=print,
+                      state=types.SimpleNamespace(get=lambda k: types.SimpleNamespace(ltp=1.0)), _every=lambda *x, **k: False)
+    e.charts = BarScan(e)
+    e.charts._session_start = lambda d: OPEN
+    assert e._scan_bg(dt.datetime.fromtimestamp(m(20), IST), {})
+    e._scan_thread.join(5)
+    cap.close()
+    got = [d for _, _, k, d in tape.records(cap.folder / "inputs.swz") if k == "step"]
+    assert got == ["bar:setup:ABB", "bar:setup:PFC", "bar:setup:SRF", "bar:end"] and len(e._scan_out) == 2
 
 
 # ------------------------------------------------------------------ a restart goes on with the day
@@ -555,6 +650,7 @@ class Backblaze:
         if name == "up":
             from urllib.parse import unquote
             n = unquote(headers["X-Bz-File-Name"])
+            data = data.read()
             assert hashlib.sha1(data).hexdigest() == headers["X-Bz-Content-Sha1"]
             self.files[n] = bytes(data)
             return Reply(body={"fileId": "f" + n, "fileName": n, "contentLength": len(data), "contentSha1": headers["X-Bz-Content-Sha1"]})
@@ -630,6 +726,63 @@ def test_a_stopped_upload_goes_on_and_a_lost_piece_is_noticed(tmp_path):
         CC.upload_day(tmp_path, DAY, b2(srv), KEY, C, log=lambda x: None)
     assert CC.upload_day(tmp_path, DAY, b2(srv), KEY, C, log=lambda x: None)["done"] and lost in srv.files
     assert "secret" not in p.read_text()
+
+
+def test_a_slow_line_still_gets_a_piece_through():
+    """3.97: a piece had to leave within the 20 seconds meant for one step, so on Mandeep's line none of 64 MB did."""
+    import http.server
+    import threading
+    import time
+    import requests
+
+    class Slow(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            left, h = int(self.headers["Content-Length"]), hashlib.sha1()
+            while left:
+                b = self.rfile.read(min(left, 65536))
+                h.update(b)
+                left -= len(b)
+                time.sleep(.01)
+            o = json.dumps({"fileId": "f", "fileName": "tape/a", "contentLength": int(self.headers["Content-Length"]),
+                            "contentSha1": h.hexdigest()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(o)))
+            self.end_headers()
+            self.wfile.write(o)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    srv.socket.setsockopt(1, 8, 65536)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    web = requests.Session()
+    web.trust_env = False
+    send = web.request
+    web.request = lambda method, url, timeout=None, **k: send(method, url, timeout=(1, 30), **k)      # 1 s here, 20 s for real
+    up = CC.B2("k", "s", http=web, sleep=lambda s: None)
+    up._host = lambda u: u
+    up._slot = {"uploadUrl": f"http://127.0.0.1:{srv.server_port}/up", "authorizationToken": "u"}
+    up._call = lambda *a: pytest.fail("the first try did not go through")
+    t, data = time.time(), bytes(20_000_000)
+    try:
+        assert up.upload("tape/a", data) == {"id": "f", "sha1": hashlib.sha1(data).hexdigest(), "bytes": len(data)}
+    finally:
+        srv.shutdown()
+    assert time.time() - t > 1.5                                           # longer than one step may take
+
+
+def test_pieces_of_another_size_are_not_counted(tmp_path):
+    srv, key = Backblaze(), CC.key_bytes(CC.new_key())
+    packed_day(tmp_path)
+    sent = CC.upload_day(tmp_path, DAY, b2(srv), key, C)
+    st = CC.load(tmp_path, DAY + ".json")
+    assert st["piece_bytes"] == 10_000 and sent["done"]
+    st.pop("done")
+    CC.save(tmp_path, DAY + ".json", dict(st, piece_bytes=64_000_000))       # an upload begun with other cuts
+    n = srv.calls.count("up")
+    assert CC.upload_day(tmp_path, DAY, b2(srv), key, C)["done"]
+    assert srv.calls.count("up") - n == len(st["pieces"]) + 1
+    assert CC.restore(DAY, tmp_path / "back", b2(srv), key, print) == st["files"]
 
 
 def test_what_the_cloud_copy_refuses(tmp_path):
@@ -718,3 +871,10 @@ def test_setup_saves_only_when_everything_worked():
     assert vault.find_secret("b2_app_key") == "secret" and len(CC.key_bytes(box)) == 32 and CC.ready()
     assert run(["id2"]) == 0 and vault.find_secret("tape_box_key") == box and vault.find_secret("b2_key_id") == "id2"
     assert not any("secret" in s and "applicationKey" not in s for s in said)
+
+
+def test_the_2027_holidays_are_known():
+    from live import session as S
+    days = sorted(S.holidays(2027))
+    assert len(days) == 10 and all(dt.date.fromisoformat(d).weekday() < 5 for d in days)
+    assert S.session(dt.date(2027, 1, 26)) is None and S.session(dt.date(2027, 1, 27))["kind"] == "regular"
