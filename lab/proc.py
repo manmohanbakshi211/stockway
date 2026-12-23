@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("factory", "mlstrat", "candlecast", "paths", "multiverse", "mass", "daytype", "radar_indices", "situation", "rider",
-        "patlearn", "scenario", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "reach", "nextopen", "fusion", "replay_lab", "echo")
+        "patlearn", "scenario", "extremes", "disha_data", "disha", "router_lab", "bigmove", "newsreact", "expmove", "peers", "reach", "nextopen", "fusion", "replay_lab", "tape_cloud", "echo")
 NICE = 10
 RESULT = "@@RESULT "
 LAST: dict = {}                   # the latest run: how it ran (child / in-process), when, how long (System page)
@@ -105,6 +105,9 @@ def _inproc(job: str, data_dir, log, should_stop, kw: dict):
     if job == "replay_lab":                              # 3.69: every recorded day replayed unseen, its branches (lab/replaylab.py)
         from . import replaylab
         return replaylab.run(data_dir, log=log, should_stop=should_stop)
+    if job == "tape_cloud":                              # 3.96: pack the day's ticks, then the locked copy in his bucket
+        from . import cloudcopy
+        return cloudcopy.run(data_dir, log=log, should_stop=should_stop)
     if job == "reach":                                   # 3.32: how far it can go in an hour, day's high / low in (lab/reach.py)
         from . import reach
         return reach.learn(data_dir, log=log, should_stop=should_stop)

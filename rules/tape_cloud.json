@@ -1,0 +1,17 @@
+{
+ "about": "3.96 (Mandeep, 23 Dec 2026: 'mac will record and after market close the test will be run ... and after testing the data auto upload on the cloud'; Backblaze B2 from the start: 'okay go with it'). pack: after the evening's replay each part of the day's tick recording is packed without losing a line (lab/tapepack.py); keep_raw_days (Mandeep, 23 Dec 2026: 'go with B'): the unpacked files of the last 2 recorded days stay next to their packs, older ones go, and only after the pack was read back from the disk and every line's checksum was right. cloud: the packed day is encrypted on this Mac and copied to his own private bucket (lab/cloudcopy.py), in pieces of piece_mb; the app stops at max_gb there; packs older than keep_local_days recorded days leave the Mac only when Backblaze, asked again, holds every piece. Nothing in the bucket is ever deleted by the app. The cloud part does nothing until the keys are set (tools/cloud_setup.py).",
+ "valid_from": "2026-12-23",
+ "pack": {
+  "on": true,
+  "level": 9,
+  "block_mb": 96,
+  "keep_raw_days": 2
+ },
+ "cloud": {
+  "on": true,
+  "valid_from": "2026-12-22",
+  "piece_mb": 64,
+  "max_gb": 500,
+  "keep_local_days": 10
+ }
+}

@@ -15,6 +15,7 @@ Honest limits: one price path per minute (not every tick); world markets and FII
 were trained after that day, so a replay is a rehearsal of the system, not a fair test (the Lab's holdout is)."""
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import gzip
 import json
@@ -87,12 +88,13 @@ def days(data_dir, today: dt.date | None = None) -> list:
     return out
 
 
-def prepare_store(store, day: str, data_dir=None, log=print) -> dict:
+def prepare_store(store, day: str, data_dir=None, log=print, keep=False) -> dict:
     """Before a replay: the last replay's rows go (alerts, paper trades, grades: source 'replay' only), and the day's
-    morning copies are put in place: daily history as of that morning, IV history cut before that day."""
+    morning copies are put in place: daily history as of that morning, IV history cut before that day.
+    keep (3.96): the copy already holds the live record up to that minute under the replay's name (lab/tapeparts.py)."""
     gone = {}
     with store.lock:
-        for t in STORE_TABLES:
+        for t in () if keep else STORE_TABLES:
             try:
                 gone[t] = store.db.execute(f"DELETE FROM {t} WHERE source='replay' OR source LIKE 'replay#%'").rowcount
             except Exception:
@@ -858,6 +860,14 @@ class ScanFeed(RecordingFeed):
         return True
 
 
+def session_part(data_dir, day: str) -> dict | None:
+    """3.96: which part of the day this isolated worker replays (lab/tapeparts.py writes it), or None for a whole day."""
+    try:
+        return json.loads((Path(data_dir) / "session_tape" / day / "worker" / "part.json").read_text())
+    except FileNotFoundError:
+        return None
+
+
 class SessionFeed(ScanFeed):
     """Drive a lab worker from applied market batches and the recorded scanner boundaries only."""
     def __init__(self, *args, engine, **kwargs):
@@ -866,62 +876,155 @@ class SessionFeed(ScanFeed):
         self.e = engine
         self.books = {}
         folder = Path(engine.data_dir) / "session_tape" / self.rec.day / "worker"
-        self.events = tape.records(folder / "inputs.swz")
+        self.part = session_part(engine.data_dir, self.rec.day)   # 3.96: one part of a day the app was restarted on
+        file = folder / "inputs.swz"
+        if self.part and not file.exists():
+            file = folder / "inputs.swp"                         # packed after an earlier replay (lab/tapepack.py)
+        self.events = tape.records(file, cut=bool(self.part and self.part.get("cut")))
         times = folder / "pulse.json"
         self.pulse_times = set(json.loads(times.read_text())) if times.is_file() else None
         self.last_seq = 0
+        self.waiting = []
+        self.fills = self.steps = self.stepping = False
+        self.ahead, self.marks = collections.deque(), collections.Counter()
+        first = next(self.events, None)
+        if first is not None:
+            self.ahead.append(first)
+        self.resumes = bool(first is not None and first[2] == "begin" and first[3].get("resumes"))   # 3.96: see _day_so_far
+
+    def _prefill(self, ts: float):
+        """3.96: parts recorded before the tape kept the gap fill (3.94, 3.95): the minutes before the restart come from
+        the day's own recording. As live: every instrument's minute history at once, then the candles one symbol after
+        the other, the indices first, at the pace they came in."""
+        from .gapfill import HIST_MIN
+        cur = int(ts // 60) * 60
+        lo, hi = np.searchsorted(self.rec.m_ts, [max(self.rec.open_ts, cur - HIST_MIN * 60), cur], side="left")
+        rows = {}
+        cols = [COLS.index(c) for c in ("ltp", "vol", "oi", "iv")]
+        for t, k, v in zip(self.rec.m_ts[lo:hi].tolist(), self.rec.m_key[lo:hi], self.rec.m_val[lo:hi][:, cols].tolist()):
+            rows.setdefault(k, []).append((int(t), *(_f(x) for x in v)))
+        self.e.state.fill_hists(rows)
+        und = self.e.uni.underlyings
+        order = sorted(self.rec.bars, key=lambda s: (not getattr(und.get(s), "is_index", False), s))
+        pace = float(self.part.get("fill_pace_s") or 2.2)            # measured: 1.4 to 3.7 s a symbol on 22 and 23 Dec
+        self.waiting = [(ts + 2 + i * pace, s, self.rec.bars[s][self.rec.bars[s][:, 0] < cur].tolist(), cur)
+                        for i, s in enumerate(order)][::-1]
+
+    # ------------------------------------------------------------ 3.96: the prices that came in during one look
+    def _more(self):
+        """The events up to the next look (that look's own event is the last one)."""
+        while not (self.ahead and self.ahead[-1][2] == "scan"):
+            x = next(self.events, None)
+            if x is None:
+                return
+            self.ahead.append(x)
+            if x[2] == "step":
+                self.marks[x[3]] += 1
+
+    def has(self, name: str) -> bool:
+        """Did live come to this step in the look the replay is in?"""
+        if not self.steps:
+            return False
+        self._more()
+        return self.marks[name] > 0
+
+    def step(self, name: str):
+        """The scanner is at this step: take in what live had received by then. A step live did not have changes nothing."""
+        if self.stepping or not self.has(name):
+            return
+        self.stepping = True
+        try:
+            while self.ahead:
+                x = self._pop()
+                self._apply(*x)
+                if x[2] == "step" and x[3] == name:
+                    return
+        finally:
+            self.stepping = False
+
+    def _pop(self):
+        if not self.ahead:
+            return next(self.events, None)
+        x = self.ahead.popleft()
+        if x[2] == "step":
+            self.marks[x[3]] -= 1
+        return x
 
     def advance(self):
         if self.stop_flag.is_set() or self.done:
             return False
+        while (x := self._pop()) is not None:
+            self._apply(*x)
+            if x[2] == "scan":
+                return True
+        if self.part and not self.part.get("last"):          # this part ends where the app was closed, not at the bell
+            self.done = True
+            self.e.set_status("closed", "Recorded part replayed")
+            return False
+        raise ValueError("Recorded scan stream ended before the closing scan")
+
+    def _apply(self, seq, ts, kind, data):
         from . import tape
         e = self.e
-        for seq, ts, kind, data in self.events:
-            if seq <= self.last_seq or kind not in tape.INPUT:
-                raise ValueError("Invalid session event")
-            self.last_seq = seq
-            # Ordering comes from the state lock. The scanner time is the timestamp live used.
-            self.clock.t = float(ts)
-            if kind == "scan":
-                self.market_open = (data["open"] if data is not None
-                                    else getattr(self.rec, "open_ts", 0) <= ts < self.rec.close_ts)
-                self.done = data["ended"] if data is not None else ts >= self.rec.close_ts
-                if not self.done:
-                    self.scans += 1
-                return True
-            if kind == "applied":
-                self.msgs += 1
-                self.last_msg = time.time()
-                self.on_ticks(data)
-            elif kind == "greeks":
-                e.state.set_greeks(data)
-            elif kind == "baseline":
-                e.state.set_baselines(data)
-            elif kind == "daily":
-                e.daily = data
-                e.avg_vol = {s: d.get("avg_vol") for s, d in data.items() if isinstance(d, dict) and d.get("avg_vol")}
-            elif kind == "chain":
-                data["oi"] = {float(k): v for k, v in data["oi"].items()}
-                e._cache_chain(data, dt.date.fromisoformat(data["expiry"]))
-            elif kind == "depth":
-                sym, levels, side, rows = data
-                book = self.books.setdefault((sym, levels), {"bid": [], "ask": []})
-                book[side], book["ts"] = rows, ts
-            elif kind == "fast":
-                e._fast_exits(self.clock.now())
-            elif kind == "initial_news":
-                e.news.items = data
-            elif kind == "news":
-                self.on_news(data)
-            elif kind == "context":
-                if "world" in data:
-                    e.world.rows = data["world"]
-                    if e.gift:
-                        e.gift.row = data.get("gift")
-                for field, value in data.get("nse", {}).items():
-                    if field in tape.CONTEXT:
-                        setattr(e.context, field, value)
-        raise ValueError("Recorded scan stream ended before the closing scan")
+        if seq <= self.last_seq or kind not in tape.INPUT:
+            raise ValueError("Invalid session event")
+        if not self.last_seq and kind != "begin" and self.part and not self.part.get("first"):
+            self._prefill(ts)
+        while self.waiting and self.waiting[-1][0] <= ts:
+            _, sym, rows, before = self.waiting.pop()
+            e.state.fill_bars(sym, rows, before=before)
+        self.last_seq = seq
+        # Ordering comes from the state lock. The scanner time is the timestamp live used.
+        self.clock.t = float(ts)
+        if kind == "scan":
+            self.market_open = (data["open"] if data is not None
+                                else getattr(self.rec, "open_ts", 0) <= ts < self.rec.close_ts)
+            self.done = data["ended"] if data is not None else ts >= self.rec.close_ts
+            if not self.done:
+                self.scans += 1
+        elif kind == "applied":
+            self.msgs += 1
+            self.last_msg = time.time()
+            self.on_ticks(data)
+        elif kind == "greeks":
+            e.state.set_greeks(data)
+        elif kind == "baseline":
+            e.state.set_baselines(data)
+        elif kind == "filled":                           # what the gap fill put in after a restart, at the same moment
+            for sym, rows in (data.get("bars") or {}).items():
+                e.state.fill_bars(sym, rows)
+            for key, rows in (data.get("hist") or {}).items():
+                e.state.fill_hist(key, [tuple(r) for r in rows])
+            if data.get("grades"):
+                e.tracker.resume(data["grades"], e.und_key_of)
+        elif kind == "begin":
+            self.fills, self.steps = bool(data.get("fills")), bool(data.get("steps"))
+        elif kind == "daily":
+            e.daily = data
+            e.avg_vol = {s: d.get("avg_vol") for s, d in data.items() if isinstance(d, dict) and d.get("avg_vol")}
+        elif kind == "chain":
+            data["oi"] = {float(k): v for k, v in data["oi"].items()}
+            e._cache_chain(data, dt.date.fromisoformat(data["expiry"]))
+        elif kind == "depth":
+            sym, levels, side, rows = data
+            book = self.books.setdefault((sym, levels), {"bid": [], "ask": []})
+            book[side], book["ts"] = rows, ts
+        elif kind == "fast":
+            e._fast_exits(self.clock.now())
+        elif kind == "initial_news":
+            e.news.items = [{"link": "", **n} for n in data]
+        elif kind == "news":                             # the recording keeps no links; a news alert needs the field
+            self.on_news([{"link": "", **n} for n in data])
+        elif kind == "context":
+            if data.get("corr"):                         # 3.96: how Nifty moved with each world market (the alerts' global fact)
+                e.world.corr = data["corr"]
+            if "world" in data:
+                e.world.rows = data["world"]
+                if e.gift:
+                    e.gift.row = data.get("gift")
+            for field, value in data.get("nse", {}).items():
+                if field in tape.CONTEXT:
+                    setattr(e.context, field, value)
 
     def book_fact(self, sym):
         from .book import cfg

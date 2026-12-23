@@ -61,6 +61,8 @@ JOBS = {
     "radar_indices": ("lab", "Daily Radar (all indices)", "the radar models", None),
     "replay_lab": ("lab", "Replay Lab", "each recorded day replayed unseen through the whole system, its branches and "
                    "its pattern; the walk-forward picker", "replay_lab.json"),                       # 3.69
+    "tape_cloud": ("lab", "Tick recording: pack and cloud copy", "the day's ticks packed with every line checked, then a "
+                   "locked copy in the private Backblaze bucket", "cloud/state.json"),               # 3.96
 }
 
 # 3.65 (claude/fit_audit_1213.md item 6): everything added since 3.26 that runs after the close (not a Lab job), on its page
@@ -159,6 +161,9 @@ def _job_num(job: str, v: dict | None) -> str | None:
         if job == "replay_lab":
             u = v.get("unseen") or {}
             return f"{v.get('days', 0)} days replayed ({u.get('days', 0)} unseen), {len(v.get('waiting') or [])} waiting"
+        if job == "tape_cloud":
+            return v.get("error") or f"{len(v.get('packed') or {})} days packed, {len(v.get('uploaded') or [])} uploaded, " \
+                                     f"{v.get('used_gb', 0)} GB in the bucket"
         if job == "exit_shadow":
             t = v.get("total") or {}
             return f"{t.get('trades', 0)} trades, own exit Rs{t.get('actual', 0):,.0f}" if t else None

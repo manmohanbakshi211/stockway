@@ -451,7 +451,8 @@ class LiveEngine:
                 rec.close(self.status.get("state") == "closed")
             if self.source == "replay" and getattr(self, "_news_saved", None) is not None:
                 self.news.items, self._news_saved = self._news_saved, None    # 2.76: today's headlines back
-            if self.tracker:
+            # 3.96: stopped in the middle of the session, the open alerts are not "flat": they stay open for the next start
+            if self.tracker and (is_practice(self.source) or not SESSION.is_open(self.clock.now())):
                 try:
                     self.tracker.update(self.state, self.clock.ts(), force=True)
                     if self.shadow:
@@ -462,6 +463,40 @@ class LiveEngine:
                     pass
 
     # ------------------------------------------------------------ startup
+    RESUME_S = 180.0
+
+    def und_key_of(self, sym) -> str | None:
+        u = self.uni.underlyings.get(sym) if self.uni else None
+        return u.key if u else None
+
+    def _day_so_far(self, day: str) -> dict:
+        """3.96: a restart in the session goes on with the day. Which alerts were given (their repeat limits: an opening-range
+        break is an alert once a day, and came again after every restart), and the grades still open when the app was away
+        for at most RESUME_S (longer: the prices in between are not known, so those stay without a result)."""
+        out = {"alerts": 0, "grades": 0}
+        worker = getattr(self, "_session_worker", False)
+        if self.source == "sim" or (worker and not self.feed.resumes):       # recorded by an app that forgot them, as live did
+            return out
+        with self.store.lock:
+            rows = self.store.db.execute("SELECT ts, sym, kind, direction, severity, json_extract(data, '$.muted'), "
+                                         "json_extract(data, '$.factory.id') FROM alerts WHERE day=? AND source=? ORDER BY ts, id",
+                                         (day, self.source)).fetchall()
+        for ts, sym, kind, direction, sev, muted, rid in rows:
+            key = (sym, kind, None if kind in detectors.NO_DIRECTION_COOLDOWN else direction)
+            self.cool[key] = (ts, sev + (1 if muted else 0), rid)            # a demoted alert is stored one step weaker
+        out["alerts"] = len(rows)
+        if worker or is_practice(self.source) or self.recorder is None or self.tracker is None:
+            return out                                                       # a worker reads the grades from the recording
+        now_ts, last = self.clock.ts(), self.recorder.last_minute()
+        if last is not None and now_ts - last <= self.RESUME_S:
+            open_ = self.tracker.waiting(day, now_ts)
+            if open_:
+                tape.emit(self, "filled", {"grades": open_})
+                out["grades"] = self.tracker.resume(open_, self.und_key_of)
+        if rows:
+            self.log(f"Going on with the day: {len(rows):,} alerts of today remembered, {out['grades']} still being graded")
+        return out
+
     def _paper_start(self, lc, day):
         """The offline lab can replay dated accounts. Interactive practice keeps its own books."""
         lab_day = getattr(self, "_lab_replay_day", None)
@@ -550,11 +585,14 @@ class LiveEngine:
                 self.set_status("error", f"No finished recording of {rday or 'that day'} to replay")
                 return
             self.set_status("starting", f"Loading the recorded day {rday}")
-            prep = RP.prepare_store(self.store, rday, self.data_dir, self.log)
+            part = RP.session_part(self.data_dir, rday) if getattr(self, "_session_worker", False) else None    # 3.96
+            prep = RP.prepare_store(self.store, rday, self.data_dir, self.log, keep=self.store.get("replay:seeded") == rday)
             rec = RP.Recording(self.data_dir, rday, daily=self.store.get(f"daily:upstox:{rday}"),
                                log=self.log, scan_replay=self._scan_replay_active())
             self._rec = rec                             # 3.77: the day's recording, so the loop feeds its real order flow
             self.clock = RP.ReplayClock(rec.d, 1 if getattr(self, "_session_worker", False) else speed)
+            if part:                                    # charts, daily history and books start at the part's own minute
+                self.clock.t = float(part["start"])
             self.uni = RP.universe_for(self.data_dir, rec, log=self.log)
             self.rest = RP.RecordingREST(rec, self.clock, self.uni)
             if getattr(self, "_session_worker", False):
@@ -760,6 +798,10 @@ class LiveEngine:
                 threading.Thread(target=self._load_daily, kwargs={"force": stale}, daemon=True, name="daily-history").start()
         self._attach_iv_history()
         tape.emit(self, "daily", self.daily)
+        try:
+            self._day_so_far(day)
+        except Exception as e:
+            self.log(f"Today's earlier alerts not read ({type(e).__name__}): some may come again")
         self.desk.load_plan()
         self._recenter()
         self.set_status("running", f"Live: {len(self.uni.indices)} indices, {len(self.uni.stocks)} stocks, "
@@ -1464,6 +1506,8 @@ class LiveEngine:
             if open_ and self._scan_in_background():
                 self._scan_bg(now, lc)                       # 2.81: its own thread (it held the loop 5-8 s every 5 minutes)
                 self._scan_drain()                           # its alerts are raised here, in the loop, as before
+            elif open_ and stepped and getattr(self.feed, "steps", False):
+                self._scan_as_live(now, lc)                  # 3.96: its alerts at the look in which live raised them
             elif open_:
                 t1 = time.perf_counter()
                 try:
@@ -1483,6 +1527,8 @@ class LiveEngine:
                 self._guard("Candle scanner", self.cdl.tick, now)
             if self._every("vault_bars", 1800):              # 2.96: its own thread (it held the loop 11.7 s after a restart)
                 self._save_bars_bg()
+            elif open_ and not is_practice(self.source) and self._every("vault_bars_tail", 120):      # 3.96: the last minutes, for a restart's gap fill
+                self._save_bars_bg(tail_s=900)
             if getattr(self, "fp", None) is not None and not is_practice(self.source) and \
                     self._every("fp_save", self._fp_every()):      # 3.12: the footprint's day so far, in its own thread
                 self._save_fp_bg()
@@ -1506,6 +1552,7 @@ class LiveEngine:
                 self._guard("Smart lines grading", self.linegrade.tick, now)
             if self.mind is not None and open_ and self._every("mind_tick", 60):     # 2.70: MindGame (own thread)
                 self._guard("MindGame", self.mind.tick, now)
+            tape.step(self, "trackers")                  # 3.96
             self._guard("Alert tracker", self.tracker.update, self.state, self.clock.ts())
             if self.depth:
                 try:
@@ -1532,6 +1579,7 @@ class LiveEngine:
             except Exception as e:
                 if self._every("shadow_err", 300, clock_time=False):
                     self.log(f"Shadow exits error: {e}")
+            tape.step(self, "paper")                     # 3.96
             if not isinstance(self.paper, PaperSettings):
                 self._guard("Paper trades", self.paper.update, self.state, now)
             if self.books is not None:
@@ -1798,6 +1846,7 @@ class LiveEngine:
         vix = self._vix()
         new_alerts = []
         for sym, u in self.uni.underlyings.items():
+            tape.step(self, sym)                         # 3.96: which prices this symbol's look saw
             try:
                 m = compute(u, self.state, now, self.windows.get(sym, []), self.full_chains.get(sym),
                             self.avg_vol.get(sym), self.open_marks[sym], vix["ltp"] if vix else None,
@@ -2197,6 +2246,7 @@ class LiveEngine:
             detail.trace(self, a, now, "market closed")
             return                                       # 2.48: never an alert outside an open session
         try:
+            tape.step(self, tape.alert_step(a))          # 3.96: which quotes its option and its paper trades saw
             self._emit(a, now, lc)
         except PermissionError:
             raise
@@ -2446,7 +2496,8 @@ class LiveEngine:
         except Exception:
             pass
         out = {x: y for x, y in f.items() if x not in ("kind", "severity", "direction") and y is not None}
-        self._facts_cache[k] = out
+        if self._own_thread():
+            self._facts_cache[k] = out
         return out
 
     CONF_WINDOW_S = 900
@@ -2655,17 +2706,26 @@ class LiveEngine:
         out["movers"] = self.mover_last
         out["candles"] = self.cdl.status() if self.cdl is not None else None
         out["quality"] = self.dguard.view() if self.dguard is not None else None
+        try:                                             # 3.96: the packed ticks and their copy in the private bucket
+            from lab import cloudcopy
+            out["cloud"] = cloudcopy.view(self.data_dir)
+        except Exception as e:
+            out["cloud"] = {"error": type(e).__name__}
         return out
 
-    def _save_bars(self):
+    def _save_bars(self, tail_s: float | None = None):
         """2.31: today's 1-minute candles of every index and stock into the day's recording (the candle scanner joins
         them to the next day's, and they are backtest data)."""
         if self.recorder is None or self.state is None:
             return
         with self.state.lock:                                # 2.96: only the quick copy under the price lock
             raw = {s: tuple(b.bars) for s, b in list(self.state.bars.items()) if b.bars}
-        snap = {s: [list(x) for x in rows] for s, rows in raw.items()}
-        if snap:
+        # 3.96: not the minute that is still running: after a restart it would be taken for a whole one
+        cur = int(self.clock.ts() // 60) * 60 if getattr(self, "trading_open", False) and not is_practice(self.source) else 1e18
+        snap = {s: [list(x) for x in rows if x[0] < cur] for s, rows in raw.items()}
+        if snap and tail_s:
+            self.recorder.bars_tail(snap, int((self.clock.ts() - tail_s) // 60) * 60)
+        elif snap:
             self.recorder.bars(snap)
 
     def _speed_every(self) -> float:
@@ -2714,7 +2774,7 @@ class LiveEngine:
         self._fp_th = threading.Thread(target=go, daemon=True, name="footprint-save")
         self._fp_th.start()
 
-    def _save_bars_bg(self):
+    def _save_bars_bg(self, tail_s: float | None = None):
         """2.96: the 30-minute save of the day's candles in its own thread, never inside the analysis pass; one at a time."""
         th = getattr(self, "_bars_th", None)
         if th is not None and th.is_alive():
@@ -2724,7 +2784,7 @@ class LiveEngine:
             t0 = time.time()
             for i in range(3):                           # 2.99: a reader holding the recording ("database is locked"
                 try:                                     # at 15:08 on 23 Nov, during the restart's gap fill): try again
-                    self._save_bars()
+                    self._save_bars(tail_s) if tail_s else self._save_bars()
                     break
                 except Exception as e:
                     if "locked" in str(e).lower() and i < 2 and not self.stop_evt.wait(10):
@@ -3287,12 +3347,17 @@ class LiveEngine:
                         self.log(f"Dhan movers failed: {e}")
             intel.stop_ev.wait(60)
 
+    def _own_thread(self) -> bool:
+        """3.96: is this the analysis loop? Only the loop keeps what it shares (the market context, a signal's facts), so what
+        an alert sees never depends on when a side thread happened to look, and a replay gives the same answer every time."""
+        return self.thread is None or threading.current_thread() is self.thread
+
     def market_ctx(self, sym) -> dict:
         """Everything outside the stock itself that an alert's strength may depend on: the index, breadth, its sector,
         global markets, VIX and fresh news. Used as model features (cached ~10 s)."""
         now = time.time()
+        ctx = self._mctx
         if now - self._mctx_at > 10:
-            self._mctx_at = now
             mk = self.market or {}
             secs = {x["sector"]: x["chg"] for x in (mk.get("sectors") or [])}
             try:
@@ -3300,10 +3365,12 @@ class LiveEngine:
             except Exception:
                 gp = None
             v = self._vix() or {}
-            self._mctx = {"nifty": self.metrics.get("NIFTY") or {}, "bank": self.metrics.get("BANKNIFTY") or {},
-                          "breadth": mk.get("breadth") or {}, "sectors": secs, "global": gp, "vix_chg": v.get("chg_pct"),
-                          "depth": {k: self.depth.view(k) for k in self.depth.ids} if self.depth else {}}
-        c = dict(self._mctx)
+            ctx = {"nifty": self.metrics.get("NIFTY") or {}, "bank": self.metrics.get("BANKNIFTY") or {},
+                   "breadth": mk.get("breadth") or {}, "sectors": secs, "global": gp, "vix_chg": v.get("chg_pct"),
+                   "depth": {k: self.depth.view(k) for k in self.depth.ids} if self.depth else {}}
+            if self._own_thread():                       # 3.96: the next-candle thread moved the 10 seconds at random moments
+                self._mctx_at, self._mctx = now, ctx
+        c = dict(ctx)
         c["sector_chg"] = c["sectors"].get(self.context.sector_of(sym)) if self.context else None
         news = [n for n in (self.news.items if self.news else []) if sym in n.get("syms", []) and n.get("ts", 0) > now - 3600]
         c["news_n"] = len(news)
@@ -4016,6 +4083,24 @@ class LiveEngine:
         self._scan_thread = threading.Thread(target=job, daemon=True, name="scan-worker")
         self._scan_thread.start()
         return True
+
+    def _scan_as_live(self, now, lc, wait_s: float = 60.0):
+        """3.96, tick replay only: live scans the closed 5-minute bar in its own thread and raises what it found a few looks
+        later, at the prices of that moment. Here the scan is done at once and each alert waits for the look in which the
+        recording has it; one live never raised is raised after wait_s."""
+        out = self.__dict__.setdefault("_scan_out", collections.deque())
+        try:
+            if self.charts.due(now):
+                self.charts.scan(now, lambda a, now=now, lc=lc: out.append((a, now, lc)))
+        except Exception as e:
+            if self._every("setup_err", 300, clock_time=False):
+                self.log(f"Setup scan error: {e}")
+        ready = [x for x in out if self.feed.has(tape.alert_step(x[0])) or now.timestamp() - x[1].timestamp() > wait_s]
+        for x in ready:
+            out.remove(x)
+            self._emit_safe(*x)
+        if ready:
+            self._rider_flush(ready[-1][1])
 
     def _scan_drain(self) -> int:
         """2.81: raises the alerts the background scan found (in the loop thread, in order, with the scan's own time).
@@ -4826,6 +4911,11 @@ class LiveEngine:
             _p69.run("replay_lab", self.data_dir, log=log, pause=self.lab_paused)
         except Exception as e:
             log(f"Replay Lab failed: {e}")
+        try:                                             # 3.96: the replayed day's ticks packed (every line checked), then a
+            from lab import proc as _p96                 # locked copy in Mandeep's own private bucket, when that is set up
+            _p96.run("tape_cloud", self.data_dir, log=log, pause=self.lab_paused)
+        except Exception as e:
+            log(f"Packing / cloud copy failed: {e}")
 
     def _nightly_lab(self):
         """Every evening: the research on the recorded days (3.47: always), then, when the Lab's option history is on

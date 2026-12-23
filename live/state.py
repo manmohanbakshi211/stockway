@@ -53,6 +53,15 @@ class Inst:
         return h[max(0, len(h) - 1 - minutes)]
 
 
+HOLE_S = 360            # 3.96: two candles this far apart have a hole between them (the app was closed), not a quiet minute
+
+
+def _hole(older: float, newer: float) -> bool:
+    """The minutes between the pre-open price (about 09:08) and the 09:15 open are no hole: that jump is the open."""
+    gap = newer - older
+    return gap >= HOLE_S and not (gap < 1200 and (older + 19800) % 86400 < 9.25 * 3600)
+
+
 class Bars:
     """1-minute OHLCV bars built from ticks of one underlying."""
 
@@ -76,20 +85,33 @@ class Bars:
             self.bars.append([minute, px, px, px, px, dv])
 
     def closes(self, n=None):
-        xs = [b[4] for b in tuple(self.bars)]
-        return xs[-n:] if n else xs
+        """The last n closes, one a minute. 3.96: never across a hole (HOLE_S or more without a candle). After a restart in
+        the session the candle "5 minutes ago" was hours old until the gap fill was done, and 114 stocks "moved" in 5
+        minutes at 14:06 on 22 Dec. A hole now means: not enough minutes yet."""
+        rows = tuple(self.bars)
+        if n:
+            rows = rows[-n:]
+            for i in range(len(rows) - 1, 0, -1):
+                if _hole(rows[i - 1][0], rows[i][0]):
+                    rows = rows[i:]
+                    break
+        return [b[4] for b in rows]
 
     def fill(self, rows, before: int | None = None) -> int:
         """2.74: add earlier 1-minute candles [[minute, o, h, l, c, v], ...] (a restart or a late start). A minute
         already built from live ticks is never replaced; only minutes before `before` are added. Returns how many."""
+        return len(self.fill_new(rows, before))
+
+    def fill_new(self, rows, before: int | None = None) -> list:
+        """fill(), returning the candles it added (3.96: the session recording keeps them for the replay)."""
         have = {int(b[0]) for b in self.bars}
         new = [[int(r[0]), *map(float, r[1:6])] for r in rows
                if int(r[0]) not in have and (before is None or int(r[0]) < before)]
         if not new:
-            return 0
+            return []
         merged = sorted([list(b) for b in self.bars] + new, key=lambda b: b[0])
         self.bars = collections.deque(merged[-self.bars.maxlen:], maxlen=self.bars.maxlen)
-        return len(new)
+        return new
 
 
 def quote_max_age_for(day: str, rules_path=None) -> float | None:
@@ -324,7 +346,21 @@ class MarketState:
             b = self.bars.get(sym)
             if b is None:
                 b = self.bars[sym] = Bars()
-            return b.fill(rows, before)
+            new = b.fill_new(rows, before)
+            if new:
+                tape.emit(self, "filled", {"bars": {sym: new}})
+            return len(new)
+
+    def fill_hists(self, rows_by_key: dict, step: int = 200) -> int:
+        """3.96: fill_hist for many instruments, a few hundred per lock, each lot one event in the session recording.
+        Returns how many instruments got earlier minutes."""
+        keys, got = list(rows_by_key), 0
+        for a in range(0, len(keys), step):
+            part = {k: rows_by_key[k] for k in keys[a:a + step]}
+            with self.lock:
+                got += sum(1 for k, rows in part.items() if self.fill_hist(k, rows))
+                tape.emit(self, "filled", {"hist": {k: [list(r) for r in rows] for k, rows in part.items()}})
+        return got
 
     def fill_hist(self, key: str, rows) -> int:
         """2.74: earlier minute snapshots (minute, ltp, vol, oi, iv) for an instrument; live minutes win."""

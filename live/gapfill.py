@@ -124,7 +124,7 @@ def fill(engine, now: dt.datetime | None = None, pace_s: float = PACE_S, should_
                 out["recording_bars"] += n
                 out["recording_syms"] += 1
         hist = recording_hist(rec, max(t0, cur - HIST_MIN * 60), cur)
-        out["hist_keys"] = sum(1 for k, rows in hist.items() if st.fill_hist(k, rows))
+        out["hist_keys"] = st.fill_hists(hist)
     # 2. Upstox candles for what is still missing (indices first)
     rest = getattr(engine, "rest", None)
     if rest is not None and hasattr(rest, "intraday_1m"):

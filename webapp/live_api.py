@@ -293,7 +293,9 @@ def replay_lab_view():
     v = RL.view(e.data_dir)
     snaps = sorted(p.name for p in (Path(e.data_dir) / SN.DIR).glob("????-??-??")) if (Path(e.data_dir) / SN.DIR).exists() else []
     c = RL.cfg()
+    from lab import tickreplay as TR
     return clean({**v, "snapshots": snaps[-10:], "snapshot_days": len(snaps),
+                  "tick": {"days": TR.results(e.data_dir)[:20], "rules": TR.cfg()},          # 3.96
                   "rules": {k: c.get(k) for k in ("per_night", "per_weekend_night", "stop_before", "pattern_keys", "min_days",
                                                    "min_pattern_days", "speed", "ai_ideas", "luck_min_days", "luck_p",
                                                    "fidelity_min_match_pct", "fidelity_max_pnl_gap_pct")}})

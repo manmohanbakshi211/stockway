@@ -264,7 +264,8 @@ def run(root, now, deadline, stop, log):
     if c["keep_sessions"] < 3:
         raise ValueError("Session retention below three days")
     today = now.date().isoformat()
-    days = sorted(p.name for p in active.iterdir() if p.is_dir() and not p.is_symlink()
+    # 3.96: a day whose unpacked files are gone (lab/cloudcopy.py) had its review before; lab/tickreplay.py can still play it.
+    days = sorted(p.name for p in active.iterdir() if p.is_dir() and not p.is_symlink() and (any(p.glob("[0-9]*/*.swz")) or not any(p.glob("[0-9]*/*.swp")))
                   and first <= p.name <= today and len(p.name) == 10
                   and (p.name < today or lab._ready_today(root, now, lab_cfg)))
     if not days:

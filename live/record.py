@@ -210,13 +210,32 @@ class Recorder:
 
     def bars(self, by_sym: dict):
         """The day's 1-minute candles of every index and stock: {sym: [[t, o, h, l, c, v], ...]} (replaces earlier saves
-        in this file; merged with an earlier save of the same day when the day is finalized)."""
-        rows = [(s, *map(float, r[:6])) for s, rs in by_sym.items() for r in rs if self.in_window(r[0])]
+        in this file; merged with an earlier save of the same day when the day is finalized).
+        3.96: a minute saved before and not in this save stays. The first save after a restart held only the minutes since
+        the restart and wiped the morning before the gap fill had read it."""
+        return self._save_bars(by_sym, 0.0)
+
+    def last_minute(self) -> float | None:
+        """3.96: the last minute the app was recording today: how long was it away?"""
         with self.lock:
-            self.db.execute("DELETE FROM bars")
+            return self.db.execute("SELECT MAX(ts) FROM minutes").fetchone()[0]
+
+    def bars_tail(self, by_sym: dict, since: float):
+        """3.96: only the candles from `since` on (every 2 minutes), so a restart finds the last minutes in the recording
+        and does not have to ask Upstox for them, one stock at a time."""
+        return self._save_bars(by_sym, float(since))
+
+    def _save_bars(self, by_sym: dict, since: float):
+        rows = [(s, *map(float, r[:6])) for s, rs in by_sym.items() for r in rs if r[0] >= since and self.in_window(r[0])]
+        have = {(r[0], r[1]) for r in rows}
+        with self.lock:
+            rows += [r for r in self.db.execute("SELECT sym, t, o, h, l, c, v FROM bars WHERE t >= ?", (since,)).fetchall()
+                     if (r[0], r[1]) not in have]
+            self.db.execute("DELETE FROM bars WHERE t >= ?", (since,))
             self.db.executemany("INSERT INTO bars VALUES (?,?,?,?,?,?,?)", rows)
             self.db.commit()
-        self.counts["bars"] = len(rows)
+        if not since:
+            self.counts["bars"] = len(rows)
         return len(rows)
 
     def health(self) -> dict:
@@ -348,6 +367,38 @@ class Tracker:
             self.store.db.commit()
         rec["und_key"] = a.get("und_key")
         self.open[a["id"]] = rec
+
+    PROGRESS = ("alert_id", "r5", "r15", "r60", "o5", "o15", "o60", "mfe", "mae", "omax", "omin", "result", "resolved_ts")
+
+    def waiting(self, day: str, now_ts: float) -> list:
+        """3.96: the alerts of the last hour whose grading an app restart cut off, each with how far it had come."""
+        with self.store.lock:
+            rows = self.store.db.execute(
+                f"SELECT {', '.join(self.PROGRESS)} FROM outcomes WHERE day=? AND source=? AND ts > ? AND r60 IS NULL ORDER BY ts, alert_id",
+                (day, self.source, now_ts - 3600)).fetchall()
+        return [dict(zip(self.PROGRESS, r)) for r in rows]
+
+    def resume(self, rows: list, key_of) -> int:
+        """3.96: go on grading them. Until 3.95 a restart left them without a result for good (274 on 23 Dec, 286 on 22 Dec).
+        A tick replay is given the same rows: its copy of live.db only knows how they ended."""
+        n = 0
+        for given in rows:
+            aid = given["alert_id"]
+            with self.store.lock:
+                cur = self.store.db.execute("SELECT * FROM outcomes WHERE alert_id=? AND source=?", (aid, self.source))
+                row = cur.fetchone()
+                cols = [c[0] for c in cur.description]
+                if row is None or aid in self.open:
+                    continue
+                r = dict(zip(cols, row))
+                if any(r[k] != v for k, v in given.items()):
+                    self.store.db.execute(f"UPDATE outcomes SET {', '.join(k + '=?' for k in given)} WHERE alert_id=?", [*given.values(), aid])
+                    self.store.db.commit()
+            r.update(given)
+            r.update({k: r[k] or 0.0 for k in ("mfe", "mae", "omax", "omin")}, und_key=key_of(r["sym"]))
+            self.open[aid] = r
+            n += 1
+        return n
 
     def update(self, state, now_ts: float, force=False):
         done = []

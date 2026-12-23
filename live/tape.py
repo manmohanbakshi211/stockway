@@ -23,7 +23,9 @@ ACTIVE = "session_tape"
 READY = "Stockway-Archive/Ready"
 HEADER = struct.Struct("<II")
 MAX_FRAME = 64 * 1024 * 1024
-INPUT = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain", "initial_news", "daily", "greeks"}
+INPUT = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain", "initial_news", "daily", "greeks",
+         "begin", "filled", "step"}                # 3.96: what this recording holds; the candles and minutes a restart
+#                                                    filled in; how far a look had come when the next prices arrived
 FEEDS = {"dhan", "upstox", "kite", "applied"}
 FIELDS = frozenset("key ltp cp vol oi iv atp bid ask bidq askq tbq tsq delta gamma theta vega day_o day_h day_l base_oi prev_oi ltq ltt".split())
 CONTEXT = ("fii_dii", "participants", "mwpl", "deals", "global_", "filings", "events_cal", "updated", "sector_map", "weights")
@@ -60,23 +62,33 @@ def clean(v):
     return v
 
 
-def records(path):
-    """Bounded streaming decoder. Never deserialize executable objects from an archive."""
+def records(path, cut=False):
+    """Bounded streaming decoder. Never deserialize executable objects from an archive.
+    cut (3.96): the app was closed while this part was being written, so its last frame may be half there: stop before it."""
     import pyarrow as pa
     from lab import histwin
     path = Path(path)
     day = dt.date.fromisoformat(path.parent.parent.name)
     if day < histwin.since():
         raise ValueError("Outside research window")
+    if path.suffix == ".swp":                      # 3.96: packed after the close, every line the same (lab/tapepack.py)
+        from lab import tapepack
+        for line in tapepack.lines(path):
+            yield json.loads(line)
+        return
     with path.open("rb") as f:
         while header := f.read(HEADER.size):
             if len(header) != HEADER.size:
+                if cut:
+                    return
                 raise ValueError("Truncated frame")
             raw, size = HEADER.unpack(header)
             if not (0 < raw <= MAX_FRAME and 0 < size <= MAX_FRAME):
                 raise ValueError("Invalid frame")
             blob = f.read(size)
             if len(blob) != size:
+                if cut:
+                    return
                 raise ValueError("Truncated recording")
             block = pa.decompress(blob, decompressed_size=raw, codec="zstd", asbytes=True)
             for line in block.splitlines():
@@ -123,6 +135,8 @@ class Capture:
                          len(data) if kind in FEEDS or kind == "greeks" else
                          10000 if kind in ("daily", "context", "chain") else
                          2 * len(data) if kind == "analysis" else
+                         1 + sum(len(r) for part in data.values() for r in (part.values() if isinstance(part, dict) else part)) // 8
+                         if kind == "filled" else
                          100 if kind in ("depth", "alert") else 1)
                 if self.units + units > self.c["queue_units"]:
                     self.drops += 1
@@ -167,7 +181,9 @@ class Capture:
                 kind = "wire"
         elif kind not in ("depth", "analysis", "baseline", "health", "detail"):
             obj = clean(obj)
-        if kind == "detail":
+        if kind == "step":
+            line = b'[%d,%s,"step",' % (seq, str(ts).encode()) + json.dumps(obj).encode() + b"]"
+        elif kind == "detail":
             line = b'[%d,%s,"detail",' % (seq, str(ts).encode()) + obj + b"]"
         else:
             line = json.dumps((seq, ts, kind, obj), separators=(",", ":"), default=str).encode()
@@ -302,7 +318,7 @@ def summary(engine, day):
     folder = Path(engine.data_dir) / ACTIVE / day
     parts = list(folder.glob("[0-9]*")) if folder.exists() else []
     if len(parts) > 1:
-        return "Tick recording incomplete (multiple segments)."
+        return f"Tick recording in {len(parts)} parts (the app was started again). The tick replay plays each part."
     if rec and rec.day == day:
         if rec.error or rec.drops or not rec.worker.is_alive():
             return f"Tick recording incomplete ({rec.error or rec.last_drop or 'check dropped events'})."
@@ -326,6 +342,7 @@ def start(e, day, lc):
         e._tape = e.store._tape = rec
         if getattr(e, "state", None) is not None:
             e.state._tape = rec
+        rec.put("begin", {"version": (ROOT / "VERSION").read_text().strip(), "fills": True, "steps": True, "resumes": True})
         rec.detailed = bool(c.get("market_detail"))
         detail.attach(rec)
         rec.put("settings", {"version": (ROOT / "VERSION").read_text().strip(),
@@ -339,6 +356,22 @@ def start(e, day, lc):
         if getattr(e, "_tape", None):
             e._tape.drops += 1
         e.log(f"Session recording startup failed ({type(exc).__name__}). Scanner continues.")
+
+
+def step(e, name: str):
+    """3.96: one look at the market takes 1 to 3 seconds and prices keep coming in meanwhile: the last symbols, the alerts and
+    the fills see newer prices than the first. Live notes each step between the prices; the tick replay takes in the prices
+    up to the same step."""
+    if getattr(e, "_session_worker", False):
+        e.feed.step(name)
+        return
+    t = getattr(e, "_tape", None)
+    if t is not None and not t.error:
+        t.put("step", name)
+
+
+def alert_step(a: dict) -> str:
+    return f"alert:{a.get('sym')}:{a.get('kind')}:{a.get('direction')}"
 
 
 def capture_scan(e, now, ended=False):
@@ -362,6 +395,10 @@ def capture_scan(e, now, ended=False):
         if stamp != getattr(t, "stamp", None):
             t.put("context", {"nse": json.loads(json.dumps(ctx, default=str))})
             t.stamp = stamp
+        corr = getattr(e.world, "corr", None)
+        if corr and id(corr) != getattr(t, "corr_id", None):     # 3.96: it was the one fact of the world row not recorded
+            t.put("context", {"corr": json.loads(json.dumps(corr, default=str))})
+            t.corr_id = id(corr)
         t.put("context", {"world": {k: dict(v) for k, v in e.world.rows.items()},
                           "gift": dict(e.gift.row or {}) if e.gift else {}})
         with e.state.lock:

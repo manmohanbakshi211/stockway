@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lab import replay_audit
+from lab import replay_audit, tapeparts
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules" / "replay_lab.json"
@@ -252,6 +252,8 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
             except Exception:
                 continue
         con.commit()
+        if c.get("own_record", True):              # 3.96: the live record before that day, under the replay's name
+            tapeparts.as_replay(con, day)
     finally:
         con.close()
     files = SN.apply(data_dir, day, work / "data")
@@ -262,6 +264,7 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
         for f in list((work / "data").glob("*.joblib")) + list((work / "data" / "lab").glob("*.json")):
             if f.relative_to(work / "data").as_posix() not in keep:
                 f.unlink()
+    tapeparts.models_as_replay(work / "data")
     return {"unseen": bool(files), "models": f"the snapshot of {day} morning ({len(files)} files)" if files
             else "today's models (rehearsal: not a fair test)", "cut_rows": int(sum(cut.values())),
             "live_paper": live_paper, "_evidence": live_evidence, "_live_error": live_error}
@@ -934,6 +937,11 @@ def run(data_dir, log=print, should_stop=lambda: False, days: list | None = None
 def _run_locked(data_dir, c, log, should_stop, days, now):
     deadline = _deadline(now, c)
     if days is None and (Path(data_dir) / "session_tape").is_dir():
+        try:
+            from lab import tickreplay                  # 3.96: the day's own ticks first; a restart no longer cancels it
+            tickreplay.run(data_dir, now, deadline.timestamp(), should_stop, log)
+        except Exception as exc:
+            log(f"Tick replay paused ({type(exc).__name__}: {exc}). Existing Replay Lab continues.")
         try:
             from lab import sessionreview
             sessionreview.run(data_dir, now, deadline, should_stop, log)

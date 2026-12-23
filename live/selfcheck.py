@@ -24,7 +24,7 @@ def static_checks(cfg: dict | None = None) -> list:
         recording = tape.cfg()
         # A new input needs explicit review. Raw responses and live answers stay on the audit side.
         replay_inputs = {"applied", "depth", "baseline", "scan", "fast", "news", "context", "chain",
-                         "initial_news", "daily", "greeks"}
+                         "initial_news", "daily", "greeks", "begin", "filled", "step"}
         valid = (isinstance(recording.get("market_detail"), bool) and recording["queue_events"] > 0 and recording["queue_units"] > 0 and recording["keep_sessions"] == 3
                  and recording["reserve_gib"] >= 10 and recording["flush_s"] > 0
                  and tape.INPUT == replay_inputs)
@@ -816,6 +816,25 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"kept {r69.get('keep_snapshots')} days; paper only, no Telegram, no AI, no broker"))
     except Exception as e:
         out.append(_c("replay_lab", "Replay Lab", False, f"could not load: {e}"))
+    try:                                                  # 3.96: tick replay part by part, packing and the private cloud copy
+        import inspect as _in96
+        from lab import cloudcopy as _cc96, proc as _pr96, replaylab as _rl96, tapepack as _tp96, tickreplay as _tr96
+        from . import engine as _en96
+        t96, p96, c96 = _tr96.cfg(), _tp96.cfg(), _cc96.cfg()
+        ok96 = bool(t96["on"]) and t96["min_match_pct"] >= 90 and "tickreplay.run(" in _in96.getsource(_rl96._run_locked)
+        out.append(_c("tick_replay", "Tick replay: the day's own ticks through the whole app again, part by part when the app was "
+                                     "restarted, compared with the live alerts, answers and trades (3.96)", ok96,
+                      f"pass at {t96['min_match_pct']}% both ways and {t96['min_coverage_pct']}% of the session; shadow only"))
+        src96 = _in96.getsource(_cc96)
+        e96 = _in96.getsource(_en96.LiveEngine._recorded_research)
+        ok96 = ("tape_cloud" in _pr96.JOBS and e96.index('"replay_lab"') < e96.index('"tape_cloud"') and c96["max_gb"] > 0
+                and c96["keep_local_days"] >= 3 and not any(x in src96 for x in ("b2_delete", "b2_hide", "b2_update"))
+                and all(k in __import__("radar.vault", fromlist=["NAMES"]).NAMES for k in _cc96.KEYS))
+        out.append(_c("tape_cloud", "Packed ticks and their locked copy in Mandeep's private Backblaze bucket: encrypted on this Mac, "
+                                    "one bucket, never a delete, off until the keys are in the Keychain (3.96)", ok96,
+                      f"packs of {p96['block_mb']} MB blocks, every line checked; at most {c96['max_gb']} GB; the Mac keeps {c96['keep_local_days']} days"))
+    except Exception as e:
+        out.append(_c("tick_replay", "Tick replay and the cloud copy", False, f"could not load: {e}"))
     try:                                                  # 3.70: stacks and the AI's ideas on the replayed days
         import json as _js70
         from . import stacks as _st70, exitshadow as _xs70, engine as _en70b

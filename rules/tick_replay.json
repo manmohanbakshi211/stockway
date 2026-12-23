@@ -1,0 +1,13 @@
+{
+ "about": "3.96 (Mandeep, 23 Dec 2026: 'dekho pehli priority humari replay ko match karna hai'): each evening the day's recorded ticks go through the whole app again (lab/tickreplay.py) and the result is compared with what the app did live. A day recorded in several parts (the app was started again) is played part by part; a part shorter than min_part_s is not played. alert_s: the same alert may be this many seconds apart. settle_s: the first seconds after a restart are counted apart. PASS: at least min_match_pct of the alerts and of the trades the same in both directions, the P&L gap at most max_pnl_gap_pct of the day's total trade money, and at least min_coverage_pct of the session recorded. Shadow only: it is shown, nothing trades on it.",
+ "valid_from": "2026-12-22",
+ "on": true,
+ "per_night": 1,
+ "alert_s": 15,
+ "settle_s": 300,
+ "min_part_s": 90,
+ "min_match_pct": 90,
+ "max_pnl_gap_pct": 15,
+ "min_coverage_pct": 99,
+ "redo_before_version": "3.96"
+}

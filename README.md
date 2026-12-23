@@ -160,6 +160,58 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.96 · Tick replay part by part, packed ticks, cloud copy (23 Dec 2026)
+
+Mandeep, 23 Dec: "dekho pehli priority humari replay ko match karna hai", then "okay go with it" for the plan: the Mac
+records every tick, the tests run after the close, the day is packed and copied to his own private Backblaze B2 bucket.
+
+**The replay now plays the ticks the app received, also on a day with restarts** (`lab/tickreplay.py`, `lab/tapeparts.py`):
+- Until 3.95 a day counted only when recorded in one part from open to close, so no day ever qualified. Now each part is
+  played by itself, starting with what the app had saved by that minute.
+- What made a replay decide differently, found on the 22 Dec afternoon recording: no conviction model (its file is named after
+  the source), an empty record (so no alert type was ever demoted and no account had earlier trades), the evening's clock
+  for "is this headline fresh", headlines refused for a missing link, and no candles from before the restart.
+- First result, 22 Dec 14:06 to 15:46, from its sixth minute on: 739 of 767 live alerts came again (96.3%) and 739 of 751
+  replay alerts were live ones (98.4%); 681 of 687 with the same option; 98.4% of the accounts' answers the same. All seven
+  trades open at the restart were sold in the same second at the same price. The older method gave 7.1% on that day's trades.
+- 23 Dec, played in its three long parts: 09:15 to 09:35 97.8% of the live alerts again, 09:35 to 11:25 about 94%, 11:27 to 15:46
+  98.1%. Of the nine A / F trades seven came again; both trades open at the 11:27 restart were sold in the same second at the
+  same price. The replay also bought ten times when live did not: five of those were the refused quotes below (they lost
+  Rs 12,763 in the replay), four came from the first minutes after a restart or an edge of a few seconds, one was GPT's book.
+- One look at the market takes 1 to 3 seconds and prices keep coming in meanwhile. From this version the recording notes how
+  far a look had come (`step`), and the replay takes in the prices up to the same step. In a closed test (a recorded part with
+  prices moving inside every look) the replay then gave all 129 alerts with every fact the same, all 360 answers and all 14
+  trades. Recordings from before 3.96 do not have these steps.
+
+**False "sharp move" alerts after each restart are gone.** After a restart the candle "5 minutes ago" could be hours old until
+the gap fill was done. That gave 114 such alerts at 14:06 and 91 at 13:25 on 22 Dec, 80 at 13:16 on 18 Dec, 74 at 12:24 on
+15 Dec. `Bars.closes` no longer reaches across a hole. The gap fill itself took 5 to 14 minutes because it asked Upstox for
+hours of candles: the first save after a restart had wiped the morning from the recording. A save no longer removes
+minutes it does not know, and the candles are saved every 2 minutes.
+
+**A restart now goes on with the day.**
+- The app forgot which alerts it had given, so an alert meant for once a day came again after every restart: on 23 Dec (three
+  restarts) 320 alerts repeated inside their own limit, on days without one 54 to 92. It reads today's alerts first now.
+- Alerts still being graded were left without a result (274 on 23 Dec, 286 on 22 Dec, 796 on 18 Dec), or, when the scanner was
+  stopped in the app, called "flat" at once (119 at 09:35 on 23 Dec). Both feed the hit rates and the conviction model. After
+  a break of at most 3 minutes their grading goes on; after a longer one they stay without a result.
+
+**The freshest quotes were refused.** Since this morning (3.94.4) accounts A and F buy only on an ask received in the last 10
+seconds. The age was counted from the start of the look, so an ask that came in while the look was running had a negative age
+and was "not fresh". Six buys were refused on 23 Dec: SRF, INDIGO (A and F), BANKNIFTY and VMM (F). Found because the
+replay bought them.
+
+**Packing** (`lab/tapepack.py`): 222 MB of ticks became 52 MB, every line the same after reading the pack back. The same 38
+minutes of 22 Dec played once from the recorded file and once from its pack: 450 of 450 alerts with every fact the same,
+1,245 of 1,245 answers, 5 of 5 trades to the rupee. For that, only the analysis loop keeps the shared market context now: the
+next-candle thread used to refresh it at random moments, which moved a conviction by a point from one replay to the next. A full day is
+about 23 GB as recorded. **Cloud copy** (`lab/cloudcopy.py`, `tools/cloud_setup.py`): locked on the Mac before it leaves,
+one private bucket, never a delete, off until Mandeep runs the setup in Terminal. The System page shows both.
+
+New package: `cryptography`. Rules: `tick_replay.json`, `tape_cloud.json`. Tests: tests/test_tick_396.py. Mandeep, 23 Dec: "go with B":
+the unpacked files of the last 2 recorded days stay next to their packs, older ones go. What the accounts trade changes only
+through the repairs above: no false or repeated alerts after a restart, and no refusal of a quote for being too new.
+
 ## 3.95 · Dhan errors at the source (23 Dec 2026)
 
 Mandeep, 23 Dec 10:55, with the Dhan card showing 401 errors: "resolve the dhan error things". Measured on that morning's

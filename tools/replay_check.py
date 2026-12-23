@@ -53,6 +53,43 @@ def _prepare(data: Path, work: Path):
     return d
 
 
+def recorded_time(engine):
+    """3.96: in the isolated tick worker the computer's clock is the recorded one. Many readings ask the computer for the
+    time (is a headline under an hour old? is a cached answer still good?), and a replay in the evening got the evening's."""
+    import datetime as D
+    real, day0, wall = D.datetime, D.date, time.time
+
+    def ts():
+        c = getattr(engine, "clock", None)
+        return float(c.t) if hasattr(c, "t") else wall()
+
+    class OfDatetime(type):
+        def __instancecheck__(cls, x):
+            return isinstance(x, real)
+
+        def __subclasscheck__(cls, c):
+            return issubclass(c, real)
+
+    class OfDate(type):
+        def __instancecheck__(cls, x):
+            return isinstance(x, day0)
+
+        def __subclasscheck__(cls, c):
+            return issubclass(c, day0)
+
+    class RecordedDatetime(real, metaclass=OfDatetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real.fromtimestamp(ts(), tz)
+
+    class RecordedDate(day0, metaclass=OfDate):
+        @classmethod
+        def today(cls):
+            return real.fromtimestamp(ts()).date()
+
+    D.datetime, D.date, time.time = RecordedDatetime, RecordedDate, ts
+
+
 def run_one(day: str, work: Path, speed: int, books: str | None, *, dated_accounts=False, scan_replay=False, session_worker=False) -> dict:
     """Replay one day in this process (called in a child process by main)."""
     d = work / "data"
@@ -96,9 +133,11 @@ def run_one(day: str, work: Path, speed: int, books: str | None, *, dated_accoun
             e._lab_replay_day = day
     e.telegram.send = lambda *a, **k: None
     e.replay_req = {"day": day, "speed": int(speed)}
-    t0 = time.time()
+    t0 = time.monotonic()
+    if session_worker:
+        recorded_time(e)
     e.start("replay")
-    while time.time() - t0 < 4 * 3600:
+    while time.monotonic() - t0 < 6 * 3600:
         time.sleep(5)
         if (e.status or {}).get("state") in ("closed", "error"):
             break
@@ -113,7 +152,7 @@ def run_one(day: str, work: Path, speed: int, books: str | None, *, dated_accoun
     paper = [dict(r) for r in db.execute(
         f"SELECT source, sym, label, side, dir, kind, alert_id, opt_key, entry_ts, exit_ts, entry, exit, peak, lots, net, reason, mode, status{extra} "
         "FROM paper WHERE (source='replay' OR source LIKE 'replay#%') AND day=? ORDER BY entry_ts", (day,))]
-    out = {"day": day, "seconds": int(time.time() - t0), "status": state, "paper": paper}
+    out = {"day": day, "seconds": int(time.monotonic() - t0), "status": state, "paper": paper}
     if scan_replay:
         out["scan_steps"] = getattr(e.feed, "scans", 0)
     if session_worker:

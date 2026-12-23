@@ -152,6 +152,16 @@ def _guarded(source, day):
     return book in c["accounts"] and day >= c["valid_from"]
 
 
+LOOK_S = 15.0           # 3.96: one look at the market is never longer
+
+
+def _fresh(ts: float, received, seconds: float) -> bool:
+    """`ts` is when this look at the market began. A quote that came in while it was running is newer than that, and the
+    freshest there is. Until 3.95 it was refused: on 23 Dec six buys in SRF, BANKNIFTY, INDIGO and VMM were, because their
+    quotes move all the time."""
+    return bool(received) and -LOOK_S <= ts - received <= seconds
+
+
 def _waiting(source, now, inst, und, und_key, side):
     """Use the market clock, including replay. Never use a cached last trade as a bid or ask."""
     if not _guarded(source, now.date().isoformat()):
@@ -159,10 +169,10 @@ def _waiting(source, now, inst, und, und_key, side):
     c = paper_clock()
     ts = now.timestamp()
     rx = getattr(inst, "_" + side + "_ts", None)
-    if not (rx and 0 <= ts - rx <= c["side_seconds"] and (getattr(inst, side, None) or 0) > 0):
+    if not (_fresh(ts, rx, c["side_seconds"]) and (getattr(inst, side, None) or 0) > 0):
         return "waiting for fresh option " + side
     at = getattr(und, "_price_ts", None)
-    if und_key and not (at and 0 <= ts - at <= c["spot_seconds"] and (und.ltp or 0) > 0):
+    if und_key and not (_fresh(ts, at, c["spot_seconds"]) and (und.ltp or 0) > 0):
         return "waiting for fresh underlying"
     return None
 

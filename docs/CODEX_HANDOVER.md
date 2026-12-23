@@ -319,7 +319,8 @@ Main went past its ₹15,000 daily limit because the limit only blocks **new** t
   guard needs 97% to switch back.
 - **Upstox:** ~2,000 options with greeks; the app budget is 1,900. On 18 Dec 1,940 streamed, because always-streamed
   options were counted outside the budget; fixed from 19 Dec.
-- **Replay vs live:** 59% of live trades matched (3.80). The decision log (3.81) exists to close that gap.
+- **Replay vs live:** 59% of live trades matched (3.80). The decision log (3.81) exists to close that gap. From 3.96 the tick
+  replay (`lab/tickreplay.py`) plays the recorded ticks part by part: 96% of the alerts of 22 Dec, 14:06 to 15:46, came again.
 - **SQLite:** reading `data/live.db` from a VM broke its WAL index on 3 Dec (the app saved nothing until restarted).
   Always read a copy.
 

@@ -57,7 +57,8 @@ def test_prepare_cuts_the_day_and_later_and_puts_the_morning_back(tmp_path):
     prep = RL.prepare(data, "2026-12-14", work, RL.cfg())
     assert prep["unseen"] and prep["cut_rows"] == 4
     con = sqlite3.connect(work / "data" / "live.db")
-    assert con.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1 and con.execute("SELECT COUNT(*) FROM kv").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1 and con.execute("SELECT COUNT(*) FROM kv").fetchone()[0] == 2
+    assert con.execute("SELECT source FROM alerts").fetchone()[0] == "replay"          # 3.96: the earlier record, under the replay's name
     assert (work / "data" / "daytype.joblib").read_text() == "old" and not (work / "data" / "bigmove.joblib").exists()
     assert (work / "data" / "recordings").is_symlink()
     con.close()

@@ -1778,10 +1778,29 @@ async function pageReplayLab() {
   const AIx = v.ai || {}, asks = AIx.asks || [];
   const askLine = asks.length ? `Last asked ${esc(dayLabel(asks[0].day))}: ${asks[0].queued} new${(asks[0].rejected || []).length ? `, ${asks[0].rejected.length} refused (${esc(asks[0].rejected.slice(0, 3).map((x) => `${x.name || "?"}: ${x.why}`).join("; "))})` : ""}${asks[0].error ? ` (${esc(asks[0].error)})` : ""}.` : "Not asked yet: the first call comes the night after a day is replayed.";
   const errs = (v.stack_errors || []).length ? `<p class="small amber">Not scored (outside the grammar): ${esc(v.stack_errors.map((x) => `${x.id}: ${x.why}`).join("; "))}</p>` : "";
+  /* 3.96: the day's own recorded ticks through the whole app again, against what the app did live (lab/tickreplay.py) */
+  const TK = v.tick || {}, TR = TK.rules || {}, hm = (t) => new Date(t * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+  const both = (s) => s && s.live ? `${s.same}/${s.live} live again (${s.live_pct}%)<br><small class="muted">${s.same}/${s.replay} replay were live (${s.replay_pct ?? "–"}%)</small>` : "–";
+  const tickRows = (TK.days || []).map((d) => {
+    const a = d.settled || {}, t = d.trades || {}, w = d.answers || {}, fm = d.first_minutes || {}, cv = d.coverage || {};
+    const top = (o) => Object.entries(o || {}).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "none";
+    return `<tr><td class="nw">${esc(dayLabel(d.day))}<br>${d.pass ? '<span class="chip up">pass</span>' : '<span class="chip down">not yet</span>'}</td>
+      <td class="small">${(d.parts || []).map((p) => `${hm(p.from)}–${hm(p.to)}`).join(", ")}<br><small class="muted">${cv.pct}% of the session</small></td>
+      <td class="small">${both(a)}</td><td class="small">${a.with_option ? `${a.same_option}/${a.with_option}` : "–"}</td>
+      <td class="small">${w.answers ? `${w.same}/${w.answers} (${w.pct}%)` : "–"}</td>
+      <td class="small">${t.live_trades || t.replay_trades ? `${t.matched}/${t.live_trades} live again · ${t.matched}/${t.replay_trades} replay were live<br><small class="muted">P&L ${rs(t.five_accounts_live_net)} → ${rs(t.five_accounts_replay_net)}</small>` : "no new trades in these hours"}${(d.held || {}).live ? `<br>Exits of trades open at a restart: ${d.held.same_time}/${d.held.live} same time, ${d.held.same_price}/${d.held.live} same price` : ""}</td>
+      <td class="small" style="min-width:14rem">${(d.why_not || []).map(esc).join("<br>") || "Everything within the bar"}
+        <details><summary>Where it differs</summary><small>Only live: ${top(a.only_live)}<br>Only replay: ${top(a.only_replay)}${fm.live ? `<br>First minutes after a restart, counted apart: ${fm.same}/${fm.live}` : ""}${(w.differ || []).length ? "<br>" + w.differ.map(([k, n]) => `${esc(k)} (${n})`).join("<br>") : ""}</small></details></td></tr>`;
+  }).join("");
+  const tickSect = `<h2>Tick replay: does the replay do what the app did live?</h2>
+    <p class="small">Each evening the day's recorded ticks, chains, order books and headlines go through the whole app again, at the moments the live scanner looked. A day with app restarts is played part by part. Pass: ${esc(String(TR.min_match_pct ?? 90))}% of alerts and trades the same both ways, P&L gap at most ${esc(String(TR.max_pnl_gap_pct ?? 15))}%, ${esc(String(TR.min_coverage_pct ?? 99))}% of the session recorded.</p>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th>Recorded</th><th>Same alerts (within ${esc(String(TR.alert_s ?? 15))} s)</th><th>Same option</th><th>Accounts' answers</th><th>Trades</th><th>Why not a pass</th></tr></thead>
+    <tbody>${tickRows || `<tr><td colspan="7" class="muted">No day played yet. The first one runs tonight.</td></tr>`}</tbody></table></div>`;
   main.innerHTML = `<h1 class="page-title">Replay Lab</h1>
     <p class="lede">Replay Lab runs the historical five paper accounts in an isolated copy. It uses the morning snapshot when available. The comparison below shows whether those trades matched the live day. A change in account rules can prevent a match.</p>
     <p class="small">${v.days || 0} day${v.days === 1 ? "" : "s"} with priced exits · ${(v.waiting || []).length} waiting${(v.waiting || []).length ? ` (${esc(v.waiting.slice(0, 5).map(dayShort).join(", "))})` : ""} · morning snapshots kept: ${v.snapshot_days || 0}${(v.snapshots || []).length ? ` (latest ${esc(dayLabel(v.snapshots[v.snapshots.length - 1]))})` : ""}. Runs each night after the Fusion Lab, ${esc(String(R.per_night))} days a night (${esc(String(R.per_weekend_night))} at the weekend), never past ${esc(String(R.stop_before))}.</p>
     <p class="small muted">A day needs its full recording (minutes, bars and option chains) to be replayed. A day replayed with today's models is a rehearsal: shown, but not counted as a fair test. Morning snapshots start on 14 Dec 2026, so fair tests start then.</p>
+    ${tickSect}
     ${v.fidelity && v.fidelity.days > v.fidelity.pass_days ? '<p class="small amber">Some replays differ from live trading. Review Day by day before relying on simulated gains.</p>' : ""}
     ${sc(v.unseen, "Morning snapshots", true)}
     ${sc(v.rehearsal, "Rehearsals (today's models)", false)}
@@ -5327,7 +5346,7 @@ async function pageSystem() {
       ${speedBudgets(x.perf && x.perf.guard)}
       ${speedPanel(x.perf)}
       ${qualityPanel(x.vault && x.vault.quality)}
-      ${vaultPanel(x.vault)}
+      ${vaultPanel(x.vault)}${cloudPanel((x.vault || {}).cloud)}
 
       <div class="panel tight" style="margin-top:12px"><h3>Which source does what (and its limits)</h3>
         <div class="table-wrap"><table class="mini"><thead><tr><th>Source</th><th>Used for</th><th>Limits</th><th>Login</th></tr></thead><tbody>
@@ -5538,6 +5557,19 @@ function qualityPanel(q) {
 }
 
 /* 2.31 data vault: what is recorded for backtests, the bench styles and the mover sweep */
+/* 3.96: the packed tick recording and its locked copy in Mandeep's own private bucket (lab/cloudcopy.py) */
+function cloudPanel(c) {
+  if (!c) return "";
+  if (c.error) return `<div class="panel tight" style="margin-top:12px"><h3>Cloud copy</h3><p class="small down">Could not be read: ${esc(c.error)}</p></div>`;
+  const L = c.last || {}, state = L.error ? `<span class="chip down">problem</span>` : c.ready ? `<span class="chip up">on</span>` : `<span class="chip static">not set up</span>`;
+  const rows = (c.days || []).slice(0, 10).map((d) => `<tr><td>${esc(dayLabel(d.day))}</td><td class="r">${d.gb} GB</td><td class="small ${d.done ? "up" : "amber"}">${d.done ? (d.checked ? "complete, checked in the bucket" : "complete") : "partly up, goes on tonight"}</td></tr>`).join("");
+  return `<div class="panel tight" style="margin-top:12px"><h3>Cloud copy of the ticks ${state}</h3>
+    <p class="small muted" style="margin:0 0 8px">After the evening's replay the day is packed (every line checked), locked on this Mac, then copied to your private Backblaze bucket${L.bucket ? ` <b>${esc(L.bucket)}</b>` : ""}. The app never deletes anything there and stops at ${esc(String(c.max_gb))} GB. This Mac keeps the last ${esc(String(c.keep_local_days))} recorded days.</p>
+    ${L.error ? `<p class="small down">Last run: ${esc(L.error)}. The recording on this Mac is untouched; it tries again tonight.</p>` : ""}
+    ${c.ready ? "" : `<p class="small">To start it: make a private bucket and a key for that bucket in Backblaze, then run <code>.venv/bin/python tools/cloud_setup.py</code> in Terminal from the app's folder.</p>`}
+    ${L.used_gb ? `<p class="small">In the bucket: ${L.used_gb} GB.</p>` : ""}
+    ${rows ? `<table class="mini"><tbody>${rows}</tbody></table>` : ""}</div>`;
+}
 function vaultPanel(v) {
   if (!v || v.error) return v && v.error ? `<div class="panel tight" style="margin-top:12px"><h3>Data vault</h3><p class="small down">${esc(v.error)}</p></div>` : "";
   const t = v.today, n = (x) => (x || 0).toLocaleString("en-IN");

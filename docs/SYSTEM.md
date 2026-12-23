@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 23 Dec 2026 for Stockway 3.95. The handover describes the earlier 3.93 snapshot.
+Updated 23 Dec 2026 for Stockway 3.96. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -522,8 +522,49 @@ itself (10 min to 1 h). `LiveEngine._reset` stops every Dhan worker of the last 
 `data/session_tape`. The recorder admits selected market routes. It does not guarantee coverage of
 every calculation or response. Check the daily manifest for missing minutes, skipped scans and drops.
 `lab/sessionreview.py` writes reviews under `data/session_reviews`. Keep three completed sessions
-active and verify older local archives under `data/Stockway-Archive/Ready`. The user manages any
-external copy. A replay comparison requires a real completed recording.
+active and verify older local archives under `data/Stockway-Archive/Ready`. A replay comparison requires a real
+completed recording. This review needs one unbroken, unpacked part; the tick replay below does not.
+
+**Tick replay, part by part (3.96).** `lab/tickreplay.py` (rules/tick_replay.json) plays a finished day's
+recorded inputs through the whole app and compares alerts, the accounts' answers and the trades with the live
+day. It runs first in the Replay Lab job. The day may be in several parts, one per app start:
+`lab/tapeparts.py` finds them (a part the app was closed on may end in a half-written frame, which is left
+out), and each part is one isolated worker. A worker starts with the app's own saved rows up to that minute,
+under the source name `replay` (`as_replay`; the kv key `replay:seeded` tells `prepare_store` to keep them):
+the scorecard that demotes an alert type, earlier trades, a trade still open. The conviction model's files
+are copied to the replay's name as well. In the worker `time.time` and `datetime.now` are the recorded clock
+(`tools/replay_check.py recorded_time`). The gap fill after a restart is an input of its own (`filled`), and
+so are the world correlations (`context.corr`); a recording's first event is `begin`. The result is
+`data/replay_lab/tick/<day>.json`. The first `settle_s` seconds after a restart are counted apart.
+
+**Steps inside a look (3.96).** One look at the market takes 1 to 3 seconds and prices keep arriving. `tape.step(engine,
+name)` writes a small `step` event before each symbol, each alert, the trackers and the paper accounts. In the tick replay
+the same call (`SessionFeed.step`) takes in the recorded prices up to that step, so every symbol sees the prices it saw
+live. Setup alerts, which live finds in a second thread, are raised in the look in which the recording has them
+(`LiveEngine._scan_as_live`). A step live did not have changes nothing. Recordings before 3.96 have no steps: there the
+prices stand still during a look and a break at the edge can come one look later.
+
+**Packing and the cloud copy (3.96).** After the replays the job `tape_cloud` (`lab/cloudcopy.py`,
+rules/tape_cloud.json) packs each finished part: `lab/tapepack.py` writes blocks of columns (`.swp`), reads
+the pack back from the disk and compares every line's checksum. The unpacked `.swz` of the last
+`keep_raw_days` (2) recorded days stay next to their packs; older ones go, never before that check (null keeps them all). `tape.records`
+reads both kinds. A packed day is then encrypted on the Mac (AES-256-GCM, key `tape_box_key` in the Keychain)
+and uploaded in pieces to one private Backblaze B2 bucket, with the day's recording files and model snapshot
+(`SUPPORT`). Pieces already there are not sent again, the contents list goes last, and the bucket's own list is
+compared with ours. Nothing there is ever deleted by the app. Packs older than `keep_local_days` recorded days
+leave the Mac only after the bucket was asked again. `tools/cloud_setup.py` is run by the owner in Terminal;
+without its three secrets only the packing happens. Restore: `python -m lab.cloudcopy restore DAY --to FOLDER`.
+
+**The day so far (3.96).** `LiveEngine._day_so_far` reads today's alerts at every start (their repeat limits, `self.cool`) and, when
+the app was away for at most 3 minutes, goes on grading the open ones (`Tracker.waiting` / `resume`); a stop in the middle of
+the session no longer grades them "flat". The recording keeps the rows it went on with (`filled.grades`) for the replay.
+
+**Fresh quotes (3.96).** The A / F paper clock (3.94.4) counts a quote's age from the start of the look. A quote received while
+the look is running is newer than that and counts as fresh (`live/paper.py _fresh`).
+
+**After a restart in the session (3.96).** `Bars.closes(n)` never reaches across a hole of 6 minutes or more,
+so "5 minutes ago" is never an hour ago. The day's candles go into the recording every 2 minutes (`bars_tail`),
+a save never removes minutes it does not know, and the gap fill finds almost everything in the recording.
 
 **3.94.3 recovery.** Each main-feed socket requests permission from its parent before connecting.
 All Dhan streams check the token keeper and the shared `websocket` cooldown in the Dhan ledger.
@@ -977,6 +1018,7 @@ in git and let `Start Radar.command` pull.
 | `lab/bhav.py` | NSE F&O bhavcopy: the exchange's free end-of-day file with every futures and options contract (open, high, low, close, settlement price, open interest, volume). |
 | `lab/bigmove.py` | Big move ahead (3.31, Phase 3 of the 5 Dec plan): how likely is it that this symbol's at-the-money option moves 20% (up or down) in the next 60 minutes, from what is known right now? Mandeep, 5 Dec 2026: "kya ulta seedha kisi bhi tarike se ... |
 | `lab/chart_exit.py` | Chart-level exit (3.08, Stockway Pro v2): targets and stops from the chart, not from a premium percentage. |
+| `lab/cloudcopy.py` | 3.96: a second copy of each packed tick recording in Mandeep's own private Backblaze B2 bucket. |
 | `lab/data.py` | Download and organise historical option data. |
 | `lab/daytype.py` | Day-type forecaster (2.66): at 09:45, how likely is today to end a trend day, a range day or a quiet day? Mandeep, 11 Nov 2026: "kya kya cheej bhot jaldi pakad sakta hai". |
 | `lab/dhan.py` | Dhan Data API client (historical expired options, daily index candles). |
@@ -1035,7 +1077,10 @@ in git and let `Start Radar.command` pull.
 | `lab/stock_hist.py` | 1-minute option history for F&O *stocks* (Upstox Plus expired-instrument API), so the Strategy Lab and the conviction model can learn stock options, not only Nifty and Bank Nifty. |
 | `lab/strategies.py` | Institution-style intraday index option strategies. |
 | `lab/synth.py` | Synthetic history in Dhan's rolling-option format, ONLY for testing the pipeline offline. |
+| `lab/tapepack.py` | 3.96: a finished session recording, packed to about a fifth of its size. |
+| `lab/tapeparts.py` | 3.96: a day recorded in several parts, because the app was started again during the session. |
 | `lab/tfacts.py` | 2.47 Bigger-timeframe and multi-day facts (gun): the same code in the Lab's bar table and in the live app. |
+| `lab/tickreplay.py` | 3.96: the day's recorded ticks played back through the whole app, and compared with what the app did live. |
 | `lab/upstox_hist.py` | Historical option data from Upstox (needs the Upstox Plus plan for expired contracts). |
 | `lab/walk.py` | Run every strategy variant over history, then choose variants walk-forward and report out-of-sample results. |
 
@@ -1077,6 +1122,7 @@ in git and let `Start Radar.command` pull.
 | `tools/buyer_trial.py` | Diagnose recorded sessions on a disposable, local archive copy. |
 | `tools/check_secrets.py` | Which secrets the app has, and where: OK / MISSING per name. |
 | `tools/claims_1129.py` | 3.13.1 study (29 Nov 2026): two inputs Mandeep shared, tested on our own data before anything was built. |
+| `tools/cloud_setup.py` | Set up the private cloud copy of the tick recording (3.96, lab/cloudcopy.py). |
 | `tools/hedge_study.py` | 2.55 study: hedged straddle challengers vs the naked straddle, on the same Lab bars. |
 | `tools/lab_regression.py` | Lab regression check: rescore every saved Strategy Lab rule on the saved bar table with the current code. |
 | `tools/migrate_secrets.py` | One-time move of every secret out of this folder's files into the macOS Keychain (radar/vault.py, service "banknifty_radar"). |
@@ -1180,8 +1226,10 @@ in git and let `Start Radar.command` pull.
 | `rules/stocks.json` | - | Named stock lists. liquid: order used to rank stocks when volume history is missing; lab_first: the stocks the history downloads take first; banks: bank stocks (a fact for the conviction model). |
 | `rules/strict.json` | - | Strict track (2.77, live/strict.py): the pass test copied from Tanu (ADR-0005). |
 | `rules/strikes.json` | 2026-11-11 | 2.57 strike choice for option-buying rules (Mandeep, 11 Nov 2026: 'go ahead' on choosing strikes by premium; the Lab could only buy at the money). |
+| `rules/tape_cloud.json` | 2026-12-23 | 3.96 (Mandeep, 23 Dec 2026: 'mac will record and after market close the test will be run ... |
 | `rules/temperature.json` | - | - |
 | `rules/tf_facts.json` | 2026-11-10 | 2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). |
+| `rules/tick_replay.json` | 2026-12-22 | 3.96 (Mandeep, 23 Dec 2026: 'dekho pehli priority humari replay ko match karna hai'): each evening the day's recorded ticks go through the whole app again (lab/tickreplay.py) and the result is compared with what the app did live. |
 | `rules/trend_exit.json` | 2026-12-21 | Paired paper exit test on recorded option buys, by account and underlying type. |
 | `rules/vault.json` | 2026-11-04 | Data vault (bullets): what the app records besides the minute-by-minute prices of every streamed instrument. |
 | `rules/yardstick.json` | 2026-12-13 | 3.64 one yardstick for 'what works' (live/yardstick.py; Mandeep, 13 Dec 2026: 'Sab karo', claude/fit_audit_1213.md item 2). |

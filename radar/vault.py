@@ -38,6 +38,9 @@ NAMES = {
     "telegram_bot_token": ("Telegram bot token (alerts on your phone)", False),
     "telegram_chat_id": ("Telegram chat ID", False),
     "ai_api_key": ("AI provider API key (Claude / Gemini)", False),
+    "b2_key_id": ("Backblaze B2 key ID, for the one private bucket (3.96)", False),
+    "b2_app_key": ("Backblaze B2 application key, for the one private bucket (3.96)", False),
+    "tape_box_key": ("The key that locks the tick recording before it leaves this Mac (3.96)", False),
 }
 
 # settings (dotted names in config.yaml / user_settings.json) that are secrets: filled from here, never saved to a file

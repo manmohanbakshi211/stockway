@@ -6,6 +6,7 @@ scikit-learn>=1.3
 plotly>=5.18
 pyyaml>=6.0
 requests>=2.31
+cryptography>=43          # 3.96: locks the tick recording before the cloud copy (lab/cloudcopy.py)
 joblib>=1.3
 fastapi>=0.110
 uvicorn>=0.29
