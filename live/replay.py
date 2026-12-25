@@ -1083,6 +1083,8 @@ class SessionFeed(ScanFeed):
                 with e.events.lock:
                     e.events.items = data["events"]
                 e.events._cache.clear()
+            if "opening_volume" in data and getattr(getattr(e, "books", None), "openvol", None) is not None:
+                e.books.openvol.base = data["opening_volume"]        # 3.99
             if "world" in data:
                 e.world.rows = data["world"]
                 if e.gift:

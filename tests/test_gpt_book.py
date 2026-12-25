@@ -102,4 +102,4 @@ def test_gpt_not_in_ordinary_every_alert_path(market):
     a=send("XYZ",1)
     assert "gpt" not in g.consider(a,s,T)
     assert not g.books["gpt"].open_trades()
-    assert set(g.books)=={A,"selected_alerts","gpt"}
+    assert set(g.books)=={A,"selected_alerts","gpt","openvol"}

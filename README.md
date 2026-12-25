@@ -160,6 +160,40 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.99 · V · Opening Volume: a paper account that sells its four lots in parts (25 Dec 2026)
+
+Mandeep, 25 Dec 2026, 20:26: at least 4 lots; the most a trade may lose is 60% of the profit it aims at; sell 1 lot when the rest can no
+longer lose; after a very good move, when the momentum slows, sell 2 near the peak and trail the last; once the day is Rs 20,000 up,
+book that much and then trade only very strong setups. Paper test from 28 Dec 2026 to 22 Jan 2027, rules fixed
+(`rules/opening_volume.json`). The entry is the lead of 23 Dec: the 20 stocks with the most unusual volume in the first 30 minutes,
+bought on the break of that range.
+
+**The account's own code on the 18 recorded days** (18 Nov to 24 Dec 2026; one price a minute, ask in, bid out, all charges, Rs 5 lakh):
+
+| | A day | Middle day | Green days | Best day | Worst day |
+|---|---|---|---|---|---|
+| V as built | +Rs 12,641 | +Rs 18,746 | 12 of 18 | +100,679 | -35,099 |
+| Same buys, 4 lots held to 15:15, option stop -30% (research script) | +29,667 | -5,004 | 9 of 18 | +229,266 | -40,689 |
+
+- Selling in parts and booking Rs 20,000 makes the usual day better and the average smaller: the big days are cut.
+- Not proven. The entry was found on the first 16 of these days, and more than 30 variations were looked at before it. The two days after
+  it: -34,963 and +19,894. The booking alone also gives many days near +20,000 on stocks with no edge: the same account on
+  ranks 21-60 ended 10 of 18 days green and lost 12,935 a day (worst day -107,427).
+- The research script and the account's code differ by up to a few thousand rupees a day on the same rules (+15,449 against +12,641): one
+  exit a minute earlier changes a day. Prices 0.5% worse on each side gave +16,488, 1% worse +8,329. The true number is that uncertain.
+- The 60% holds for each trade's stop. Prices that jump over a stop broke it on 7 of 82 trades (76% at worst), and it is not a limit for
+  the day: four days lost more than 12,000. A day limit of 12,000 was tried: 6 green days instead of 12, and +4,564 a day.
+  It is there as `day_loss`, off.
+- "Free of loss" is a stop, not a promise: 11 of 40 trades that had sold their first lot ended a little under zero (868 on average).
+
+**In the engine.** 29 recorded minutes of 24 Dec (11:01 to 11:30) with the account switched on: it bought PAYTM and MUTHOOTFIN as the
+rules say; the other accounts' 681 answers, 3 trades and 282 of 284 alerts were the same as without it.
+
+- live/openvol.py, `PartsBook` (a part that is sold is a closed row of its own), the Paper page's list and rules, tests/test_openvol_399.py.
+- A replay part that starts after a restart puts parts sold later back into their trade.
+- 1,541 tests pass (one test of 3.92 could not pass after 21:00 and is corrected). All 3,862 saved Lab rules give the same results with 3.98
+  and 3.99.
+
 ## 3.98 · The first live day against its replay; a night that ends before the next session (25 Dec 2026)
 
 **24 Dec 2026, the first live day recorded by 3.96, replayed on the Mac the same night** (three parts, 09:25 to the close):

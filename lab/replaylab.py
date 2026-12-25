@@ -227,6 +227,11 @@ def prepare(data_dir, day: str, work: Path, c: dict) -> dict:
     from live import books
     if books.replay_accounts(day):
         copy_openings(data_dir, day, work / "data")
+        from live import openvol                           # 3.99: the usual volumes the opening volume account began with
+        src = Path(data_dir) / openvol.DIR / f"upstox_{day}.json"
+        if src.exists():
+            (work / "data" / openvol.DIR).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, work / "data" / openvol.DIR / src.name)
     db = work / "data" / "live.db"
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row
@@ -538,7 +543,8 @@ def run_day(data_dir, day: str, c: dict, log=print, should_stop=lambda: False, d
         if dated:
             try:
                 same = replay_audit.account_match(day, books.replay_accounts(day), rr, live_evidence,
-                                                  replay_evidence, prep["live_paper"], rr.get("paper") or [])
+                                                  replay_evidence, prep["live_paper"], rr.get("paper") or [],
+                                                  silent={v["id"] for v in (books.opening_rules(),) if v})
             except (KeyError, ValueError, TypeError) as exc:
                 log(f"Replay Lab: account registry unavailable: {exc}")
                 same = False

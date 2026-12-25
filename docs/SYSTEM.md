@@ -31,7 +31,7 @@ Stockway is a personal **Indian F&O (index and stock options) alert and PAPER-tr
 **What it does**
 - Watches the NSE indices with F&O, every F&O stock (~218) and their options, live, every second.
 - Raises alerts with what, when, why, stop and target.
-- Opens new automatic paper trades in A, F and GPT on live feeds. Other accounts retain their records.
+- Opens new automatic paper trades in A, F, GPT and V (Opening Volume, from 28 Dec 2026) on live feeds. Other accounts retain their records.
 - Records everything, so that every idea can be measured honestly and tested again on recorded days.
 
 **Goal** (owner, Dec 2026)
@@ -438,17 +438,38 @@ F has one balance and one overall time budget, with additional per-source caps. 
 Selection used positive net by alert type on 11–18 Dec. Do not treat those dates as forward evidence.
 The original exit remains on F's A day-low entries. C and D use All trail. E had no profitable whole-account
 exit, so only its profitable previous-day-high alert is included with All trail. B keeps its no-trade zones.
-Only A, F and GPT have live paper accounts. B–E are signal templates for F. The ledger, risk and position
+Only A, F, GPT and V have live paper accounts. B–E are signal templates for F. The ledger, risk and position
 budget for a template come from F. The old Main and other account trades remain as historical research data.
 The live account selector, API, daily totals and exports exclude the former accounts.
 The rules below describe the account definitions. Simulator and replay remain separate. Live totals, Watchlist
-position badges and Paper trades default to A. Use View account to switch between A, F and GPT.
+position badges and Paper trades default to A. Use View account to switch between A, F, GPT and V.
 
 **GPT.** This is an independent paper account (`<feed>#gpt`). `live/gpt_book.py` freezes the buyer trial's
 score on each eligible alert. At the next minute it ranks candidates, rechecks quotes and the chart, and
 sizes positions from GPT's own cash, open risk and daily budget. The paper engine uses live stops, reversal
 checks and trading costs. Pending signals expire if missed. Practice sources are excluded. Recorded replay
 uses a different execution clock and never credits this ledger. No language model or external order is used.
+
+**V · Opening Volume.** (3.99, Mandeep, 25 Dec 2026) An independent paper account (`<feed>#openvol`), in
+`live/openvol.py`; every number is a bullet in `rules/opening_volume.json`, fixed for the test of 28 Dec 2026 to
+22 Jan 2027. It trades no alerts, so it answers none in the decision log.
+- *The averages.* `baseline()` reads the last complete recorded days before today (at most 14, at least 4): each stock's
+  volume of the first half hour and its day range. Older volumes are put on today's scale after a split or bonus
+  (`live/corpact.py`). Made once in the morning on a thread, saved in `data/opening_volume/<source>_<day>.json`.
+- *The list.* At 09:45 `rank()` keeps the 20 stocks with the most volume against their own average. It is stored with its
+  time in the key-value table (`openvol:<source>`), so a restart goes on with the same list.
+- *The buy.* `OpeningVolume.flush()` runs once a minute from the engine's loop, next to GPT's. A finished candle past the
+  half hour's high (green first candle, call) or low (red, put) buys 4 lots of the ATM option at the ask. No buy with a
+  spread of 2% or more, after 14:45, more than three minutes after the break, or without the money for all 4 lots.
+- *The sale.* `PartsBook` is a `PaperBook` whose trades leave in parts, checked on every fresh price (0.25 s). A part that
+  is sold becomes a closed row of its own (`plan` = `{"style": "part", "of": <trade id>}`); the open row keeps the rest.
+  Stop: 4 lots lose at most 60% of what they would make at 0.75 of the stock's usual day range. +15%: one lot is sold and
+  the stop moves to where the whole trade ends at zero after charges. After that move, when the stock's last five minutes
+  gained no more than a third of its best five: two lots. The last keeps half of its best gain, out at 15:15.
+- *The day.* Booked and open together at Rs 20,000: lots are sold until that much is booked. If the total falls back to it,
+  the rest is sold. Then only rank 1 to 5 with 3x volume or more is bought. `day_loss` (off) would stop the day at a loss.
+- *Replay.* The session recording keeps the averages (`tape.OUTSIDE` "opening_volume"). A replay part that starts after a
+  restart puts parts sold later back into their trade (`tapeparts._whole`).
 
 **A vs GPT replay.** `live/buyer_trial.py` evaluates option buys in shadow using `rules/buyer_trial.json`.
 It never submits trades. After close, Paper trades reads daily results via `webapp/paper_review.py` and
@@ -615,7 +636,7 @@ unmatched entries with alerts of the same kind, symbol and direction in the othe
 Only a unique same-contract candidate can supply a skip reason. The stored result contains counts and up
 to eight examples. No live answers go to the worker. A one-sided trade day scores 0% even without priced
 exit branches. Missing minutes or a different paper policy prevent a pass. Replay Lab selects the dated
-A/F/GPT books from the portfolio start date. Ordinary practice keeps the older books. The existing
+A/F/GPT books from the portfolio start date, and V from 28 Dec 2026. Ordinary practice keeps the older books. The existing
 evening job queues today's recording first once the session recording window ends and the recorder
 has finalised all three required files. The dated comparison also needs a morning snapshot and both
 decision logs. Older scores are labelled and stay as originally recorded.
@@ -978,6 +999,7 @@ in git and let `Start Radar.command` pull.
 | `live/notify.py` | Telegram alerts, AI explanations / market pulse, and market news from free RSS feeds. |
 | `live/openfacts.py` | 3.63 opening facts on the recorded days (Mandeep, 13 Dec 2026, 06:23: "apne abhi ke last results ke suggestions banao"; the third reel batch, claude/reels_1213.md). |
 | `live/opengap.py` | Opening gap estimate (3.28, gun): before 9:15, where Nifty will open, in points, and what such a gap usually does next. |
+| `live/openvol.py` | V · Opening Volume: the stocks with the most unusual opening volume, bought with 4 lots and sold in parts (paper only). |
 | `live/optbars.py` | 3.45 Option bars for open paper trades (Mandeep, 8 Dec 2026: "when trade is open then the live chart of that option can place above fortune chart in chart page"). |
 | `live/optmap.py` | Option buyer's map (3.32): for one index or stock, everything that says how far and how fast it can go from here. |
 | `live/paper.py` | Paper trading: buys the suggested option on strong alerts and manages exits, with real costs. |
@@ -1227,6 +1249,7 @@ in git and let `Start Radar.command` pull.
 | `rules/open_facts.json` | 2026-11-04 | 3.63 opening facts (live/openfacts.py; Mandeep, 13 Dec 2026: 'apne abhi ke last results ke suggestions banao'; claude/reels_1213.md third batch). |
 | `rules/opengap.json` | 2026-12-03 | 3.28 opening gap estimate (live/opengap.py, gun). |
 | `rules/opening_drive.json` | - | 3.25 Opening drive (gap and go), a read in the Market read card and a strategy file for the Lab (rules/strategy_files/opening_drive.json). |
+| `rules/opening_volume.json` | 2026-12-28 | 3.99 V · Opening Volume, a paper account of its own (live/openvol.py). |
 | `rules/option_budget.json` | 2026-12-19 | 3.90 (18 Dec 2026, the System page: "Upstox options streamed within the budget: 1,940 of 1,900"): live/engine.py _recenter widened the top stocks' strike windows up to option_budget counting only the windows, then added the options that ... |
 | `rules/paper_books.json` | 2026-11-11 | 2.49: extra paper accounts next to your main one (Mandeep, 10 Nov 2026, points 14 and 15). |
 | `rules/paper_exit.json` | 2026-11-26 | 3.09 the base exit of every paper trade (Mandeep, 25 Nov 2026: 'stoploss capital percentage nahi scalping ke hisab se chart, price, or baaki jo bhi valuable factors hain uske hisab se banao. |

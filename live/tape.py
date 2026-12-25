@@ -408,7 +408,9 @@ def alert_step(a: dict) -> str:
 # was up to 22 points apart). Each is a new object whenever it changed.
 OUTSIDE = {"calendar": lambda e: getattr(getattr(e, "world", None), "calendar", None),
            "movers": lambda e: getattr(getattr(e, "dhan_intel", None), "movers", None) or None,
-           "events": lambda e: getattr(getattr(e, "events", None), "items", None)}
+           "events": lambda e: getattr(getattr(e, "events", None), "items", None),
+           # 3.99: what is usual for each stock, made in the morning from the days recorded before
+           "opening_volume": lambda e: getattr(getattr(getattr(e, "books", None), "openvol", None), "base", None)}
 
 
 def _outside(e, name, value):

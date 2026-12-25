@@ -38,7 +38,7 @@ const asOf = (ts, what = "Data fetched at") => ts ? `<small class="asof" title="
 const mkPill = (m) => !m ? "" : `<span class="mk ${m.open && !m.stale ? "mk-open" : (m.label === "Break" || m.stale) ? "mk-pause" : "mk-closed"}" title="${esc((m.session || "") + " market: " + m.label)}">${esc(m.label)}</span>`;
 const arrow = (d) => (d === "up" ? `<span class="up" aria-label="up">▲</span>` : d === "down" ? `<span class="down" aria-label="down">▼</span>` : `<span class="amber" aria-label="watch">●</span>`);
 const SEV = { 1: "Watch", 2: "Important", 3: "Act now" };
-const KIND = { manual: "By hand", range_sell: "Range-day sell (Lab)", expiry_sell: "Expiry-day sell (paper)", router: "Day Router (paper)",
+const KIND = { manual: "By hand", opening_volume: "Opening volume", range_sell: "Range-day sell (Lab)", expiry_sell: "Expiry-day sell (paper)", router: "Day Router (paper)",
   sharp_move: "Sharp move", orb: "Opening-range breakout", day_high: "New day high", day_low: "New day low",
   vwap_cross: "VWAP cross", volume_surge: "Volume surge", oi_buildup: "Futures OI buildup", unusual_options: "Unusual options",
   oi_wall: "OI wall shift", pcr_shift: "PCR shift", iv_spike: "IV spike", beyond_priced: "Bigger than priced",
@@ -1386,19 +1386,39 @@ function trialPanel(view) {
 }
 function accountLine(v, p) {
   const f = v.portfolio || {}, current = p.book || "main";
-  const accounts = [v.entry_only, f.id, v.ranked_id].filter(Boolean);
+  const accounts = [v.entry_only, f.id, v.ranked_id, v.openvol?.id].filter(Boolean);
   const ready = (v.enabled || []).includes(current);
   const stateText = !v.running ? "Scanner off" : ready ? "Paper entries enabled" : "Entries paused";
   const choices = (v.books || []).filter(b=>accounts.includes(b.id));
   const order = id => accounts.indexOf(id);
   const link = accounts.filter(id=>id!==current).map(id=>
-    `<a href="${id===v.entry_only?"#/paper":"#/paper?b="+encodeURIComponent(id)}">Open ${id===v.entry_only?"Paper A":id===f.id?"F · Selected alerts":"GPT"}</a>`).join(" · ");
-  const note = current === v.ranked_id ? "Independent option buying · Ranked every minute · Paper fills only." :
+    `<a href="${id===v.entry_only?"#/paper":"#/paper?b="+encodeURIComponent(id)}">Open ${id===v.entry_only?"Paper A":id===f.id?"F · Selected alerts":id===v.openvol?.id?esc(v.openvol.name):"GPT"}</a>`).join(" · ");
+  const note = current === v.openvol?.id ? "Separate paper balance · 4 lots a trade, sold in parts · Its rules stay fixed until the test ends." :
+    current === v.ranked_id ? "Independent option buying · Ranked every minute · Paper fills only." :
     current === f.id ? "Separate paper balance · A–E rules only · One trade per option per day." :
     "Size switch · Trail the full position on a big opening. Otherwise keep A’s usual exit.";
   return `<div class="toolbar" style="margin:10px 0"><div><b>${esc(p.name || "Paper account")}</b> <span class="pill ${ready && v.running ? "p-up" : ""}">${stateText}</span></div>
     <label class="small">View account <select id="pp-history">${choices.sort((a,b)=>order(a.id)-order(b.id)).map(b=>`<option value="${esc(b.id)}" ${b.id===current?"selected":""}>${esc(b.name)}</option>`).join("")}</select></label></div>
     <p class="small muted">${note} ${link} ${current===v.ranked_id && v.running && !v.trial?"GPT signal capture unavailable.":""}</p>`;
+}
+/* 3.99 (Mandeep, 25 Dec 2026): V · Opening Volume: today's list and how the four lots leave */
+function openvolPanel(v) {
+  if (v.error) return `<p class="banner">Opening Volume: today's list could not be read (${esc(v.error)}).</p>`;
+  const r = v.rules, lots = r.lots - r.free_lots - r.peak_lots;
+  const day = v.stopped != null ? `<span class="pill p-down">Stopped for today at ${rupees(v.stopped)}</span>` : v.locked != null ? `<span class="pill p-up">${rupees(v.day_lock)} booked today</span>` : "";
+  const rows = v.picks.map((x) => `<tr><td class="r">${x.rank}</td><td><a href="#/chart?s=${encodeURIComponent(x.sym)}"><b>${esc(x.sym)}</b></a></td><td class="r">${x.ratio.toFixed(1)}x</td>
+    <td>${x.side > 0 ? `<span class="up">Call above ${fx(x.level)}</span>` : x.side < 0 ? `<span class="down">Put below ${fx(x.level)}</span>` : "–"}</td><td>${esc(x.state)}</td></tr>`).join("");
+  return `<section class="panel tight" style="margin-top:16px"><h2 style="margin-top:0">Today's opening volume list ${day}</h2>
+    ${v.status ? `<p class="note">${esc(v.status[0].toUpperCase() + v.status.slice(1))}.</p>` : ""}
+    ${rows ? `<div class="table-wrap" style="max-height:420px"><table><thead><tr><th class="r">Rank</th><th>Stock</th><th class="r">Volume vs usual</th><th>Buy</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <details class="fold" data-review="openvol"><summary>How a trade is sold</summary><ul class="small">
+      <li>Stop: 4 lots may lose at most ${Math.round(100 * r.loss_share_of_profit)}% of the profit a very good move would bring, and never more than ${r.max_stop_pct}% of the premium.</li>
+      <li>At +${r.free_at_pct}%: ${r.free_lots} lot is sold. The stop of the rest moves to where the whole trade ends at zero after charges. If the price jumps over that stop, a small loss is still possible.</li>
+      <li>After a very good move, when the stock slows: ${r.peak_lots} lots are sold.</li>
+      <li>The last ${lots} lot keeps ${Math.round(100 * r.trail_keep)}% of its best gain, and is out at 15:15.</li>
+      <li>When the day is ${rupees(v.day_lock)} up, that much is booked. After that only rank 1–${r.strong_rank} with ${r.strong_ratio}x volume or more is bought.</li>
+      <li>Loss limit for the whole day: ${r.day_loss ? rupees(r.day_loss) : "none"}.</li></ul>
+      <p class="small muted">Paper test from ${esc(dayLabel(v.valid_from))} to ${esc(dayLabel(v.test_until))}. ${v.history?.length ? `Usual volume: average of ${v.history.length} recorded days (${esc(dayLabel(v.history[0]))} to ${esc(dayLabel(v.history[v.history.length - 1]))}).` : ""}</p></details></section>`;
 }
 function routePanel(f, p) {
   const exits = {all_trail:"All trail", size15:"Size switch", own:"Original exit"};
@@ -1464,7 +1484,7 @@ async function pagePaper() {
         if (state.page !== "paper" || route !== location.hash) return;
         reviewAt = Date.now();
         const account = requested || view.entry_only || "main";
-        L.paperBook = view.entry_only && ![view.entry_only,view.portfolio?.id,view.ranked_id].includes(account)
+        L.paperBook = view.entry_only && ![view.entry_only,view.portfolio?.id,view.ranked_id,view.openvol?.id].includes(account)
           ? view.entry_only : account;
       }
       if (!view.entry_only && (first || Date.now() - lastBooks > 15000)) {                     // 2.49: the accounts + their comparison
@@ -1568,7 +1588,7 @@ function bookHead(p) {
         <input id="bk-cap" inputmode="text" autocomplete="off" style="max-width:160px" placeholder="${esc(String(p.account && p.account.capital || ""))}">
         <button class="btn" type="submit">Save</button><small class="muted">Now ${rupees((p.account || {}).capital)}. Type 1 lakh, 2,00,000 or 5L.</small></form></div>
     ${prog}
-    <p class="note">Alerts looked at today: <b>${p.today_seen || 0}</b>, taken: <b>${p.today_taken || 0}</b>${why.length ? `. Not taken: ${why.map(([k, n]) => `${n} × ${esc(k)}`).join(" · ")}` : ""}. Paper only.</p>
+    <p class="note">${p.parts != null ? "Breaks" : "Alerts"} looked at today: <b>${p.today_seen || 0}</b>, taken: <b>${p.today_taken || 0}</b>${why.length ? `. Not taken: ${why.map(([k, n]) => `${n} × ${esc(k)}`).join(" · ")}` : ""}. Paper only.</p>
     ${p.error ? `<div class="banner">This account had an error and was skipped: ${esc(p.error)}</div>` : ""}`;
 }
 
@@ -1756,7 +1776,7 @@ async function pageReplayLab() {
       <td>${nm(r.pick)} ${rs(r.picked)}<br><small class="muted">${esc(r.why)}</small></td><td>${nm(r.best)} ${rs(r.best_value)}</td>
       ${fCell(r)}</tr>`).join("");
   const extra = (v.fidelity_only || []).map(r => `<tr><td class="nw">${esc(dayLabel(r.day))}</td>
-    <td colspan="5" class="muted">${r.fidelity?.account_policy ? "A · F · GPT" : "No priced branches"} · comparison only</td>${fCell(r)}</tr>`).join("");
+    <td colspan="5" class="muted">${r.fidelity?.account_policy ? "A · F · GPT" + ((r.fidelity.account_policy.books || []).length > 3 ? " · V" : "") : "No priced branches"} · comparison only</td>${fCell(r)}</tr>`).join("");
   const pats = (v.patterns || []).map((p) => `<tr><td>${esc(p.pattern)}</td><td class="r">${p.days}</td><td class="r">${rs(p.actual)}</td><td>${p.best ? `${nm(p.best)} ${rs(p.best_value)}` : "–"}</td></tr>`).join("");
   /* 3.77: the fidelity so far across all replayed days (each day checked against its own live day, five accounts) */
   const fSum = () => {
@@ -1921,6 +1941,7 @@ function skippedLine(sk) {
    exit is only a placeholder and its premium stop only the emergency one) */
 function exitCell(t) {
   const v = t.exit_view;
+  if (v?.style === "parts") return `<span title="${esc(v.words)}">${esc(v.next)}<br><small class="muted">stop ${fx(t.stop)}</small></span>`;
   if (!v || v.stop == null) return `${fx(t.target)} / ${fx(t.stop)}`;
   const und = esc(t.sym || ""), side = v.d > 0 ? "below" : "above";
   const tgt = v.target != null ? `${v.hit1 ? "T2" : (v.t1 != null ? "T1" : "target")} ${fx(v.target)}` : "no fixed target · trails";
@@ -1932,10 +1953,11 @@ function drawPaper(p, first, view = {}) {
   const isA = focused && p.book === view.entry_only;
   const isGPT = focused && !!view.ranked_id && p.book === view.ranked_id;
   const isF = focused && !!view.portfolio?.id && p.book === view.portfolio.id;
+  const isV = focused && !!view.openvol && p.book === view.openvol.id;
   if ($("#pp-main")?.contains(document.activeElement) && ["INPUT","SELECT"].includes(document.activeElement.tagName)) return;
   const restore = keepFolds(main);
   const s = p.settings || {}, A = p.account || {};
-  const mode = (t) => t.mode?.startsWith("gpt:") ? " · GPT · "+esc(t.mode.split(":")[1]) : t.mode?.startsWith("route:") ? routeLabel(t) : t.manual === 3 ? ` · <span class="amber">aggressive</span>` : t.manual === 2 ? ` · <span class="down">override</span>` : t.manual === 4 ? " · by you (chain/chart)" : t.manual ? " · by you" : " · auto";
+  const mode = (t) => t.mode?.startsWith("ov:") ? ` · rank ${esc(t.mode.split(":")[1])} · ${esc(t.mode.split(":")[2])}x volume` : t.mode?.startsWith("gpt:") ? " · GPT · "+esc(t.mode.split(":")[1]) : t.mode?.startsWith("route:") ? routeLabel(t) : t.manual === 3 ? ` · <span class="amber">aggressive</span>` : t.manual === 2 ? ` · <span class="down">override</span>` : t.manual === 4 ? " · by you (chain/chart)" : t.manual ? " · by you" : " · auto";
   const sideTag = (t) => (t.dir || 1) > 0 ? `<span class="pill p-up">BUY</span>` : `<span class="pill p-down">SELL</span>`;
   const links = (t) => `<span class="row-links"><a href="#/chart?s=${encodeURIComponent(t.sym)}">Chart</a> · <a href="#/sym?s=${encodeURIComponent(t.sym)}">Option chain</a></span>`;
   const stockNow = (t) => {
@@ -1979,7 +2001,7 @@ function drawPaper(p, first, view = {}) {
       <div class="kpi"><b class="${cls(A.realised || 0)}">${rupees(A.realised)}</b><span>All booked P&amp;L (${p.n} trades, ${p.win_rate != null ? p.win_rate + "% won" : "–"})</span></div>
       <div class="kpi"><b>${rupees(A.capital)}</b><span>Starting capital</span></div></div>
     ${!focused && !isMain ? bookCompare() : ""}
-    ${isA || isF || isGPT ? `<details class="fold" data-review="rules"><summary>Account ${isGPT?"GPT":isF?"F":"A"} · Rules, capital and skipped alerts</summary>${bookHead(p)}${skippedLine(p.skipped_today)}</details>` : ""}
+    ${isA || isF || isGPT || isV ? `<details class="fold" data-review="rules"><summary>Account ${isV?"V":isGPT?"GPT":isF?"F":"A"} · Rules, capital and skipped alerts</summary>${bookHead(p)}${skippedLine(p.skipped_today)}</details>` : ""}
     <details class="fold" id="pp-fold" ${L.ppFold ? "open" : ""} style="${isMain && !focused ? "" : "display:none"}"><summary>Capital, prop-firm challenge and auto trading${p.aggressive ? ` <span class="pill p-amber">aggressive ON</span>` : ""}</summary>
     <div id="pp-slot"></div>
     <div class="panel tight agg ${p.aggressive ? "on" : ""}" style="margin-top:14px;${isMain ? "" : "display:none"}"><label class="check"><input type="checkbox" id="pp-agg" ${p.aggressive ? "checked" : ""}>
@@ -1989,6 +2011,7 @@ function drawPaper(p, first, view = {}) {
     <h2>Open positions</h2>
     <div class="table-wrap"><table><thead><tr><th>Option</th><th>Stock</th><th>In at</th><th class="r">Entry</th><th class="r">Now</th><th class="r">Target / stop</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody>${open || `<tr><td colspan="8" class="muted">No open paper trades.${focused ? "" : " Buy from an alert, the option chain or the chart."}</td></tr>`}</tbody></table></div>
     ${isF ? routePanel(view.portfolio,p) : ""}
+    ${isV ? openvolPanel(view.openvol) : ""}
     ${isGPT && !view.unavailable ? `<details class="fold" data-review="replay-check"><summary>GPT replay vs Paper A · Excluded from GPT balance</summary>${trialPanel(view)}</details>` : ""}
     ${isA ? exitShadow(L.ppXs,view.books,true) : ""}
     <div class="split" style="margin-top:28px"><div><h2 style="margin-top:0">Which alerts make money${p.first_day ? ` <span class="muted small">closed trades since ${esc(dayLabel(p.first_day))}</span>` : ""}</h2>

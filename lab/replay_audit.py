@@ -37,8 +37,9 @@ def evidence(con, day, source):
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
-def account_match(day, policy, report, live, replay, live_rows, replay_rows):
-    """Require both recorded decision logs, even for an account with zero fills."""
+def account_match(day, policy, report, live, replay, live_rows, replay_rows, silent=()):
+    """Require both recorded decision logs, even for an account with zero fills. silent (3.99): accounts that trade no
+    alerts, so they answer none (V · Opening Volume)."""
     expected = set(policy)
     meta = report.get("account_policy") or {}
     if not expected or meta.get("day") != day or not meta.get("ranked") or meta.get("main") is not False:
@@ -46,7 +47,7 @@ def account_match(day, policy, report, live, replay, live_rows, replay_rows):
     if set(meta.get("books") or []) != expected:
         return False
     for ev, rows, source in ((live, live_rows, "upstox"), (replay, replay_rows, "replay")):
-        if ev.get("error") or {bid for _, bid in ev.get("reasons", {})} != expected:
+        if ev.get("error") or {bid for _, bid in ev.get("reasons", {})} != expected - set(silent):
             return False
         if any(t.get("source") not in {source+"#"+bid for bid in expected} for t in rows):
             return False

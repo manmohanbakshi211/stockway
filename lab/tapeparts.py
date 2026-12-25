@@ -137,6 +137,8 @@ def as_replay(con, day: str) -> int:
             con.execute(f"DELETE FROM {t} WHERE source='replay' OR source LIKE 'replay#%'")
             n += con.execute(f"UPDATE {t} SET source='replay' || substr(source, 7) WHERE source='upstox' OR source LIKE 'upstox#%'"
                              ).rowcount
+    con.execute("INSERT OR REPLACE INTO kv(k, v) SELECT 'openvol:replay', v FROM kv WHERE k='openvol:upstox'")   # 3.99: every
+    #                                                  entry has its time; the replay's account reads only what is not later
     con.execute("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", (SEEDED, json.dumps(day)))
     con.commit()
     return n
@@ -192,12 +194,32 @@ def _best_move(data_dir, day: str, t: dict, plan: dict, until: float):
         return 0.0
 
 
+def _whole(trades: list, con) -> list:
+    """3.99: a part sold after `start` was still in its trade at `start` (live/openvol.py saves a part as a row of its own):
+    the part's row goes and its lots are back in the trade."""
+    rows = {t["id"]: t for t in trades}
+    for t in trades:
+        try:
+            of = (json.loads(t.get("plan") or "null") or {}).get("of")
+        except (ValueError, AttributeError):
+            of = None
+        if of is None:
+            continue
+        con.execute("DELETE FROM paper WHERE id=?", (rows.pop(t["id"])["id"],))
+        if of in rows:
+            p = rows[of]
+            p["lots"] += t["lots"]
+            con.execute("UPDATE paper SET lots=?, qty=?, capital=? WHERE id=?",
+                        (p["lots"], p["lots"] * p["lot"], round(p["entry"] * p["lots"] * p["lot"], 2), of))
+    return list(rows.values())
+
+
 def reopen(con, day: str, start: float, data_dir=None) -> int:
     """Trades sold after `start` are open again, as they stood at that minute. Before as_replay (same ids, live names)."""
     cur = con.execute("SELECT * FROM paper WHERE day=? AND source LIKE 'upstox%' AND entry_ts < ? AND (exit_ts IS NULL OR exit_ts >= ?)",
                       (day, start, start))
     cols = [c[0] for c in cur.description]
-    trades = [dict(zip(cols, r)) for r in cur.fetchall()]
+    trades = _whole([dict(zip(cols, r)) for r in cur.fetchall()], con)
     try:
         then = rows_then(Path(data_dir) / tape.ACTIVE / day, {t["id"] for t in trades}, start) if data_dir is not None else {}
     except (OSError, ValueError):

@@ -13,7 +13,7 @@ def test_only_a_and_portfolio_can_enter_after_reload_and_manual_override():
     config = books.cfg()
     group = books.Books("upstox", object(), {}, entry_only=config["entry_only"])
     for _ in range(2):
-        assert [k for k, v in group.books.items() if v.allow_entries] == ["five_conviction", "selected_alerts", "gpt"]
+        assert [k for k, v in group.books.items() if v.allow_entries] == ["five_conviction", "selected_alerts", "gpt", "openvol"]
         group.load({"capital": 123456})
     for bk in [v for v in group.books.values() if not v.allow_entries]:
         assert bk.try_open({}, None, None, manual=True, override=True) is None

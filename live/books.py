@@ -74,7 +74,20 @@ def active_names(source):
     r = c.get("ranked_buyer")
     if r and r.get("id") not in {*names, "main"}:
         names[r["id"]] = r["name"]
+    v = opening_rules()
+    if v and v["id"] not in {*names, "main"}:                # 3.99: V · Opening Volume
+        names[v["id"]] = v["name"]
     return names
+
+
+def opening_rules() -> dict | None:
+    """3.99: the rules of the opening volume account, None when it is off or its file is broken (the others go on)."""
+    try:
+        from . import openvol
+        v = openvol.cfg()
+        return v if v.get("on") else None
+    except Exception:
+        return None
 
 
 def replay_accounts(day):
@@ -89,7 +102,8 @@ def replay_accounts(day):
     names = (primary, plan["id"], buyer["id"])
     if len(set(names)) != len(names) or "main" in names or day < buyer["valid_from"]:
         raise ValueError("Incomplete account registry for this replay date")
-    return names
+    v = opening_rules()
+    return (*names, v["id"]) if v and day >= v["valid_from"] else names
 
 
 def primary_source(source):
@@ -127,6 +141,8 @@ class Books:
         self.rank_ok = False          # 3.08: the engine flushes ranked signals after each scan (Pro v2); else at once
         self.pending: dict = {}       # 3.08: account -> [(rank, order, signal)] waiting for this bar's flush
         self.ranked = None
+        self.openvol = None           # 3.99: V · Opening Volume (live/openvol.py)
+        self.bars = self.option = self.stock = None      # 3.99: sym -> today's candles / the ATM option / the stock (engine)
         self.opening = None
         self.facts = None             # 3.27: sym -> the engine's live facts (the profit keeper's stall check)
         self.zones = None             # 3.29: sym -> today's zones (live/zones.py: first-hour range, last hour's box)
@@ -175,6 +191,11 @@ class Books:
                     self.log(f"GPT unavailable: {exc}")
             else:
                 self.ranked = None
+            try:                                             # 3.99: V · Opening Volume, alone in its account
+                self._load_openvol(definitions, ids)
+            except Exception as exc:
+                self.openvol = None
+                self.log(f"Opening Volume account unavailable: {exc}")
             definitions = {k: sp for k, sp in definitions.items() if k in ids}
             self.errors = {k: v for k, v in self.errors.items() if k in ids}
         for bid, sp in definitions.items():
@@ -219,9 +240,12 @@ class Books:
                 if old is not None:                       # keep today's skip counts across a settings reload
                     old.cfg = {**DEFAULTS, **pc}
                     books[bid] = old
+                elif self.openvol is not None and bid == self.openvol.id:
+                    books[bid] = self.openvol.make_book(pc, self.log, self.on_open)
                 else:
                     books[bid] = PaperBook(self.store, f"{self.source}#{bid}", pc, self.log, on_open=self.on_open)
-                books[bid].allow_entries = self.entry_only is None or bid in (self.entry_only, self.portfolio.get("id"), getattr(self.ranked, "id", None))
+                books[bid].allow_entries = self.entry_only is None or bid in (
+                    self.entry_only, self.portfolio.get("id"), getattr(self.ranked, "id", None), getattr(self.openvol, "id", None))
                 specs[bid] = sp
                 books[bid].after_open = None if (sp.get("pick") or {}).get("follow") else self.followed   # 3.26
                 books[bid].facts = lambda sym: self.facts(sym) if self.facts else None   # 3.27
@@ -230,6 +254,21 @@ class Books:
                 self.errors[bid] = str(e)
                 self.log(f"Paper account {bid} not loaded: {e}")
         self.books, self.specs = books, specs
+
+    def _load_openvol(self, definitions: dict, ids: set):
+        """3.99. A replay of a day before the account's first day keeps the accounts of that day."""
+        from . import openvol
+        c = openvol.cfg()
+        if not c.get("on") or self.entry_only != cfg().get("entry_only") or (self.replay_day and self.replay_day < c["valid_from"]):
+            self.openvol = None
+            return
+        if c["id"] in definitions or c["id"] in ids or c["id"] == "main":
+            raise ValueError("its account ID is taken")
+        if self.openvol is None:
+            self.openvol = openvol.OpeningVolume(self, c)
+        self.openvol.c = c
+        definitions[c["id"]] = openvol.spec(c)
+        ids.add(c["id"])
 
     def open_keys(self) -> set:
         out = set()

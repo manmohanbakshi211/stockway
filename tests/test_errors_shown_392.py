@@ -94,7 +94,8 @@ def test_a_chain_error_stays_on_the_page_after_good_answers(monkeypatch):
     v = ch.view()
     assert v["errors_today"] == 1 and "429" in v["error"] and re.match(r"\d\d:\d\d$", v["error_at"])
     assert any("Dhan option chains error" in m and "429" in m for m in logs)   # in the app log too
-    v_later = ch.last_error(time.time() + 3 * 3600)
+    midnight = (int(time.time() + 19800) // 86400 + 1) * 86400 - 19800
+    v_later = ch.last_error(min(time.time() + 3 * 3600, midnight - 1))  # 3.99: still today, also when the tests run after 21:00
     assert v_later["error"] and v_later["errors_today"] == 1           # hours later: still shown (3.90: 10 minutes)
 
 

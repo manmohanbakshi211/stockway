@@ -532,6 +532,9 @@ class LiveEngine:
                 self.paper.after_open = self.books.followed    # 3.26: the main account's trades go to the follower accounts too
             from . import portfolio
             self.books.opening = lambda sym, at: portfolio.opening(self, sym, at)
+            self.books.bars = lambda sym: self.charts.today_bars(sym)   # 3.99: V · Opening Volume (live/openvol.py)
+            self.books.option = self._suggest
+            self.books.stock = lambda sym: next((u for u in (self.uni.underlyings.get(sym),) if u and not u.is_index), None)
             self.books.facts = lambda sym: self.metrics.get(sym)   # 3.27: the profit keeper's stall check
             self.books.zones = self._zones_of                      # 3.29: first-hour range / last hour's box gates
             try:                                                   # 3.72: a trend-day call must still agree with the price
@@ -1476,6 +1479,8 @@ class LiveEngine:
                     self.books.load(self.paper.cfg, lc.get("books"))
                     if self.books.ranked is not None:
                         self._guard("GPT minute selection", self.books.ranked.flush, self.state, now)
+                    if self.books.openvol is not None:
+                        self._guard("Opening Volume entries", self.books.openvol.flush, self.state, now)
             if self._every("recenter", 120):
                 try:
                     self._recenter()

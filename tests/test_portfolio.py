@@ -130,9 +130,9 @@ def test_shared_window_and_source_caps(tmp_path):
 def test_no_legacy_ledgers_or_balances_after_reload(tmp_path):
     g = group(tmp_path)
     for _ in range(2):
-        assert set(g.books) == set(g.specs) == {A,F,"gpt"}
+        assert set(g.books) == set(g.specs) == {A,F,"gpt","openvol"}
         assert set(g.templates) == set(books.cfg()["five"]["ids"])
-        assert {b["id"] for b in g.list()} == {A,F,"gpt"}
+        assert {b["id"] for b in g.list()} == {A,F,"gpt","openvol"}
         assert g.books[F].cfg["capital"] == 500000
         g.load({"capital":500000}, {"five_index":{"capital": 1}})
 
@@ -151,11 +151,11 @@ def test_removed_accounts_cannot_reenter_api_or_totals(tmp_path, monkeypatch):
          cfg=lambda:{"live":{"source":"upstox"}},underlying_view=lambda s:{},_real_source=lambda:"upstox")
     monkeypatch.setattr(api,"_engine",e)
     assert api.live_paper()["book"] == A and api.live_paper(book=F)["book"] == F
-    assert {b["id"] for b in api.live_paper_books()["compare"]} == {A,F,"gpt"}
+    assert {b["id"] for b in api.live_paper_books()["compare"]} == {A,F,"gpt","openvol"}
     assert api.live_paper_total()["total"]["booked"]==100
     assert dayreport.build(g.store,"upstox",day)["paper"]["n"]==1
     cal=daybook.calendar(g.store,tmp_path,"upstox",day[:7])
-    assert set(cal["names"])=={A,F,"gpt"} and cal["total"]["net"]==100
+    assert set(cal["names"])=={A,F,"gpt","openvol"} and cal["total"]["net"]==100
     for gone in ("main","five_zones","five_index","five_inplay","five_breakout","trail"):
         with pytest.raises(HTTPException) as err:
             api.live_paper(book=gone)

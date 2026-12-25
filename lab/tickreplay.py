@@ -121,9 +121,14 @@ def score_held(live: list, replay: list, within: float) -> dict:
     key = lambda t: (t["source"].split("#", 1)[1], t["opt_key"], t["entry_ts"])
     n = same = price = 0
     for a, b in zip(live, replay):
-        rows = {key(t): t for t in b.get("held") or []}
+        rows = {}
+        for t in b.get("held") or []:
+            rows.setdefault(key(t), []).append(t)
         for t in a.get("held") or []:
-            r = rows.get(key(t))
+            same_buy = rows.get(key(t)) or []              # 3.99: a trade sold in parts has several rows of one buy
+            r = min(same_buy, key=lambda x: abs(x["exit_ts"] - t["exit_ts"]), default=None)
+            if r:
+                same_buy.remove(r)
             n += 1
             if r and abs(r["exit_ts"] - t["exit_ts"]) <= within:
                 same += 1

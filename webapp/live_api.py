@@ -1782,6 +1782,13 @@ def buyer_review():
         view["books"] = bs.list()
         view["portfolio"] = bs.portfolio
         view["ranked_id"] = getattr(bs.ranked, "id", None)
+        view["openvol"] = None                               # 3.99: V · Opening Volume: its list, rules and state today
+        if bs.openvol is not None:
+            try:
+                view["openvol"] = bs.openvol.view(e.clock.now() if getattr(e, "clock", None) else dt.datetime.now(IST))
+            except Exception as exc:
+                e.log(f"Opening Volume view unavailable: {exc}")
+                view["openvol"] = {"id": bs.openvol.id, "name": bs.openvol.c["name"], "error": str(exc)[:160]}
         view["enabled"] = [k for k, book in bs.books.items() if book.allow_entries and book.cfg.get("auto")]
         try:
             view.update(paper_review.results(e.data_dir, view["source"]))

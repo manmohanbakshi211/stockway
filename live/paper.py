@@ -80,6 +80,9 @@ def exit_view(t: dict) -> dict | None:
     if not isinstance(pj, dict):
         return None
     st = pj.get("style")
+    if st in ("parts", "part"):                           # 3.99: V · Opening Volume sells in parts, on the option's price
+        from .openvol import exit_words
+        return exit_words(t)
     d = int(pj.get("d") or (1 if t.get("side") == "CE" else -1))
     try:
         if st == "rider":

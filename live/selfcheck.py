@@ -325,6 +325,14 @@ def static_checks(cfg: dict | None = None) -> list:
         out.append(_c("buyer_trial", "Paper A, F and GPT with separate replay checks", bool(ok), f"{selected} + {plan['id']} + GPT"))
     except Exception as exc:
         out.append(_c("buyer_trial", "Paper A, F and GPT with separate replay checks", False, str(exc)))
+    try:                                                   # 3.99: V · Opening Volume (live/openvol.py)
+        from . import books, openvol
+        v = openvol.cfg()
+        named = v["id"] in (books.active_names("upstox") or {})
+        out.append(_c("opening_volume", "Paper account V · Opening Volume: rules load, own account and balance",
+                      named or not v["on"], f"{v['lots']} lots, test {v['valid_from']} to {v['test_until']}" if v["on"] else "switched off"))
+    except Exception as exc:
+        out.append(_c("opening_volume", "Paper account V · Opening Volume", False, f"could not load: {exc}"))
     from lab import factory
     out.append(_c("lab_one_run", "Strategy Lab: one research round per Lab folder at a time",
                   hasattr(factory, "_RUN_LOCKS"), "a second run waits for the first instead of overwriting it"))
@@ -1695,6 +1703,13 @@ def runtime_checks(engine=None, data_dir: str | Path = "data", jobs: dict | None
                       not _B._C.get("error") and not bad,
                       ", ".join(names.values() if names else [v.get("name") or k for k, v in bk.items()]) + (f"; bad entries: {', '.join(bad)}" if bad else "")
                       + (f"; file error: {_B._C['error']}" if _B._C.get("error") else "")))
+        v = _B.opening_rules()                              # 3.99: named in the list, but does the running app have it?
+        bs = getattr(engine, "books", None) if engine is not None else None
+        if v and bs is not None and _B.active_names(bs.source):
+            ov = bs.openvol
+            ok_ = ov is not None and ov.id in bs.books
+            out.append(_c("opening_volume_live", "Opening Volume account is running", ok_,
+                          (ov.why or f"today's list: {len(ov.picks(engine.clock.now()) or [])} stocks") if ok_ else "the account did not load, see the log"))
     except Exception as e:
         out.append(_c("paper_books", "Extra paper accounts", False, str(e)[:160]))
     try:                                                   # 2.52: the feed router (Upstox main, Kite backup + cross-check)
