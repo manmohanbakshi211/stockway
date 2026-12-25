@@ -142,6 +142,10 @@ def baseline(data_dir, source: str, day: str, c: dict) -> dict:
                      for s, v in sorted(vol.items()) if len(v) >= need and rng.get(s)}}
 
 
+def opening_minutes(rows: list, start: float, c: dict) -> int:
+    return len({b[0] for b in rows or [] if start <= b[0] < start + 60 * c["first_min"]})
+
+
 def rank(base: dict, bars: dict, start: float, c: dict) -> list:
     """The day's list. bars: {sym: [[minute, o, h, l, c, v], ...]} of today."""
     end = start + 60 * c["first_min"]
@@ -438,7 +442,14 @@ class OpeningVolume:
             if base is None:
                 return
             names = [s for s in base["syms"] if g.stock(s)]
-            rows = rank({"syms": {s: base["syms"][s] for s in names}}, {s: g.bars(s) for s in names}, start, c)
+            bars = {s: g.bars(s) for s in names}
+            # After a late start the opening candles are filled in stock by stock (24 Dec 2026: login 09:25, the last at
+            # 09:56). A list made before that ranks half-filled stocks by volumes that are too small.
+            short = [s for s in names if opening_minutes(bars[s], start, c) < c["min_first_bars"]]
+            if len(short) > c["max_missing_share"] * len(names) and minute < at + 60 * c["wait_for_candles_min"]:
+                self.why = f"waiting for the opening candles of {len(short)} of {len(names)} stocks"
+                return
+            rows = rank({"syms": {s: base["syms"][s] for s in names}}, bars, start, c)
             if not rows:
                 self.why = "no stock has a complete first half hour with unusual volume"
                 return
@@ -459,7 +470,7 @@ class OpeningVolume:
                     break
         for t0, _, r in sorted(due, key=lambda x: x[:2]):
             late = now.timestamp() - (t0 + 60) > c["entry_within_s"]
-            why = self.missed.get(r["sym"], "the app was not running at the break") if late else self._buy(bk, r, state, now)
+            why = self.missed.get(r["sym"], "the break came before the list or the app was ready") if late else self._buy(bk, r, state, now)
             if why is None:
                 g._count(self.id, now, None)
                 continue

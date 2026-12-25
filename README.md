@@ -186,12 +186,26 @@ bought on the break of that range.
   It is there as `day_loss`, off.
 - "Free of loss" is a stop, not a promise: 11 of 40 trades that had sold their first lot ended a little under zero (868 on average).
 
+**On every recorded price** (25 Dec, 22:17: "bas V account ke hisab se check karna"): the two days with a tick recording of the whole
+morning, V alone, its exits looked at at live's own moments (about 105,000 looks a day). Every fill equals the recorded bid or ask.
+
+| Day | One price a minute | Every price |
+|---|---|---|
+| 23 Dec | -34,963 | **-31,949** (4 trades: 3 stops, 1 won) |
+| 24 Dec, as if the login had been before 09:00 | +19,894 | **+20,007** (3 trades, the day booked at 10:16) |
+| 24 Dec as it was, login at 09:25 | | **-26,372** (list ready at 09:57: the two early trades were missed) |
+
+- The two methods agree within about 3,000 a day here. Two days prove nothing about the profit.
+- It found a fault in the account: on 24 Dec the opening candles were filled in stock by stock until 09:56, and at 09:45 the list
+  was made with half-filled stocks (UNITDSPR 4.2x instead of 12.8x). The list now waits for them. The 18 days stay the same to the rupee.
+- PAYTM and MUTHOOTFIN of the part below came out with the same times and prices in this shorter replay and in the whole app.
+
 **In the engine.** 29 recorded minutes of 24 Dec (11:01 to 11:30) with the account switched on: it bought PAYTM and MUTHOOTFIN as the
 rules say; the other accounts' 681 answers, 3 trades and 282 of 284 alerts were the same as without it.
 
 - live/openvol.py, `PartsBook` (a part that is sold is a closed row of its own), the Paper page's list and rules, tests/test_openvol_399.py.
 - A replay part that starts after a restart puts parts sold later back into their trade.
-- 1,541 tests pass (one test of 3.92 could not pass after 21:00 and is corrected). All 3,862 saved Lab rules give the same results with 3.98
+- 1,542 tests pass (one test of 3.92 could not pass after 21:00 and is corrected). All 3,862 saved Lab rules give the same results with 3.98
   and 3.99.
 
 ## 3.98 · The first live day against its replay; a night that ends before the next session (25 Dec 2026)

@@ -456,7 +456,8 @@ uses a different execution clock and never credits this ledger. No language mode
 - *The averages.* `baseline()` reads the last complete recorded days before today (at most 14, at least 4): each stock's
   volume of the first half hour and its day range. Older volumes are put on today's scale after a split or bonus
   (`live/corpact.py`). Made once in the morning on a thread, saved in `data/opening_volume/<source>_<day>.json`.
-- *The list.* At 09:45 `rank()` keeps the 20 stocks with the most volume against their own average. It is stored with its
+- *The list.* At 09:45 `rank()` keeps the 20 stocks with the most volume against their own average. After a late start it
+  waits until the opening candles of 95% of the stocks are filled in (at most 45 minutes); a stock needs 28 of the 30. It is stored with its
   time in the key-value table (`openvol:<source>`), so a restart goes on with the same list.
 - *The buy.* `OpeningVolume.flush()` runs once a minute from the engine's loop, next to GPT's. A finished candle past the
   half hour's high (green first candle, call) or low (red, put) buys 4 lots of the ATM option at the ask. No buy with a

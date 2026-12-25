@@ -90,6 +90,23 @@ def test_list_needs_the_first_half_hour_and_ranks_by_unusual_volume(tmp_path):
     assert early.openvol.picks(at("09:40")) is None        # a replay that starts at 09:40 does not know it yet
 
 
+def test_after_a_late_start_the_list_waits_for_the_opening_candles(tmp_path):
+    """24 Dec 2026, login at 09:25: at 09:45 the stocks from P to Z still lacked 09:15-09:24. Their volume and range were
+    too small, and the list was wrong."""
+    m = Market(tmp_path, {"AAA": (2, True, "15:00", 20, 500), "ZZZ": (6, True, "10:00", 20, 500), "GONE": (3, True, "15:00", 20, 500)})
+    full = {s: m.data[s] for s in ("ZZZ", "GONE")}
+    for s in full:
+        m.data[s] = full[s][10:]
+    m.tick("09:45")
+    assert m.v.picks(m.now) is None and m.v.why == "waiting for the opening candles of 2 of 3 stocks" and not m.rows()
+    m.data["ZZZ"] = full["ZZZ"]                            # one stock never gets them
+    m.tick("09:57")
+    assert m.v.picks(m.now) is None
+    m.tick("10:30")
+    assert [(r["sym"], r["ratio"]) for r in m.v.picks(m.now)] == [("ZZZ", 6.0), ("AAA", 2.0)]
+    assert not m.rows() and "came before the list" in m.v._state(m.now)["no"]["ZZZ"][1]
+
+
 def test_buys_four_lots_after_the_break_with_the_stop_at_60_percent(tmp_path):
     m = Market(tmp_path, {"XYZ": (5, True, "09:50", 20, 500)})
     m.tick("09:50")
@@ -121,7 +138,7 @@ def test_no_trade_when_wide_late_poor_or_too_tight(tmp_path):
     (tmp_path / "b").mkdir()
     late = Market(tmp_path / "b", {"XYZ": (5, True, "09:50", 20, 500)})
     late.tick("10:05")
-    assert not late.rows() and "not running" in late.v._state(late.now)["no"]["XYZ"][1]
+    assert not late.rows() and "came before" in late.v._state(late.now)["no"]["XYZ"][1]
 
 
 def test_one_lot_makes_the_rest_free_of_loss_then_two_then_the_last_trails(tmp_path):
