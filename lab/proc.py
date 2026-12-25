@@ -219,13 +219,24 @@ def run(job: str, data_dir, log=print, should_stop=lambda: False, child: bool = 
             lk.release()
 
 
-def lower_priority(nice: int = NICE):
+def in_background(job: str) -> bool:
+    """3.98: does this job run in macOS background mode? Not the ones that must be done before the next session
+    (rules/night_jobs.json, dated): on 24 Dec 2026 the tick replay took 8 hours and the packing 9, the night was not enough."""
+    try:
+        import datetime as _dt
+        r = json.loads((ROOT / "rules" / "night_jobs.json").read_text())
+        return not (r["on"] and job in r["full_speed"] and _dt.date.today().isoformat() >= r["valid_from"])
+    except Exception:
+        return True
+
+
+def lower_priority(nice: int = NICE, background: bool = True):
     """Runs in the child before the job starts. nice 10 everywhere; on a Mac also macOS background mode (2.66.1):
     efficiency cores, throttled disk and network, so a long Lab evening no longer makes the whole Mac lag.
-    Same results, only slower when the Mac is busy."""
+    Same results, only slower: measured on 23 and 24 Dec 2026, packing a day took about 9 times as long."""
     if nice and hasattr(os, "nice"):
         os.nice(nice)
-    if sys.platform == "darwin" and hasattr(os, "setpriority"):
+    if background and sys.platform == "darwin" and hasattr(os, "setpriority"):
         try:
             os.setpriority(getattr(os, "PRIO_DARWIN_PROCESS", 4), 0, getattr(os, "PRIO_DARWIN_BG", 0x1000))
         except Exception:
@@ -242,7 +253,8 @@ def _safe(fn) -> bool:
 def _child(job, data_dir, log, should_stop, nice, kw, pause=None):
     spec = json.dumps({"job": job, "data_dir": str(data_dir), "kw": kw}, default=str)
     env = {**os.environ, "PYTHONWARNINGS": "ignore", "PYTHONUNBUFFERED": "1"}
-    pre = (lambda: lower_priority(nice)) if nice else None
+    slow = in_background(job)                            # read here: the child must not open files before it starts
+    pre = (lambda: lower_priority(nice, slow)) if nice else None
     try:
         p = subprocess.Popen([sys.executable, "-u", "-m", "lab.proc", spec], cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, preexec_fn=pre)

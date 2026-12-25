@@ -1,0 +1,9 @@
+{
+ "about": "3.98 (Mandeep, 25 Dec 2026: 'ab replay ka kya status hai'): which evening jobs run at normal Mac speed. Every Lab job runs in its own process at nice 10; since 2.66.1 also in macOS background mode (efficiency cores, slow disk), so that the Mac stays quick. That made the evening of 24 Dec 2026 last until 10:43 the next morning: tick replay 8 h 3 min, older Replay Lab 67 min, packing 8 h 52 min. full_speed: these jobs keep nice 10 (whatever Mandeep does on the Mac goes first) but leave background mode, because they must be done before the next session; the packing of 23 Dec, started by hand, took 86 minutes for 28 GB. They still stop for market hours like every automatic job (lab/proc.py pause).",
+ "valid_from": "2026-12-25",
+ "on": true,
+ "full_speed": [
+  "replay_lab",
+  "tape_cloud"
+ ]
+}

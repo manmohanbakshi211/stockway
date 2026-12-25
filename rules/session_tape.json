@@ -1,11 +1,12 @@
 {
- "about": "Local shadow recording of received market updates, scanner boundaries and separate paper evidence. Three completed trading sessions remain active. Verify the fourth before local archive rotation. Never uploads or deletes the sole copy.",
+ "about": "Local shadow recording of received market updates, scanner boundaries and separate paper evidence. Three completed trading sessions remain active. Verify the fourth before local archive rotation. Never uploads or deletes the sole copy. queue_events / queue_units: how much may wait for the writer (3.98: 160,000 units were about 40 seconds and ran full on 24 Dec 2026 at 10:32:51, 39 batches lost); audit_share: the part of it the evidence beside the prices may use, so what a replay needs is the last to be skipped.",
  "valid_from": "2026-12-21",
  "on": true,
  "market_detail": true,
  "keep_sessions": 3,
  "reserve_gib": 20,
- "queue_events": 8192,
- "queue_units": 160000,
+ "queue_events": 65536,
+ "queue_units": 800000,
+ "audit_share": 0.7,
  "flush_s": 2
 }

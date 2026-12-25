@@ -107,6 +107,7 @@ class Capture:
         self.lock = threading.Lock()
         self.closing = threading.Event()
         self.seq = self.drops = self.ticks = self.units = 0
+        self.lost, self.said = 0, None                   # 3.98: how many of the drops a replay needs (INPUT); last word on it
         self.received = Counter()
         self.responses = Counter()
         self.detailed = False
@@ -118,12 +119,14 @@ class Capture:
         self.started = time.time()
         self.counts, self.minutes = Counter(), set()
         self.last_context = None
+        self.outside = {}                                # 3.98: which calendar, movers and events are already in the recording
         self.worker = threading.Thread(target=self._run, daemon=True, name="session-tape")
         self.worker.start()
 
     def put(self, kind, data, at=None):
         if self.error or self.closing.is_set():
             return
+        why = None
         try:
             with self.lock:
                 if self.closing.is_set():
@@ -139,14 +142,33 @@ class Capture:
                          1 + sum(len(r) for part in data.values() for r in (part.values() if isinstance(part, dict) else part)) // 8
                          if kind == "filled" else
                          100 if kind in ("depth", "alert") else 1)
-                if self.units + units > self.c["queue_units"]:
-                    self.drops += 1
-                    return
-                self.queue.put_nowait((self.seq, time.time() if at is None else at, kind, data, units))
-                self.units += units
-                self.highwater = max(self.highwater, self.units)
-        except Exception:
+                # 3.98: when the writer is behind, the evidence beside the prices goes first; what a replay needs has all the room
+                share = 1 if kind in INPUT else float(self.c.get("audit_share", .7))
+                if self.units + units > share * self.c["queue_units"] or self.queue.qsize() >= share * self.c["queue_events"]:
+                    why = "the writer was behind"
+                else:
+                    self.queue.put_nowait((self.seq, time.time() if at is None else at, kind, data, units))
+                    self.units += units
+                    self.highwater = max(self.highwater, self.units)
+        except Exception as exc:
+            why = type(exc).__name__
+        if why:
+            self.skip(kind, why)
+
+    def skip(self, kind, why):
+        """3.98: a batch is not in the recording. Said in the log at once and then every 5 minutes: on 24 Dec 2026 39 were missing and
+        nothing told Mandeep before the session's end."""
+        with self.lock:
             self.drops += 1
+            self.lost += kind in INPUT
+            self.last_drop = f"{kind}: {why}"
+            now = time.monotonic()
+            say = self.said is None or now - self.said >= 300
+            if say:
+                self.said = now
+        if say:
+            self.log(f"Session recording: {self.drops} batch(es) not recorded so far, {self.lost} of them needed by the replay "
+                     f"(last: {self.last_drop}).")
 
     def close(self, complete=False):
         detail.detach(self)
@@ -158,7 +180,7 @@ class Capture:
             self.log("Session recording still flushing. Archive will wait.")
 
     def status(self):
-        return dict(day=self.day, events=self.seq, dropped=self.drops, ticks=self.ticks,
+        return dict(day=self.day, events=self.seq, dropped=self.drops, dropped_inputs=self.lost, ticks=self.ticks,
                     backlog=self.queue.qsize(), peak_units=self.highwater,
                     sources=dict(self.received), error=self.error, last_drop=self.last_drop, recovered=self.recovered)
 
@@ -244,6 +266,7 @@ class Capture:
                     kind, line, counts = encoded
                 except Exception as exc:
                     self.drops += 1
+                    self.lost += kind in INPUT
                     self.last_drop = f"{kind} #{seq} ({type(exc).__name__})"
                     if self.drops == 1 or self.drops % 100 == 0:
                         self.log(f"Session recording skipped {self.last_drop}. Continuing with incomplete evidence.")
@@ -311,6 +334,7 @@ def emit(owner, kind, obj, at=None):
         t.put(kind, obj, at)
     except Exception:
         t.drops += 1
+        t.lost = getattr(t, "lost", 0) + (kind in INPUT)
 
 
 def summary(engine, day):
@@ -380,6 +404,22 @@ def alert_step(a: dict) -> str:
     return f"alert:{a.get('sym')}:{a.get('kind')}:{a.get('direction')}"
 
 
+# 3.98: what the app reads beside the prices, and a replay had no source for (24 Dec 2026: the conviction of the same alert
+# was up to 22 points apart). Each is a new object whenever it changed.
+OUTSIDE = {"calendar": lambda e: getattr(getattr(e, "world", None), "calendar", None),
+           "movers": lambda e: getattr(getattr(e, "dhan_intel", None), "movers", None) or None,
+           "events": lambda e: getattr(getattr(e, "events", None), "items", None)}
+
+
+def _outside(e, name, value):
+    if name == "movers":
+        return {"lists": value, "at": e.dhan_intel.movers_at}
+    if name == "events":                                 # the official news of the last two days, with what the event risk reads
+        return [{k: x.get(k) for k in ("id", "ts", "who", "title", "impact", "syms")} for x in value
+                if (x.get("ts") or 0) > time.time() - 2 * 86400]
+    return value
+
+
 def capture_scan(e, now, ended=False):
     t = getattr(e, "_tape", None)
     if not t or t.error:
@@ -405,12 +445,18 @@ def capture_scan(e, now, ended=False):
         if corr and id(corr) != getattr(t, "corr_id", None):     # 3.96: it was the one fact of the world row not recorded
             t.put("context", {"corr": json.loads(json.dumps(corr, default=str))})
             t.corr_id = id(corr)
+        for name, get in OUTSIDE.items():                # 3.98: facts of the conviction model and of the event risk
+            now_ = get(e)
+            if now_ is not None and id(now_) != t.outside.get(name):
+                t.put("context", {name: json.loads(json.dumps(_outside(e, name, now_), default=str))})
+                t.outside[name] = id(now_)
         t.put("context", {"world": {k: dict(v) for k, v in e.world.rows.items()},
                           "gift": dict(e.gift.row or {}) if e.gift else {}})
         with e.state.lock:
             t.put("scan", {"open": bool(getattr(e, "trading_open", False)), "ended": ended}, now.timestamp())
     except Exception:
         t.drops += 1
+        t.lost = getattr(t, "lost", 0) + 1
 
 
 def market_pulse(e, now):

@@ -928,6 +928,7 @@ class SessionFeed(ScanFeed):
         self.pulse_times = set(json.loads(times.read_text())) if times.is_file() else None
         self.last_seq = 0
         self.waiting = []
+        self.movers = None
         self.fills = self.steps = self.bars = self.stepping = False
         self.ahead, self.marks = collections.deque(), collections.Counter()
         first = next(self.events, None)
@@ -1074,6 +1075,14 @@ class SessionFeed(ScanFeed):
         elif kind == "context":
             if data.get("corr"):                         # 3.96: how Nifty moved with each world market (the alerts' global fact)
                 e.world.corr = data["corr"]
+            if "calendar" in data:                       # 3.98: the three facts of tape.OUTSIDE
+                e.world.calendar = data["calendar"]
+            if "movers" in data:
+                self.movers = data["movers"]
+            if "events" in data and getattr(e, "events", None) is not None:
+                with e.events.lock:
+                    e.events.items = data["events"]
+                e.events._cache.clear()
             if "world" in data:
                 e.world.rows = data["world"]
                 if e.gift:
@@ -1081,6 +1090,16 @@ class SessionFeed(ScanFeed):
             for field, value in data.get("nse", {}).items():
                 if field in tape.CONTEXT:
                     setattr(e.context, field, value)
+
+    def index_depth(self) -> dict:
+        """3.98: the index futures' 200-level books as live's DepthFeed.view gives them (nothing older than 30 s)."""
+        from .dhandepth import stats
+        out = {}
+        for sym in ("NIFTY", "BANKNIFTY"):
+            b = self.books.get((sym, 200))
+            if b:
+                out[sym] = stats(b["bid"], b["ask"]) if self.clock.ts() - b["ts"] <= 30 else None
+        return out
 
     def book_fact(self, sym):
         from .book import cfg

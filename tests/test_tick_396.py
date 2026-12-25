@@ -360,6 +360,90 @@ def test_live_notes_each_step_in_the_recording(tmp_path):
     assert [(k, d) for _, _, k, d in got] == [("step", "NIFTY"), ("step", "alert:M&M:orb:up")] and not cap.drops
 
 
+def test_the_facts_beside_the_prices_are_in_the_recording(tmp_path, monkeypatch):
+    """3.98: on 24 Dec 2026 the same alert had another conviction in the replay (up to 22 points): Dhan's movers, the world's
+    calendar and the official news were not in the recording, and the index order book was there but not read."""
+    import threading
+    from live import dhanintel as DI
+    from live.engine import LiveEngine as E
+    cap = tape.Capture(tmp_path / "live", DAY, print, dict(tape.cfg(), reserve_gib=0))
+    now = dt.datetime.fromtimestamp(m(20), IST)
+    monkeypatch.setattr(tape.time, "time", lambda: now.timestamp())
+    bids, asks = [[100.0, 300, 3], [99.9, 100, 1]], [[100.1, 100, 2], [100.2, 100, 1]]
+    movers = {"price_gainers": ["ABB", "PFC"], "fut_oi_gainers": ["PFC"]}
+    news = [{"id": "a", "ts": m(1), "who": "RBI", "title": "Rate", "impact": "high", "syms": [], "link": "x"},
+            {"id": "b", "ts": m(1) - 5 * 86400, "who": "RBI", "title": "Old", "impact": "high", "syms": []}]
+    live = types.SimpleNamespace(_tape=cap, feed=None, trading_open=True, gift=None, context=types.SimpleNamespace(**{k: None for k in tape.CONTEXT}),
+                                 world=types.SimpleNamespace(corr=None, rows={}, calendar=[{"time": "t", "impact": "High"}]),
+                                 dhan_intel=types.SimpleNamespace(movers=movers, movers_at=float(m(19))), events=types.SimpleNamespace(items=news),
+                                 state=types.SimpleNamespace(lock=threading.RLock()))
+    tape.capture_scan(live, now)
+    tape.capture_scan(live, now)                                           # nothing new: nothing written again
+    live.dhan_intel.movers = {"price_losers": ["ABB"]}
+    tape.capture_scan(live, now)
+    cap.close()
+    got = [(k, d) for _, _, k, d in tape.records(cap.folder / "inputs.swz")]
+    facts = [d for k, d in got if k == "context" and "world" not in d and "nse" not in d]
+    assert [list(d) for d in facts] == [["calendar"], ["movers"], ["events"], ["movers"]] and not cap.drops
+    assert [x["id"] for x in facts[2]["events"]] == ["a"]
+    monkeypatch.undo()
+    rows = [("context", facts[0]), ("context", facts[1]), ("context", facts[2]), ("depth", ["NIFTY", 200, "bid", bids]), ("depth", ["NIFTY", 200, "ask", asks])]
+    e, f = feed_of(tmp_path / "again", [line(1, m(1), "begin", {"fills": True}), *(line(i + 2, m(20), k, d) for i, (k, d) in enumerate(rows)),
+                                        line(9, m(20) + 1, "scan", {"open": True, "ended": False}), line(10, CLOSE + 60, "scan", {"open": False, "ended": True})])
+    e.world, e.events = types.SimpleNamespace(calendar=[]), types.SimpleNamespace(items=[], lock=threading.Lock(), _cache={1: 2})
+    monkeypatch.setattr(DI.time, "time", lambda: f.clock.ts())
+    assert f.advance()
+    assert e.world.calendar == live.world.calendar and [x["id"] for x in e.events.items] == ["a"] and not e.events._cache
+    from live.dhandepth import stats
+    assert f.index_depth() == {"NIFTY": stats(bids, asks)}
+    e.__dict__.update(market={}, metrics={}, _mctx={}, _mctx_at=0.0, thread=None, _vix=lambda: None, dhan_intel=None, depth=None,
+                      context=None, _own_thread=lambda: True)
+    e.news.items, e.world.pressure = [], lambda: {}
+    c = E.market_ctx(e, "PFC")
+    assert c["mover"] == {"rank": 1, "lists": ["fut_oi_gainers", "price_gainers"]} and c["depth"]["NIFTY"]["imb"] == round(200 / 600, 4)
+    assert f.advance() and f.index_depth() == {"NIFTY": None}              # an old book is no book
+    assert DI.rank_in(movers, float(m(19)), "PFC") == {}                   # and old lists are no lists
+
+
+def test_when_the_writer_is_behind_the_replays_inputs_are_kept_and_it_is_said(tmp_path):
+    """3.98: 24 Dec 2026, 10:32:51: 39 batches missing, nothing in the log, and the whole day's replay test lost."""
+    import queue
+    import time
+    said = []
+    cap = tape.Capture(tmp_path, DAY, said.append, dict(tape.cfg(), reserve_gib=0, queue_units=100, queue_events=1000, audit_share=.5))
+    hold = cap.queue.get
+    cap.queue.get = lambda timeout=None: (_ for _ in ()).throw(queue.Empty())      # the writer stands still
+    time.sleep(.4)
+    cap.put("dhan", [{"key": "a", "ltp": 1}] * 60)                          # evidence: more than its half
+    assert (cap.drops, cap.lost) == (1, 0) and "1 batch(es) not recorded so far, 0 of them needed" in said[-1]
+    cap.put("applied", [{"key": "a", "ltp": 1}] * 90)
+    cap.put("applied", [{"key": "a", "ltp": 1}] * 90)
+    assert (cap.drops, cap.lost, len(said)) == (2, 1, 1) and cap.last_drop == "applied: the writer was behind"
+    cap.queue.get = hold
+    cap.close()
+    info = json.loads((cap.folder / "manifest.json").read_text())
+    assert info["dropped"] == 2 and info["dropped_inputs"] == 1
+    part = lambda **k: [{"start": OPEN, "end": CLOSE, "info": k}]
+    assert [PARTS.coverage(part(**k), OPEN, CLOSE)["drops"] for k in ({"dropped": 3}, {"dropped": 3, "dropped_inputs": 0}, {})] == [3, 0, 0]
+
+
+def test_the_jobs_the_next_session_waits_for_run_at_normal_speed(monkeypatch):
+    """3.98: the evening of 24 Dec 2026 ended at 10:43 the next morning; in background mode the packing took 9 times as long."""
+    from lab import proc
+    assert not proc.in_background("replay_lab") and not proc.in_background("tape_cloud")
+    assert proc.in_background("multiverse") and proc.in_background("fusion")
+    seen = []
+    monkeypatch.setattr(proc.sys, "platform", "darwin")
+    monkeypatch.setattr(proc.os, "nice", lambda n: seen.append(("nice", n)), raising=False)
+    monkeypatch.setattr(proc.os, "setpriority", lambda *a: seen.append("background"), raising=False)
+    proc.lower_priority(10, proc.in_background("tape_cloud"))
+    assert seen == [("nice", 10)]
+    proc.lower_priority(10, proc.in_background("multiverse"))
+    assert seen == [("nice", 10), ("nice", 10), "background"]
+    monkeypatch.setattr(proc, "ROOT", proc.ROOT / "nowhere")               # no rules file: as before
+    assert proc.in_background("tape_cloud")
+
+
 def test_a_side_thread_never_changes_what_an_alert_sees(monkeypatch):
     import threading
     from live import engine as EN

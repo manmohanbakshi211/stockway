@@ -3367,14 +3367,20 @@ class LiveEngine:
             v = self._vix() or {}
             ctx = {"nifty": self.metrics.get("NIFTY") or {}, "bank": self.metrics.get("BANKNIFTY") or {},
                    "breadth": mk.get("breadth") or {}, "sectors": secs, "global": gp, "vix_chg": v.get("chg_pct"),
-                   "depth": {k: self.depth.view(k) for k in self.depth.ids} if self.depth else {}}
+                   "depth": self.feed.index_depth() if getattr(self, "_session_worker", False)      # 3.98: from the recording
+                   else {k: self.depth.view(k) for k in self.depth.ids} if self.depth else {}}
             if self._own_thread():                       # 3.96: the next-candle thread moved the 10 seconds at random moments
                 self._mctx_at, self._mctx = now, ctx
         c = dict(ctx)
         c["sector_chg"] = c["sectors"].get(self.context.sector_of(sym)) if self.context else None
         news = [n for n in (self.news.items if self.news else []) if sym in n.get("syms", []) and n.get("ts", 0) > now - 3600]
         c["news_n"] = len(news)
-        c["mover"] = self.dhan_intel.mover_rank(sym) if self.dhan_intel else {}
+        if getattr(self, "_session_worker", False):      # 3.98
+            from .dhanintel import rank_in
+            mv = self.feed.movers
+            c["mover"] = rank_in(mv["lists"], mv["at"], sym) if mv else {}
+        else:
+            c["mover"] = self.dhan_intel.mover_rank(sym) if self.dhan_intel else {}
         c["news_tone"] = sum(n.get("tone") or 0 for n in news) / len(news) if news else 0.0
         return c
 

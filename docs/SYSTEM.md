@@ -9,7 +9,7 @@ For a developer or an AI who has to understand Stockway before touching it. It c
 - the safety rules
 - how to change anything without breaking what works
 
-Updated 24 Dec 2026 for Stockway 3.97. The handover describes the earlier 3.93 snapshot.
+Updated 25 Dec 2026 for Stockway 3.98. The handover describes the earlier 3.93 snapshot.
 
 **Two kinds of content**
 - The chapters are hand-written from the code. When the code and this document disagree, **the code is right**: fix
@@ -551,6 +551,20 @@ seconds while prices come in. That thread now notes each stock it comes to (`bar
 notes; without them the scan is done at once, as in 3.96. An alert whose source is not the market feed (a world move, an event
 ahead, a filing, an insider trade) goes through `LiveEngine._outside_alert`, which writes it into the inputs as `outside`; the
 replay gives it again at that moment, and the accounts' answers to it are the replay's own.
+
+**Facts beside the prices (3.98).** `tape.OUTSIDE` lists what the conviction model and the event risk read that is not a price:
+the world's event calendar, Dhan's market movers, the official news. `capture_scan` writes each as a `context` input when it
+changed; `SessionFeed._apply` puts it where live has it. The index futures' order book was in the recording already
+(`depth`) and is now read (`SessionFeed.index_depth`). A new outside source that an alert reads belongs in `OUTSIDE`.
+
+**When the recorder's writer is behind (3.98).** Events wait in a line of `queue_units` (rules/session_tape.json, about three minutes of a
+busy market). Evidence that no replay reads (`wire`, `dhan`, `analysis`...) may use `audit_share` of it, the inputs all of it. A
+skipped batch is counted (`dropped`, and `dropped_inputs` for what a replay needs: only those cost the day its pass) and said in the log
+at once. Do not copy large files off the Mac while the market is open.
+
+**The night must end before the session (3.98).** Lab jobs run in their own process at nice 10 and, on a Mac, in macOS background mode
+(`lab/proc.py`). Jobs listed in rules/night_jobs.json `full_speed` (`replay_lab`, `tape_cloud`) leave background mode out: it made
+them about nine times slower. A new heavy evening job that the next session waits for belongs in that list.
 
 **Packing and the cloud copy (3.96).** After the replays the job `tape_cloud` (`lab/cloudcopy.py`,
 rules/tape_cloud.json) packs each finished part: `lab/tapepack.py` writes blocks of columns (`.swp`), reads
@@ -1209,6 +1223,7 @@ in git and let `Start Radar.command` pull.
 | `rules/multiverse.json` | 2026-11-11 | 2.58 Multiverse (Mandeep, 11 Nov 2026: 'saari possibilities simultaneously test karke best path ... |
 | `rules/nazar.json` | - | - |
 | `rules/newsreact.json` | 2024-09-01 | - |
+| `rules/night_jobs.json` | 2026-12-25 | 3.98 (Mandeep, 25 Dec 2026: 'ab replay ka kya status hai'): which evening jobs run at normal Mac speed. |
 | `rules/open_facts.json` | 2026-11-04 | 3.63 opening facts (live/openfacts.py; Mandeep, 13 Dec 2026: 'apne abhi ke last results ke suggestions banao'; claude/reels_1213.md third batch). |
 | `rules/opengap.json` | 2026-12-03 | 3.28 opening gap estimate (live/opengap.py, gun). |
 | `rules/opening_drive.json` | - | 3.25 Opening drive (gap and go), a read in the Market read card and a strategy file for the Lab (rules/strategy_files/opening_drive.json). |

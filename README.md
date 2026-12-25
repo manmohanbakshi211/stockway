@@ -160,6 +160,40 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 3.98 · The first live day against its replay; a night that ends before the next session (25 Dec 2026)
+
+**24 Dec 2026, the first live day recorded by 3.96, replayed on the Mac the same night** (three parts, 09:25 to the close):
+
+| | Live | The same in the replay |
+|---|---|---|
+| Alerts, from the sixth minute after a restart | 3,128 | 3,119 (99.7%), 3,115 of them in the same second |
+| With the same option | 2,688 | 2,688 |
+| A / F trades | 11 | 11, net -Rs 30,183 on both sides |
+| Trades open at a restart | 2 | 2, sold at the same time and price |
+| The accounts' answers | 8,343 | 8,331 (99.9%) |
+
+The older nightly method gave 0 of 11 trades that same night. The day is no PASS because of its recording: the Upstox login came at 09:25
+(96.98% of the session, the bar is 99%) and 39 batches are missing. Six of the nine missing alerts came from outside the feed
+(filings, world events), which 3.97 records.
+
+**The conviction of the same alert was not the same.** 24 Dec, 09:25 to 10:31: 53 of 611 equal, up to 22 points apart; no trade changed.
+Three facts it reads were not in the recording: Dhan's market movers, the world's event calendar and the official news. The
+index futures' order book was there and not read. All are recorded and read now (`tape.OUTSIDE`). With that morning's lists put into a
+copy of the recording: 497 of 611 convictions equal, 1,430 of 1,431 answers the same, and in each of the 138 graded alerts whose facts are
+all equal the conviction is equal too. What was left came from that copy (mover lists of 20 names instead of up to 50).
+
+**39 batches were missing at 10:32:51.** The recorder's writer was behind (a 1 GB copy was being taken off the Mac at that moment) and its
+waiting line was full. One missing batch costs the day its pass, and nothing said so. The line now holds about three minutes instead
+of 40 seconds; the evidence beside the prices may use 70% of it, so what a replay needs is skipped last; only that counts against
+the replay; and the log says it at once.
+
+**The evening of 24 Dec ended at 10:43 the next morning.** The tick replay took 8 hours and the packing 9, because every Lab job runs in macOS
+background mode. On a day before a session that is too late. The Replay Lab and the packing now run at normal speed
+(rules/night_jobs.json), still at nice 10, so whatever Mandeep does on the Mac goes first. The packing of 23 Dec, started by hand,
+took 86 minutes for 28 GB; in the night 21 GB took 8 h 52 min.
+
+- tests/test_tick_396.py. All 3,862 saved Lab rules give the same results with 3.97 and 3.98.
+
 ## 3.97 · The replay test, longer and stricter; the upload on a slow line; NSE holidays of 2027 (24 Dec 2026)
 
 Mandeep, 23 Dec: "toh replay match karo". Until a day is recorded by 3.96 on the Mac, the nearest test is a closed one: the app

@@ -105,7 +105,8 @@ def coverage(parts: list, open_ts: float, close_ts: float) -> dict:
         gaps.append([at, close_ts])
     have = sum(b - a for a, b in spans)
     return {"spans": [list(x) for x in spans], "gaps": gaps, "pct": round(100 * have / (close_ts - open_ts), 2),
-            "drops": sum(int((p["info"] or {}).get("dropped") or 0) for p in parts)}
+            # 3.98: what a replay needs; evidence beside the prices that was skipped changes no replay
+            "drops": sum(int((p["info"] or {}).get("dropped_inputs", (p["info"] or {}).get("dropped")) or 0) for p in parts)}
 
 
 def inside(ts, spans) -> bool:

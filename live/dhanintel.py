@@ -81,6 +81,14 @@ LIST_FIRST, LIST_MAX = 600, 3600      # 3.95: a mover list Dhan answers with "no
 COOL_FIRST, COOL_MAX = 120, 900       # after Dhan says busy (429 / 5xx): rest 2 min, doubling up to 15 min, then try again
 
 
+def rank_in(movers: dict, at: float, sym: str) -> dict:
+    """The symbol's best rank in the lists received at `at` ({} when they are older than 10 minutes)."""
+    if time.time() - at > 600:
+        return {}
+    lists = {k: v.index(sym) + 1 for k, v in movers.items() if sym in v}
+    return {"rank": min(lists.values()), "lists": sorted(lists)} if lists else {"rank": None, "lists": []}
+
+
 class DhanIntel:
     def __init__(self, dhan, cache_dir, log=print):
         self.d, self.cache_dir, self.log = dhan, Path(cache_dir), log
@@ -250,7 +258,4 @@ class DhanIntel:
 
     def mover_rank(self, sym: str) -> dict:
         """Best (lowest) rank of a symbol across the mover lists, and which lists it is in."""
-        if time.time() - self.movers_at > 600:
-            return {}
-        lists = {k: v.index(sym) + 1 for k, v in self.movers.items() if sym in v}
-        return {"rank": min(lists.values()), "lists": sorted(lists)} if lists else {"rank": None, "lists": []}
+        return rank_in(self.movers, self.movers_at, sym)
