@@ -283,6 +283,14 @@ def opengap_view():
                   "pressure": {"implied_pct": pr.get("implied_pct"), "label": pr.get("label")} if pr else None, "rules": c})
 
 
+@router.get("/api/proof")
+def proof_view():
+    """4.00 Proof (lab/proof.py): the written setups, their verdicts, and the first setup's trades by day, sector, index,
+    news and stock. Paper research only."""
+    from lab import proof as PF
+    return clean(PF.view(engine().data_dir))
+
+
 @router.get("/api/replay_lab")
 def replay_lab_view():
     """3.69 Replay Lab (lab/replaylab.py): each recorded day replayed unseen through the whole system, its branches,

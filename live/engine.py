@@ -4939,15 +4939,25 @@ class LiveEngine:
         """3.47 (Mandeep, 11 Dec 2026: "bas live recorded days, jisme barik se barik information analysis ke liye hogi"):
         the research on the app's own recorded days runs every night, whether or not the Lab's option history is on
         this Mac: the Fusion Lab (every alert type x every recorded fact, judged on days it never saw; the AI's new
-        combos on the training days first). Before 3.47 it sat behind the history check and never ran without it."""
+        combos on the training days first). Before 3.47 it sat behind the history check and never ran without it.
+        4.00 (Mandeep, 27 Dec 2026: "set-up kam hon but proven"): then Proof: the few written setups judged on the days
+        after they were written; once a week the AI looks for new ones instead of joining old alerts every evening."""
         try:
-            from lab import fusionlab as _fl35, proc
-            if self.ai.enabled() and (Path(self.data_dir) / _fl35.OUT).exists():
+            from lab import fusionlab as _fl35, proc, proof as _pf40
+            if _pf40.cfg()["ai"].get("fusion_combos", True) and self.ai.enabled() and (Path(self.data_dir) / _fl35.OUT).exists():
                 q35 = _fl35.ask_ideas(self.data_dir, self.ai)
                 log(f"Fusion Lab: the AI proposed {q35.get('queued', 0)} new combos")
             proc.run("fusion", self.data_dir, log=log, pause=self.lab_paused)
         except Exception as e:
             log(f"Fusion Lab failed: {e}")
+        try:
+            from lab import proc as _p40, proof as _pf40b
+            if _pf40b.cfg()["on"]:
+                _p40.run("proof", self.data_dir, log=log, pause=self.lab_paused)
+                if self.ai.enabled() and _pf40b.ask_ideas(self.data_dir, self.ai, log=lambda m: log(f"Proof: {m}"))["new"]:
+                    _p40.run("proof", self.data_dir, log=log, pause=self.lab_paused)
+        except Exception as e:
+            log(f"Proof failed: {e}")
         try:                                             # 3.70: the AI's new stacks from the replayed days, before tonight's
             from lab import replaylab as _rl70           # replays (so those are unseen for them); one call, after a new day
             if self.ai.enabled() and (self.cfg().get("lab") or {}).get("replay_ideas", True):

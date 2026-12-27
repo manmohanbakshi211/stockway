@@ -88,7 +88,7 @@ def test_nightly_runs_the_fusion_lab_without_any_history(tmp_path, monkeypatch):
                                  lab_paused=lambda: False)
     fake._recorded_research = lambda log: LiveEngine._recorded_research(fake, log)
     LiveEngine._nightly_lab(fake)                                               # no data/history at all
-    assert ran == ["fusion", "replay_lab", "tape_cloud"]                        # 3.69: the Replay Lab after it; 3.96: then the packing
+    assert ran == ["fusion", "proof", "replay_lab", "tape_cloud"]               # 3.69: Replay Lab; 3.96: the packing; 4.00: Proof
 
 
 # ---------------------------------------------------------------- the daily index-member refresh

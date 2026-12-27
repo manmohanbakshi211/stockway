@@ -160,6 +160,35 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.00 · Proof: few setups, each judged only on the days after it was written (27 Dec 2026)
+
+Mandeep, 27 Dec 2026, 23:03: "Chahe set-up kam hon but proven bane har din se hisab se, sectors ke hisab se, index ke hisab se, news ke
+hisab se or Stocks ke hisab se", with the app's Claude looking for new ideas, on the live recorded days only (no 5-year data).
+
+**Why.** The Fusion Lab tried 1.6 million combinations of the app's own alerts and none passed. Those alerts have nothing to filter:
+34,009 of them with a spread under 2% (11 to 24 Dec) made -3.2% of the premium in an hour after costs, no sector was positive, and
+what did well on the days before (a stock, a sector, a side, an alert type, a news state) did no better on the next day.
+
+- **A card** (`rules/proof.json`) is one setup in words the app can run: which stocks, when to buy, under which condition, how to get
+  out. New entries need no code. It is judged on market days from its date on; the days before are shown and never counted.
+- **The trade:** the at-the-money option of the day's own contract list, bought at the ask of the next minute, 1 lot, spread under 2%,
+  sold at the bid (option -30% or 15:15 unless the card says otherwise), every charge taken.
+- **Proven** needs all of: a look after 20, 40 or 60 market days (nothing in between counts), 40 trades, money after costs, still money
+  without its best three trades, better than the same setup without its condition, and luck under 5% after counting every look and
+  every card written so far. **Dropped:** clearly losing after 25 trades, or not proven after 60 days.
+- **How strict that is** (150 made-up runs each, built from the setup's real trades): with no edge 0% were called proven; with 10% a
+  trade 66% within 60 days; with 15% a trade 99%.
+- **First four cards, counted from 28 Dec:** the opening-volume entry of V, and the same with Nifty, its sector, or its own news the same
+  way. Seen before on 11 to 24 Dec, 1 lot: +7.9% (55 trades), +11.4% (35), +14.0% (35), +73% (3 trades: far too few). Leads, not proof.
+- **Claude once a week** looks for at most three new entries with published evidence, with web search and no other tool: no files, no
+  commands. It is sent average results only. Its cards must fit the same grammar and face the same test. It no longer proposes new
+  joins of old alerts every evening (`ai.fusion_combos`); the Fusion Lab itself runs as before.
+- **Checked** against the study of the same days by another script: 54 of 54 trades the same to the paisa, and one trade that script had
+  missed (see the correction under 3.99).
+- Research page, tab Proof: the cards, and the first setup's trades by Nifty, market, sector, news, time, weekday and stock.
+  Nothing trades from it, and account V and its rules are unchanged.
+- lab/proof.py, tests/test_proof_400.py, self-check `proof`.
+
 ## 3.99 · V · Opening Volume: a paper account that sells its four lots in parts (25 Dec 2026)
 
 Mandeep, 25 Dec 2026, 20:26: at least 4 lots; the most a trade may lose is 60% of the profit it aims at; sell 1 lot when the rest can no
@@ -172,19 +201,25 @@ bought on the break of that range.
 
 | | A day | Middle day | Green days | Best day | Worst day |
 |---|---|---|---|---|---|
-| V as built | +Rs 12,641 | +Rs 18,746 | 12 of 18 | +100,679 | -35,099 |
-| Same buys, 4 lots held to 15:15, option stop -30% (research script) | +29,667 | -5,004 | 9 of 18 | +229,266 | -40,689 |
+| V as built | +Rs 9,387 | +Rs 17,613 | 11 of 18 | +100,679 | -39,579 |
+| Same buys, 4 lots held to 15:15, option stop -30% (research script) | about +27,300 | | | +229,266 | about -58,600 |
+
+- **Corrected on 27 Dec 2026** (first written: +12,641 a day, middle day +18,746, 12 green, worst -35,099). On 14 Dec the research script looked
+  for BOSCHLTD's option in the strikes that came after its split and bonus of 23 Dec, found no price and left the trade out. With the option of
+  that day (57000 PE) it was a loss of 33,228, and 14 Dec went from +18,984 to -39,579. Found by lab/proof.py (4.00), which reads the
+  day's own contract list. The live account always uses the list of the day.
+- Luck test by day with the corrected days: 13% (chance alone does as well about once in eight tries).
 
 - Selling in parts and booking Rs 20,000 makes the usual day better and the average smaller: the big days are cut.
 - Not proven. The entry was found on the first 16 of these days, and more than 30 variations were looked at before it. The two days after
   it: -34,963 and +19,894. The booking alone also gives many days near +20,000 on stocks with no edge: the same account on
   ranks 21-60 ended 10 of 18 days green and lost 12,935 a day (worst day -107,427).
-- The research script and the account's code differ by up to a few thousand rupees a day on the same rules (+15,449 against +12,641): one
+- The research script and the account's code differ by up to a few thousand rupees a day on the same rules (+15,449 against +12,641, both without the missing trade): one
   exit a minute earlier changes a day. Prices 0.5% worse on each side gave +16,488, 1% worse +8,329. The true number is that uncertain.
 - The 60% holds for each trade's stop. Prices that jump over a stop broke it on 7 of 82 trades (76% at worst), and it is not a limit for
-  the day: four days lost more than 12,000. A day limit of 12,000 was tried: 6 green days instead of 12, and +4,564 a day.
+  the day: five days lost more than 12,000. A day limit of 12,000 was tried: 6 green days instead of 11, and +4,636 a day.
   It is there as `day_loss`, off.
-- "Free of loss" is a stop, not a promise: 11 of 40 trades that had sold their first lot ended a little under zero (868 on average).
+- "Free of loss" is a stop, not a promise: 12 of 40 trades that had sold their first lot ended a little under zero (824 on average).
 
 **On every recorded price** (25 Dec, 22:17: "bas V account ke hisab se check karna"): the two days with a tick recording of the whole
 morning, V alone, its exits looked at at live's own moments (about 105,000 looks a day). Every fill equals the recorded bid or ask.
@@ -197,7 +232,7 @@ morning, V alone, its exits looked at at live's own moments (about 105,000 looks
 
 - The two methods agree within about 3,000 a day here. Two days prove nothing about the profit.
 - It found a fault in the account: on 24 Dec the opening candles were filled in stock by stock until 09:56, and at 09:45 the list
-  was made with half-filled stocks (UNITDSPR 4.2x instead of 12.8x). The list now waits for them. The 18 days stay the same to the rupee.
+  was made with half-filled stocks (UNITDSPR 4.2x instead of 12.8x). The list now waits for them. That change left the 18 days the same to the rupee.
 - PAYTM and MUTHOOTFIN of the part below came out with the same times and prices in this shorter replay and in the whole app.
 
 **In the engine.** 29 recorded minutes of 24 Dec (11:01 to 11:30) with the account switched on: it bought PAYTM and MUTHOOTFIN as the

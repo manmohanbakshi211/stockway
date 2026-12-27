@@ -1043,3 +1043,16 @@ details.fold > summary { font-weight: 600; color: var(--ink); font-size: 14px; }
 html:not([data-practice="true"]) :is(.practice-only, [data-paper], #ch-buy, #ch-sell, [data-wl="buy"], [data-wl="sell"], .bs [data-bs], label:has(#bs-lots)) { display: none !important; }
 #pp-history { max-width: 100%; }
 #pp-main .toolbar > label { min-width: 0; max-width: 100%; }
+
+/* 4.00 Proof: one row per written setup */
+.proof-list { list-style: none; margin: 0 0 14px; padding: 0; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); }
+.proof-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 28px; padding: 16px 18px; }
+.proof-card + .proof-card { border-top: 1px solid var(--rule); }
+.proof-what h3 { font-size: 15px; font-weight: 650; margin: 0 0 6px; }
+.proof-what p { font-size: 13px; line-height: 1.5; margin: 0 0 4px; }
+.proof-nums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin: 0; }
+.proof-nums dt { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.proof-nums dd { margin: 2px 0 0; }
+.seg.wrap { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 900px) { .proof-card { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .proof-nums { grid-auto-flow: row; gap: 8px; } }

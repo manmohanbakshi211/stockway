@@ -169,6 +169,7 @@ class AI:
 
     Only market data and public headlines are ever sent. With the Pro plan, Claude Code runs with every tool switched
     off (it cannot read files, run commands or browse), in an empty folder, as a plain question-and-answer.
+    One job, the weekly search for new setups (4.00, lab/proof.py), gets the WebSearch tool and nothing else.
     Pro usage is shared with your Claude chats, so automatic notes are capped separately from questions you ask.
     """
 
@@ -227,13 +228,18 @@ class AI:
         return {"tier": tier, "model": model, "effort": spec.get("effort"), "timeout": spec.get("timeout"),
                 "budget": spec.get("budget_per_day"), "api_model": spec.get("api_model"), "fallback": fb}
 
-    def ask(self, prompt: str, max_tokens=400, auto=True, budget: tuple | None = None, task: str | None = None) -> str | None:
+    def ask(self, prompt: str, max_tokens=400, auto=True, budget: tuple | None = None, task: str | None = None,
+            web: bool = False) -> str | None:
         """auto=True for notes the app writes by itself; False when you clicked or asked. budget=(name, per day): a
         feature with its own daily allowance (2.40), counted apart from the other automatic notes (still in the total).
-        task (2.62): the job's name; the router picks its model, effort and allowance (rules/ai_models.json)."""
+        task (2.62): the job's name; the router picks its model, effort and allowance (rules/ai_models.json).
+        web (4.00): with web search, on the Claude plan only; None on the other providers (ask again without it)."""
         if not self.enabled():
             return None
         c = self.cfg()
+        if web and c.get("provider") != "claude_pro":
+            self.last_error = "Web search needs the Claude plan (Claude Code)"
+            return None
         today = dt.date.today()
         if self.day != today:
             self.day, self.used, self.used_auto, self.budgets, self.tasks = today, 0, 0, {}, {}
@@ -250,7 +256,7 @@ class AI:
                 self.last_error = f"The {budget[0].replace('tier:', '')} AI allowance for today is used up"
                 return None
             self.budgets[budget[0]] = self.budgets.get(budget[0], 0) + 1
-            return self._run(prompt, max_tokens, c, pro, rt, task)
+            return self._run(prompt, max_tokens, c, pro, rt, task, web)
         if self.used >= int(c.get("daily_limit") or (80 if pro else 200)):
             self.last_error = "Daily AI limit reached"
             return None
@@ -266,14 +272,14 @@ class AI:
             self.budgets[budget[0]] = self.budgets.get(budget[0], 0) + 1
         else:
             self.used_auto += 1 if auto else 0
-        return self._run(prompt, max_tokens, c, pro, rt, task)
+        return self._run(prompt, max_tokens, c, pro, rt, task, web)
 
-    def _run(self, prompt, max_tokens, c, pro, rt, task):
+    def _run(self, prompt, max_tokens, c, pro, rt, task, web=False):
         t0 = time.time()
         used_model = None
         try:
             if pro:
-                text, used_model = self._ask_routed(prompt, c, rt)
+                text, used_model = self._ask_routed(prompt, c, rt, **({"web": True} if web else {}))
             elif c["provider"] == "gemini":
                 model = c.get("model") or "gemini-flash-lite-latest"
                 r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -317,17 +323,17 @@ class AI:
         t["model"] = model or t["model"]
         t["error"] = err
 
-    def _ask_routed(self, prompt: str, c: dict, rt: dict | None) -> tuple:
+    def _ask_routed(self, prompt: str, c: dict, rt: dict | None, **kw) -> tuple:
         """Claude Code with the router's model and effort; a model your plan refuses is skipped (for the day) and the
         next one in the fallback chain is tried. Returns (text, model used)."""
         if not rt:
-            return self._ask_claude_code(prompt, c), (c.get("pro_model") or "default")
+            return self._ask_claude_code(prompt, c, **kw), (c.get("pro_model") or "default")
         fb = rt.get("fallback") or {}
         model = rt.get("model") or ""
         tried = []
         while True:
             try:
-                text = self._ask_claude_code(prompt, c, model=model, effort=rt.get("effort"), timeout=rt.get("timeout"))
+                text = self._ask_claude_code(prompt, c, model=model, effort=rt.get("effort"), timeout=rt.get("timeout"), **kw)
                 return text, (model or "default")
             except ModelUnavailable:
                 tried.append(model)
@@ -340,7 +346,7 @@ class AI:
                 model = nxt
 
     def _ask_claude_code(self, prompt: str, c: dict, model: str | None = None, effort: str | None = None,
-                         timeout: int | None = None) -> str:
+                         timeout: int | None = None, web: bool = False) -> str:
         import os
         import subprocess
         import tempfile
@@ -356,6 +362,9 @@ class AI:
         old = ["--disallowedTools", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch",
                "WebSearch", "Task", "Read", "Glob", "Grep"]                                  # older Claude Code
         attempts = ([core + ["--effort", effort] + safe] if effort else []) + [core + safe, core + old]
+        if web:                                  # 4.00: the search tool and no other; a version without it gives an error
+            only = safe[:-2] + ["--tools", "WebSearch", "--allowedTools", "WebSearch"]
+            attempts, timeout = [core + (["--effort", effort] if effort else []) + only], max(900, int(timeout or 0))
         last = ""
         for cmd in attempts:
             r = subprocess.run(cmd, input=prompt, capture_output=True, text=True,

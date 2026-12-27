@@ -4142,6 +4142,49 @@ async function pageMoves() {
   L.pageTimer = setTimeout(() => state.page === "moves" && pageMoves(), 120000);
 }
 
+/* 4.00 Proof: the few written setups, judged only on the days after they were written (lab/proof.py) */
+async function pageProof() {
+  stopPageTimer();
+  const v = await api("/api/proof"), bar = v.bar || {}, looks = bar.looks || [];
+  const pc = (x) => x == null ? "–" : `<span class="${x > 0 ? "up" : x < 0 ? "down" : ""}">${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}%</span>`;
+  const PILL = { proven: `<span class="pill p-up">proven</span>`, trial: `<span class="pill p-amber">on trial</span>`, dropped: `<span class="pill p-down">dropped</span>` };
+  const order = { proven: 0, trial: 1, dropped: 2 };
+  const rows = (v.cards || []).map((x) => ({ ...x, j: x.verdict || { state: "trial", now: {}, before: {}, market_days: 0, missing: [], next_look: looks[0] } }))
+    .sort((a, b) => order[a.j.state] - order[b.j.state]);
+  const count = (s) => rows.filter((x) => x.j.state === s).length;
+  const result = (s) => !s || !s.trades ? `<span class="muted">no trade yet</span>`
+    : `<b>${pc(s.avg)}</b><br><small class="muted">${s.trades} trades, ${s.days} days, ${s.won}% won<br><span class="nw">${s.rupees < 0 ? "−" : "+"}₹${Math.abs(s.rupees).toLocaleString("en-IN")}</span> with 1 lot each</small>`;
+  const status = (x) => x.j.state === "proven" ? `Proven on ${esc(dayLabel(x.j.on))}`
+    : x.j.state === "dropped" ? `Dropped on ${esc(dayLabel(x.j.on))}: ${esc(x.j.missing.join("; "))}`
+    : `Day ${x.j.market_days}; next look after day ${x.j.next_look || "–"}${x.j.luck_all != null || x.j.market_days >= looks[0] ? `<br>last look: ${esc(x.j.missing.join("; "))}` : ""}`;
+  const row = (x) => `<li class="proof-card"><div class="proof-what"><h3>${esc(x.name)} ${PILL[x.j.state]}</h3>
+      <p>${esc(x.words)}.</p><p class="muted">${esc(x.why || "")}</p>
+      <p class="muted">Written by ${esc(x.by || "")}, counted from ${esc(dayLabel(x.from))}. ${status(x)}${x.source ? `<br>Source: ${esc(x.source)}` : ""}</p></div>
+      <dl class="proof-nums"><div><dt>Since it was written</dt><dd>${result(x.j.now)}</dd></div>${x.j.without ? `<div><dt>Condition not met</dt><dd>${result(x.j.without)}</dd></div>` : ""}<div><dt>Earlier, not counted</dt><dd>${result(x.j.before)}</dd></div></dl></li>`;
+  const g = (v.groups || {})[v.shown] || {};
+  const NAMES = { index: "Nifty", market: "Whole market", sector: "Sector", news: "News", time: "Time of the buy", weekday: "Weekday", stock: "Stock" };
+  const by = L.proofBy && g[L.proofBy] ? L.proofBy : "index";
+  const grp = (g[by] || []).map((r) => `<tr><td>${esc(r.name)}${r.few ? ` <span class="pill">too few</span>` : ""}</td><td class="r">${pc(r.avg)}</td><td class="r">${r.trades}</td><td class="r">${r.days}</td><td class="r">${r.won}%</td></tr>`).join("");
+  const last = (v.ai || {}).last;
+  const aiTxt = !last ? "Not asked yet: the first search runs in the evening, after the first results."
+    : `Last asked ${esc(dayLabel(last.day))}${last.web ? ", with web search" : ""}: ${last.new} new${(last.refused || []).length ? `, ${last.refused.length} refused (${last.refused.map((r) => `${esc(r.name)}: ${esc(r.why)}`).join("; ")})` : ""}${last.why ? `. ${esc(last.why)}` : ""}.`;
+  const firstName = rows.length ? esc(((v.cards || [])[0] || {}).name || "") : "";
+  main.innerHTML = `<div class="toolbar"><div><h1 class="page-title">Proof</h1><p class="lede" style="margin-bottom:0">Few setups. Each is written down first and judged only on the market days after, on real bid and ask with every charge. Nothing trades from here.</p></div></div>
+    <div class="kpis kpi4" style="margin:12px 0"><div class="kpi"><b class="${count("proven") ? "up" : ""}">${count("proven")}</b><span>proven</span></div>
+      <div class="kpi"><b>${count("trial")}</b><span>on trial</span></div><div class="kpi"><b>${count("dropped")}</b><span>dropped</span></div>
+      <div class="kpi"><b>${(v.days || []).length}</b><span>recorded days read</span></div></div>
+    ${v.ok ? "" : `<div class="empty"><h2>Not run yet</h2><p>${esc(v.why || "")}</p></div>`}
+    <ul class="proof-list">${rows.map(row).join("")}</ul>
+    <details class="fold"><summary>What "proven" needs</summary><ul class="plain small"><li>Looked at only after ${looks.join(", ")} market days, so a lucky evening in between does not count.</li><li>At least ${bar.trades} trades, and money made after every charge.</li><li>Still money made without its three best trades.</li><li>Better than the same setup when its condition is not met.</li><li>Luck under ${Math.round(100 * (bar.p || 0))}%, after counting every look and every setup written so far.</li><li>Dropped when it clearly loses, or is not proven after ${looks[looks.length - 1] || "–"} days.</li></ul></details>
+    ${Object.keys(g).length ? `<h2>Where "${firstName}" worked <small class="muted">all recorded days, 1 lot</small></h2>
+    <p class="small muted" style="margin-top:-4px">To look at, not a verdict. A part that looks good here becomes a setup of its own and is judged on new days.</p>
+    <div class="seg wrap" role="group" aria-label="Group by">${Object.keys(NAMES).filter((k) => (g[k] || []).length).map((k) => `<button type="button" data-pb="${k}" class="${k === by ? "on" : ""}" aria-pressed="${k === by}">${NAMES[k]}</button>`).join("")}</div>
+    <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>${NAMES[by]}</th><th class="r">Average a trade</th><th class="r">Trades</th><th class="r">Days</th><th class="r">Won</th></tr></thead><tbody>${grp}</tbody></table></div>` : ""}
+    <h2>New setups from Claude</h2><p class="small">Once a week Claude looks for new entries with published evidence, at most three. ${aiTxt}</p>
+    ${Object.keys(v.left_out || {}).length ? `<p class="note">Days left out: ${Object.entries(v.left_out).map(([d, w]) => `${esc(dayLabel(d))} (${esc(w)})`).join(", ")}.</p>` : ""}`;
+  main.querySelectorAll("[data-pb]").forEach((b) => b.onclick = () => { L.proofBy = b.dataset.pb; pageProof(); });
+}
+
 /* 3.35 Fusion Lab: every combination of what the app knows, tested on every recorded day (lab/fusionlab.py) */
 async function pageFusion() {
   stopPageTimer();
@@ -5290,7 +5333,7 @@ function drawGhanshyam(d, first) {
 
 /* ---------------- register */
 Object.assign(PAGES, { live: pageLive, scanner: pageScanner, sym: pageSym, alerts: pageAlerts, paper: pagePaper, connect: pageConnect,
-  context: pageContext, moves: pageMoves, activity: pageActivity, fusion: pageFusion, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
+  context: pageContext, moves: pageMoves, activity: pageActivity, fusion: pageFusion, proof: pageProof, scorecard: pageScorecard, briefs: pageBriefs, desk: pageDesk, chart: pageChart, world: pageWorld, insiders: pageInsiders,
   timemachine: pageTimeMachine, ask: pageAsk, watchlist: pageWatchlist, lab: pageLab, ghanshyam: pageGhanshyam, strict: pageStrict, quality: pageQuality, scoreboard: pageScoreboard });
 window.addEventListener("hashchange", () => { stopPageTimer(); if (!location.hash.startsWith("#/chart") && CH.chart) { CH.chart.remove(); CH.chart = null; } main.classList.toggle("wide", location.hash.startsWith("#/chart")); });
 pollSnapshot(); evStream();

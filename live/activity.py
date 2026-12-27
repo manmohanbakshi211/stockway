@@ -29,7 +29,7 @@ ROUTE_PAGE = {"live": "live", "pro": "live", "chart": "live", "sym": "live", "le
               "dayread": "market", "grand": "market", "tomorrow": "market", "history": "market", "biggest": "market",
               "drivers": "market", "check": "market",
               "context": "market", "moves": "market", "world": "market", "insiders": "market", "briefs": "market",
-              "lab": "lab", "timemachine": "lab", "fusion": "lab", "replaylab": "lab", "desk": "lab", "ghanshyam": "lab",
+              "lab": "lab", "timemachine": "lab", "fusion": "lab", "proof": "lab", "replaylab": "lab", "desk": "lab", "ghanshyam": "lab",
               "scoreboard": "results", "calendar": "results", "board": "results",
               "strict": "results", "quality": "results", "scorecard": "results",
               "system": "system", "connect": "system", "data": "system", "activity": "system"}
@@ -43,6 +43,8 @@ JOBS = {
     "expmove": ("market", "Expected move today (model)", "size of the index's day from pre-open facts", "expmove.json"),
     "newsreact": ("market", "News reaction book", "NSE announcements x price and options", "newsreact.json"),
     "fusion": ("lab", "Fusion Lab", "every combination on every recorded day; the AI's ideas", "fusion.json"),
+    "proof": ("lab", "Proof", "the few written setups, judged on the days after they were written; new ones from the AI once "
+              "a week", "proof.json"),                                                               # 4.00
     "daytype": ("lab", "Day-type forecaster", "trend / range / quiet day at 09:45", "daytype.json"),
     "disha": ("lab", "Disha direction read", "will the index close above here", "disha.json"),
     "disha_data": ("lab", "Disha data sources", "participant OI, global markets, bhavcopy", None),

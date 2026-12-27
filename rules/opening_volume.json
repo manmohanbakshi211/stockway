@@ -42,6 +42,6 @@
   "min_stop_pct": "a stop closer than this is inside the option's ordinary jitter: the trade is skipped",
   "free_at_pct": "1 lot is sold once the option is this much above the entry; the stop of the other lots then moves to the price where the whole trade ends at zero after charges",
   "slow_share": "momentum has slowed when the stock's last slow_minutes minutes gained no more than this share of its best such stretch since the entry",
-  "day_loss": "optional: close everything and stop for the day at this loss (rupees). null = off. On the 18 days a limit of 12,000 took the average from 12,641 to 4,564 and left 6 green days instead of 12"
+  "day_loss": "optional: close everything and stop for the day at this loss (rupees). null = off. On the 18 days a limit of 12,000 took the average from 9,387 to 4,636 and left 6 green days instead of 11 (corrected 27 Dec 2026)"
  }
 }

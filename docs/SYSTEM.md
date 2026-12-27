@@ -697,10 +697,23 @@ decision logs. Older scores are labelled and stay as originally recorded.
 | Replay | a recorded day through the same scanner (`source="replay"`): no Telegram, no AI calls, never touches the real paper book or models | `live/replay.py`, `live/practice.py` `PRACTICE` |
 | Replay Lab | replays recorded days in bulk and compares with the live trades (fidelity) | `lab/replaylab.py`, `rules/replay_lab.json` |
 | Simulator | a made-up day (`source="sim"`) | `live/sim.py` |
+| Proof (4.00) | few written setups ("cards"), each judged only on the market days after it was written, on fixed days (20, 40, 60), with the luck test multiplied by looks and cards; see below | `lab/proof.py`, `rules/proof.json`, Research page |
 | Time Machine, Fusion Lab, Strategy desk, Ghanshyam | interactive research pages | `live/timemachine.py`, `lab/fusions.py`, ... |
 | Day reads | day type, Disha (direction), Day Router, MindGame, Multiverse, expected move, opening gap | `lab/daytype.py`, `live/router.py`, `live/mindgame.py`, ... |
 | Smart chart lines | levels graded by how price reacted (the line book) | `lab/levelbook.py`, `live/linegrade.py`, `live/linesmith.py` |
 | Daily radar | Bank Nifty big-move-day model (yfinance daily data). **Frozen**: no model until enough recorded days | `radar/` |
+
+**Proof.** (4.00, Mandeep, 27 Dec 2026: "set-up kam hon but proven") `lab/proof.py`, every night after the Fusion Lab (`_recorded_research`).
+- *A card* = `setup` (`at`, `rank`, `top`, `side`, `go`, `until`, optional `exit`) + `when` (up to three conditions on `FACTS`) + `from`.
+  A new entry is a new card in `rules/proof.json`, no code. A card outside the grammar is left out, the rest go on.
+- *A day* (`Day`) is read from the recordings: 1-minute candles, the day's own contract list, the option quotes of each minute, news and
+  sectors. Facts at the minute of the buy use only what was known by then. A day without a whole recording is left out with its reason
+  and tried again the next night. Each setup's trades of a day are kept in `data/proof/<day>/<setup key>.json`.
+- *The verdict* (`judge`) is worked out from the trades each time, day by day, so it does not depend on when the job ran: proven or
+  dropped only on a look day; a clear loser is dropped earlier; once given it does not change.
+- *The AI's cards* (`ask_ideas`, once a week, at most three, at most 12 cards on trial): `data/proof/cards.json` holds them with every
+  asking and every refusal. They count from the next market day.
+- Output `data/proof.json` -> `/api/proof` -> Research page, tab Proof. Nothing trades from it.
 
 ---
 
@@ -719,6 +732,7 @@ decision logs. Older scores are labelled and stay as originally recorded.
   - the evening analyst
   - Ask Stockway
   - research reviews and strategy ideas for the Lab
+  - once a week, new setups for Proof. This job alone runs with a tool: `ask(web=True)` gives Claude Code WebSearch and nothing else
 - **No AI answer opens or closes a paper trade.** AI writes notes and ideas; an AI idea for a rule goes through the Lab
   or a shadow trial like any other.
 
@@ -1107,6 +1121,7 @@ in git and let `Start Radar.command` pull.
 | `lab/pattern_study.py` | Every chart pattern (live/patterns.py) replayed on years of 1-minute index history, with what happened next. |
 | `lab/peers.py` | Correlation network (3.31, idea 3 of the 5 Dec plan): which F&O stocks move together, how much each follows Nifty, and on which days a stock breaks away from its group (and whether company news was behind it). |
 | `lab/proc.py` | Heavy Strategy Lab work in its own low-priority process (gun, 2.38). |
+| `lab/proof.py` | 4.00 Proof: few setups, each written down before its test and judged only on the days after. |
 | `lab/reach.py` | How far can it go (3.32): odds that a stock or index travels a given distance within the next hour, and odds that the day's high (or low) is already in, from our own 1-minute history. |
 | `lab/replay_audit.py` | Post-replay diagnostics. The comparison never feeds the scanner or the strategy picker. |
 | `lab/replaylab.py` | 3.69 Replay Lab: every recorded day replayed through the whole system, unseen, with its branches and its pattern (Mandeep, 13 Dec 2026, 13:29: "live day replay ho or jaise pura system analysis se lekar trade tak live mein karna hai vaise ... |
@@ -1258,6 +1273,7 @@ in git and let `Start Radar.command` pull.
 | `rules/pro.json` | 2026-11-25 | Stockway Pro v1 (3.01, Mandeep 24 Nov 2026: option buying only; every input votes together, no separate Ghanshyam / pattern boxes; strong checks; after the close, which check really lined up and worked). |
 | `rules/pro_v2.json` | 2026-11-25 | 3.08 Stockway Pro v2 (Mandeep, 25 Nov 2026: 'okay apne suggestions ke saath V2 banao pura ek sath complete'). |
 | `rules/pro_votes.json` | 2026-11-25 | 3.08 Vote Lab (Mandeep, 25 Nov 2026: the transcripts' best use, everything together). |
+| `rules/proof.json` | 2026-12-28 | 4.00 Proof (lab/proof.py). Mandeep, 27 Dec 2026, 23:03: 'Chahe set-up kam hon but proven bane har din se hisab se, sectors ke hisab se, index ke hisab se, news ke hisab se or Stocks ke hisab se', on the live recorded days only (no 5-year ... |
 | `rules/quotes.json` | 2026-12-17 | 3.76 quote freshness (live/state.py MarketState._quote_age; Mandeep, 16 Dec 2026: AUBANK 960 CE kept its 09:01 bid / ask 21.05 / 21.20 all day while it traded at 16.50, and two accounts bought it at 21.20). |
 | `rules/radar_indices.json` | 2026-11-11 | Daily Radar indices (radar/indices.py, 2.67). |
 | `rules/range_sell.json` | 2026-11-11 | 2.55 range-day sell playbook (Mandeep, 11 Nov 2026: sell only in sideways markets and risk-controlled; 'i think it's not hedging'; then 'yes go for it'). |
@@ -1287,7 +1303,7 @@ in git and let `Start Radar.command` pull.
 ## Appendix C. Every web route (generated)
 
 <!-- BEGIN generated:routes -->
-202 routes.
+203 routes.
 
 | Method | Path | Handler | Note |
 |---|---|---|---|
@@ -1453,6 +1469,7 @@ in git and let `Start Radar.command` pull.
 | POST | `/api/paths/run` | `server.py:paths_run` | - |
 | GET | `/api/performance` | `server.py:performance` | - |
 | GET | `/api/price/{sym}` | `live_api.py:last_price` | Live price, or the last close when the live feed is off (from saved history or Yahoo). |
+| GET | `/api/proof` | `live_api.py:proof_view` | 4.00 Proof (lab/proof.py): the written setups, their verdicts, and the first setup's trades by day, sector, index, news and stock. |
 | GET | `/api/quality` | `live_api.py:quality_view` | 3.19 Alert quality (live/quality.py): the score by alert type, the shadow check (the alerts Telegram sent vs the ones the quality rule would send, graded by ... |
 | GET | `/api/radar/grand` | `server.py:radar_grand` | - |
 | GET | `/api/radar/indices` | `server.py:radar_indices` | - |

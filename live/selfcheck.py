@@ -333,6 +333,21 @@ def static_checks(cfg: dict | None = None) -> list:
                       named or not v["on"], f"{v['lots']} lots, test {v['valid_from']} to {v['test_until']}" if v["on"] else "switched off"))
     except Exception as exc:
         out.append(_c("opening_volume", "Paper account V · Opening Volume", False, f"could not load: {exc}"))
+    try:                                                   # 4.00: Proof (lab/proof.py)
+        import inspect as _in40
+        from lab import proc as _pr40, proof as _pf40
+        from . import engine as _en40
+        c40 = _pf40.cfg()
+        bad40 = [x.get("id") for x in c40["cards"] if _pf40.valid_setup(x.get("setup")) or _pf40.valid_when(x.get("when") or [])]
+        src40, e40 = _in40.getsource(_pf40), _in40.getsource(_en40.LiveEngine._recorded_research)
+        out.append(_c("proof", "Proof: written setups judged only on the days after them, on fixed days; reads recordings, trades nothing",
+                      not bad40 and "proof" in _pr40.JOBS and '_p40.run("proof"' in e40 and not any(
+                          w in src40 for w in ("requests.", "place_" + "order", "sqlite", ".considertrade(")),
+                      ("broken cards: " + ", ".join(map(str, bad40))) if bad40 else
+                      f"{len(c40['cards'])} written cards, looked at after {', '.join(map(str, c40['bar']['looks']))} market days; the AI adds at "
+                      f"most {c40['ai']['cards']} every {c40['ai']['every_days']} days (web search only)"))
+    except Exception as exc:
+        out.append(_c("proof", "Proof", False, f"could not load: {exc}"))
     from lab import factory
     out.append(_c("lab_one_run", "Strategy Lab: one research round per Lab folder at a time",
                   hasattr(factory, "_RUN_LOCKS"), "a second run waits for the first instead of overwriting it"))

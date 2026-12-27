@@ -1,0 +1,101 @@
+{
+ "about": "4.00 Proof (lab/proof.py). Mandeep, 27 Dec 2026, 23:03: 'Chahe set-up kam hon but proven bane har din se hisab se, sectors ke hisab se, index ke hisab se, news ke hisab se or Stocks ke hisab se', on the live recorded days only (no 5-year data). A card is one setup written down before its test: which stocks, when to buy, under which condition, how to get out. It is judged only on market days from its 'from' date on; the days before are shown, never counted. Every night after the close. Nothing trades from here.",
+ "on": true,
+ "valid_from": "2026-12-28",
+ "max_spread_pct": 2.0,
+ "history_days": 14,
+ "min_history_days": 4,
+ "min_day_minutes": 300,
+ "entry_within_min": 3,
+ "exit": {
+  "stop": 30,
+  "target": null,
+  "minutes": null
+ },
+ "exit_hhmm": "15:15",
+ "seen_from": "2026-12-11",
+ "bar": {
+  "looks": [
+   20,
+   40,
+   60
+  ],
+  "trades": 40,
+  "p": 0.05,
+  "losing_after_trades": 25
+ },
+ "max_open_cards": 12,
+ "group_min_trades": 20,
+ "ai": {
+  "on": true,
+  "web": true,
+  "every_days": 7,
+  "cards": 3,
+  "fusion_combos": false
+ },
+ "words": {
+  "bar": "PROVEN, looked at only after each of `looks` market days from the card's date: at least this many trades, money made after every cost, still money made without its best three trades, better than the same setup without the condition, and a luck test under p after multiplying by the looks and by the number of cards written so far. DROPPED: clearly losing after losing_after_trades trades, or not proven at the last look",
+  "ai.web": "the weekly idea job may search the web (Claude Code's WebSearch only: no files, no commands, no page downloads); it is sent average results, never trades, money or account data",
+  "ai.fusion_combos": "false (Mandeep, 27 Dec 2026): the AI no longer proposes new combinations of the same alerts every evening; the Fusion Lab itself still runs"
+ },
+ "cards": [
+  {
+   "id": "ov_all",
+   "name": "Opening volume",
+   "by": "Claude",
+   "from": "2026-12-28",
+   "setup": {"at": 30, "rank": "volume", "top": 20, "side": "with", "go": "break", "until": 330},
+   "when": [],
+   "why": "The entry of account V, one lot, without its day rules. Unusual opening volume marks the stocks that have a reason to move today (Zarattini, Barbon, Aziz 2024 on US stocks).",
+   "before": "18 days to 24 Dec: 108 trades, +9.9% a trade"
+  },
+  {
+   "id": "ov_index",
+   "name": "Opening volume, Nifty the same way",
+   "by": "Mandeep + Claude",
+   "from": "2026-12-28",
+   "setup": {"at": 30, "rank": "volume", "top": 20, "side": "with", "go": "break", "until": 330},
+   "when": [
+    [
+     "nifty",
+     ">",
+     0
+    ]
+   ],
+   "why": "A stock's break holds better when the index has moved the same way since the open.",
+   "before": "18 days to 24 Dec: 73 trades +14.3% a trade, the other 35 +0.7%"
+  },
+  {
+   "id": "ov_sector",
+   "name": "Opening volume, sector the same way",
+   "by": "Mandeep + Claude",
+   "from": "2026-12-28",
+   "setup": {"at": 30, "rank": "volume", "top": 20, "side": "with", "go": "break", "until": 330},
+   "when": [
+    [
+     "sector",
+     ">",
+     60
+    ]
+   ],
+   "why": "More than 60% of the other stocks of its sector have moved the same way: the move is the sector's, not one stock's.",
+   "before": "18 days to 24 Dec: 71 trades +15.3% a trade, the other 37 -0.5%"
+  },
+  {
+   "id": "ov_news",
+   "name": "Opening volume, news the same way",
+   "by": "Mandeep + Claude",
+   "from": "2026-12-28",
+   "setup": {"at": 30, "rank": "volume", "top": 20, "side": "with", "go": "break", "until": 330},
+   "when": [
+    [
+     "news_tone",
+     ">",
+     0
+    ]
+   ],
+   "why": "A headline about the stock before the buy, good for a call or bad for a put: a reason for the volume.",
+   "before": "18 days to 24 Dec: 5 trades +47.6% a trade, the other 103 +8.1%. Far too few"
+  }
+ ]
+}
