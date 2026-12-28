@@ -703,6 +703,15 @@ decision logs. Older scores are labelled and stay as originally recorded.
 | Smart chart lines | levels graded by how price reacted (the line book) | `lab/levelbook.py`, `live/linegrade.py`, `live/linesmith.py` |
 | Daily radar | Bank Nifty big-move-day model (yfinance daily data). **Frozen**: no model until enough recorded days | `radar/` |
 
+**Nazar List for the next session.** (4.01, Mandeep, 28 Dec 2026) `live/nextday.py` with `live/nazar.py`, bullets in `rules/nazar.json` `next`.
+- *Gathering* (`Nazar._gather`, own thread, outside the session): the headline feeds (`data/nextday/headlines.json`), the daily candles
+  (`data/nextday/candles.json`: own recording first, NSE's end-of-day server when it has the day) and the grades.
+- *Names* before the scanner starts: `LiveEngine._names_ready` (public instrument file). Words per company: `rules/names.json`.
+- *Filings*: `Context.poll_filings` asks by date after any pause over 5 minutes; without dates NSE gives only 20.
+- *Score* = chart + headlines + media lists + filings + results. Items carry `next` (score) and `levels`; items of the older sources carry
+  `base`. In the session the names stay as they were (`carried`).
+- *Grade*: `data/nextday/list_<day>.json`, kept 09:08 to 09:15, graded when the day's candles are there. A replay gathers and keeps nothing.
+
 **Proof.** (4.00, Mandeep, 27 Dec 2026: "set-up kam hon but proven") `lab/proof.py`, every night after the Fusion Lab (`_recorded_research`).
 - *A card* = `setup` (`at`, `rank`, `top`, `side`, `go`, `until`, optional `exit`) + `when` (up to three conditions on `FACTS`) + `from`.
   A new entry is a new card in `rules/proof.json`, no code. A card outside the grammar is left out, the rest go on.
@@ -1011,6 +1020,7 @@ in git and let `Start Radar.command` pull.
 | `live/nazar.py` | Nazar list (3.43): one supervised list of indices, stocks and sectors, kept before, during and after the session. |
 | `live/newsradar.py` | News radar (2.64): the fast AI reads every new headline and says what it means, next to the keyword tone. |
 | `live/nextcandle.py` | Next candle from the smaller ones (gun, 2.39): the Fortune chart's shadow candle. |
+| `live/nextday.py` | 4.01 The next session's list: what the last session, the news and the filings say about it (for live/nazar.py). |
 | `live/notify.py` | Telegram alerts, AI explanations / market pulse, and market news from free RSS feeds. |
 | `live/openfacts.py` | 3.63 opening facts on the recorded days (Mandeep, 13 Dec 2026, 06:23: "apne abhi ke last results ke suggestions banao"; the third reel batch, claude/reels_1213.md). |
 | `live/opengap.py` | Opening gap estimate (3.28, gun): before 9:15, where Nifty will open, in points, and what such a gap usually does next. |
@@ -1259,6 +1269,7 @@ in git and let `Start Radar.command` pull.
 | `rules/mindgame.json` | 2026-11-12 | MindGame bullets (2.70). Each bullet is a buyer / seller behaviour from a course or transcript, written as ACTIVITY (Mandeep, 12 Nov 2026: 'points, level ke number nahi, activity kya ho rahi hai ye dekhna hai'). |
 | `rules/mover_shadow.json` | 2026-12-18 | 3.80 mover-timing shadow (live/mover_shadow.py, gun; the two 'list the day's movers earlier' ideas the recorded-day research cleared - data/archive/fable_p2/q12_v2.json). |
 | `rules/multiverse.json` | 2026-11-11 | 2.58 Multiverse (Mandeep, 11 Nov 2026: 'saari possibilities simultaneously test karke best path ... |
+| `rules/names.json` | - | 4.01 The words by which a headline is about an F&O company (live/notify.py symbol_words). |
 | `rules/nazar.json` | - | - |
 | `rules/newsreact.json` | 2024-09-01 | - |
 | `rules/night_jobs.json` | 2026-12-25 | 3.98 (Mandeep, 25 Dec 2026: 'ab replay ka kya status hai'): which evening jobs run at normal Mac speed. |

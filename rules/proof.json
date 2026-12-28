@@ -96,6 +96,16 @@
    ],
    "why": "A headline about the stock before the buy, good for a call or bad for a put: a reason for the volume.",
    "before": "18 days to 24 Dec: 5 trades +47.6% a trade, the other 103 +8.1%. Far too few"
+  },
+  {
+   "id": "nz_break",
+   "name": "Nazar List, break of the first 15 minutes",
+   "by": "Mandeep + Claude",
+   "from": "2026-12-29",
+   "setup": {"at": 15, "rank": "nazar", "top": 25, "side": "with", "go": "break", "until": 330},
+   "when": [],
+   "why": "The stocks picked the evening before by their chart, news and filings move about 1.3 times their usual range; the break of the first 15 minutes says which way.",
+   "before": "The list was not kept before 29 Dec 2026"
   }
  ]
 }

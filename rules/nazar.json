@@ -1,5 +1,5 @@
 {
-  "_note": "Nazar list (live/nazar.py, 3.43): one supervised list of indices, stocks and sectors for the next session, built after the close, refreshed before the open and during the session, with a movement notice when a listed name starts to move. sources: why a name joins the list (w = weight; the list keeps the indices, your watchlist, then the highest scores up to max_stocks). triggers: what counts as a movement during the session (each fires once a day each way unless repeat_min). telegram: which movements reach the phone, at most max_per_hour, a name at most once per cooldown_min; list_at sends the day's list once before the open. Information only: nothing here trades.",
+  "_note": "Nazar list (live/nazar.py, 3.43): one supervised list of indices, stocks and sectors for the next session, built after the close, refreshed before the open and during the session, with a movement notice when a listed name starts to move. sources: why a name joins the list (w = weight; the list keeps the indices, your watchlist, then the highest scores up to max_stocks). triggers: what counts as a movement during the session (each fires once a day each way unless repeat_min). telegram: which movements reach the phone, at most max_per_hour, a name at most once per cooldown_min; list_at sends the day's list once before the open. Information only: nothing here trades. 4.01 next: the list for the next session (live/nextday.py), up to max names on top of max_stocks, ranked by what the last session's chart, the headlines and the filings since the close say; weights tested on 4 Nov to 24 Dec 2026 (5.7 of the day's 20 biggest moves caught by 25 names, chance 2.3).",
   "indices": [
     "NIFTY",
     "BANKNIFTY",
@@ -9,6 +9,39 @@
   ],
   "max_stocks": 15,
   "max_sectors": 4,
+  "next": {
+    "on": true,
+    "max": 25,
+    "chart_always": 10,
+    "days": 24,
+    "min_days": 5,
+    "chart_min": 0.5,
+    "headline_w": 1.0,
+    "headline_max": 3,
+    "list_w": 0.5,
+    "list_max": 2,
+    "filing_w": {
+      "Results": 4
+    },
+    "filing_severity_w": {
+      "1": 1,
+      "2": 2,
+      "3": 2
+    },
+    "results_day_w": 4,
+    "nse": true,
+    "nse_url": "https://mcp.nseindia.in/bhavcopy/cm/mcp",
+    "pace_s": 0.3,
+    "refresh_min": {"closed": 30, "pre": 10},
+    "feeds": {
+      "Stocks to watch (Google News)": "https://news.google.com/rss/search?q=%22stocks+to+watch%22+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+      "Mint companies": "https://www.livemint.com/rss/companies",
+      "Business Standard companies": "https://www.business-standard.com/rss/companies-101.rss",
+      "ET stocks": "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
+      "CNBC-TV18 market": "https://www.cnbctv18.com/commonfeeds/v1/cne/rss/market.xml"
+    },
+    "words": "headline_w: per headline naming the stock between the close and the open (at most headline_max); list_w: per media 'stocks to watch' list it is on (not tested: those lists were not recorded before 28 Dec 2026, so they count little and are graded from now on); filing_severity_w: by how serious the filing's kind is (live/context.py); chart_always: the best charts of the last session keep a place, however many headlines there are; chart_min: a chart score under this is no reason by itself"
+  },
   "rebuild_min": {
     "closed": 15,
     "pre": 5,

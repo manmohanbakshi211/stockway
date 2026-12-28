@@ -1056,3 +1056,5 @@ html:not([data-practice="true"]) :is(.practice-only, [data-paper], #ch-buy, #ch-
 .seg.wrap { flex-wrap: wrap; max-width: 100%; }
 @media (max-width: 900px) { .proof-card { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .proof-nums { grid-auto-flow: row; gap: 8px; } }
+/* 4.01 Nazar List: the last session's levels */
+.nz-item .nz-lv { margin-top: 2px; font-variant-numeric: tabular-nums; }

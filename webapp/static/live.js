@@ -4654,16 +4654,21 @@ function drawNazar(n) {
   const pc = (v) => v == null ? "" : ` <span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${v.toFixed(2)}%</span>`;
   const KIND = { index: "Index", sector: "Sector", stock: "Stock" };
   const item = (v) => `<li class="nz-item"><div><span class="pill">${KIND[v.kind] || v.kind}</span> ${v.kind === "sector" ? `<b>${esc(v.sym)}</b>` : `<a href="#/chart?s=${encodeURIComponent(v.sym)}"><b>${esc(v.sym)}</b></a>`}${pc(v.chg_pct)}${v.last ? ` <span class="pill ${v.last.side === "up" ? "p-up" : v.last.side === "down" ? "p-down" : "p-amber"}" title="${esc(v.last.words)}">moved ${hm(v.last.ts)}</span>` : ""}</div>
-      <small class="muted">${esc((v.reasons || []).map((r) => r.words).join(" · "))}</small></li>`;
+      <small class="muted">${esc((v.reasons || []).map((r) => r.words).join(" · "))}</small>${v.levels ? `<small class="nz-lv">Watch above <b>${fx(v.levels.h)}</b> or below <b>${fx(v.levels.l)}</b> <span class="muted">(${esc(dayLabel(v.levels.day))} high and low)</span></small>` : ""}</li>`;
   const feed = (n.feed || []).slice(0, 30).map((f) => `<tr><td class="nw">${hm(f.ts)}</td><td><span class="pill ${f.side === "up" ? "p-up" : f.side === "down" ? "p-down" : "p-amber"}">${f.side === "up" ? "▲" : f.side === "down" ? "▼" : "●"}</span> <b>${esc(f.sym)}</b> ${esc(f.words)}${f.chg_pct != null ? pc(f.chg_pct) : ""}<br><small class="muted">on the list: ${esc((f.why_listed || []).join(" · "))}</small></td></tr>`).join("");
   const restore = keepFolds(el);
   const nStocks = n.items.filter((v) => v.kind === "stock").length;
+  const x = n.next || {}, rec = x.record, cd = x.candles || {}, bad = Object.keys(x.feed_errors || {});
+  const nxt = `<p class="small" style="margin:6px 0 0">${rec ? `Last ${rec.days} list${rec.days > 1 ? "s" : ""}: <b>${rec.hit}</b> of ${rec.names} names were among the day's 20 biggest moves; ${rec.chance} by chance alone. ${esc(dayLabel(rec.last.day))}: ${rec.last.hit} of ${rec.last.names}${rec.last.missed && rec.last.missed.length ? `, missed ${rec.last.missed.slice(0, 6).map(esc).join(", ")}` : ""}.` : `No list graded yet: today's is kept before the open and graded after the close.`}</p>
+    ${n.phase !== "live" ? `<p class="small muted" style="margin:4px 0 0">Read so far: ${cd.day ? `candles of ${esc(dayLabel(cd.day))} (${cd.src === "NSE" ? "official, from NSE" : "own recording"})` : "no daily candles yet"}, ${x.filings || 0} filings, ${x.headlines || 0} headlines.</p>` : ""}
+    ${cd.error || bad.length ? `<p class="amber small">Not read: ${[cd.error ? `NSE candles (${esc(cd.error)})` : "", ...bad.map(esc)].filter(Boolean).join(", ")}.</p>` : ""}`;
   el.innerHTML = `<section class="panel" style="margin:12px 0">
     <div class="toolbar" style="margin:0"><h2 style="margin:0">👀 Nazar list <small class="muted">${n.for_day ? "for " + esc(n.for_day) : ""}</small></h2>
       <small class="muted">${esc(n.phase_words || "")}${n.telegram ? " · movements also on Telegram (at most a few an hour)" : ""}</small></div>
     ${n.audit_error ? '<p class="amber small">Opening range verification unavailable.</p>' : rangeReview(n.audit)}
     <ul class="plain nz-list">${n.items.map(item).join("") || `<li class="muted">Building…</li>`}</ul>
-    <p class="small muted" style="margin:6px 0 0">${nStocks} stocks, chosen by: results / board meetings, filings since the close, breaks from their peers, expected open gap, in play at 09:20, movers, Focus alerts and your watchlist. It says where a move may come, not which way. Information only.</p>
+    <p class="small muted" style="margin:6px 0 0">${nStocks} stocks. Before the open: the last session's chart (volume, range, 20-day break), news and filings since the close, results and your watchlist. In the session also: in play at 09:20, movers and Focus alerts. It says where a move may come, not which way. Information only.</p>
+    ${nxt}
     ${feed ? `<h3 style="margin:12px 0 4px">Movements ${esc(n.feed_day || "")}</h3><div class="table-wrap"><table><tbody>${feed}</tbody></table></div>` : n.phase === "live" ? `<p class="small muted">No movement in a listed name yet today.</p>` : ""}
   </section>`;
   restore();
@@ -5422,7 +5427,8 @@ async function pageSystem() {
           <tr><td>Telegram</td><td>Alerts and notices on your phone</td><td>–</td><td>Bot token (once)</td></tr>
           <tr><td>Yahoo Finance</td><td>World markets, VIX history</td><td>Free, unofficial</td><td>None</td></tr>
           <tr><td>NSE</td><td>Filings, insider trades, ban list, end-of-day files, corporate actions (splits, bonus, dividends)</td><td>Free</td><td>None</td></tr>
-          <tr><td>NSE MCP (official)</td><td>Backup for corporate actions when NSE's website does not answer (past ex-dates, F&amp;O stocks)</td><td>Free, public, read-only; one stock every 1.5 s; NSE: for educational and research use</td><td>None</td></tr>
+          <tr><td>NSE MCP (official)</td><td>End-of-day candles of the F&amp;O stocks for the next session's Nazar List; backup for corporate actions when NSE's website does not answer</td><td>Free, public, read-only; one request every 0.3 to 1.5 s; NSE: for educational and research use</td><td>None</td></tr>
+          <tr><td>News feeds (ET, Mint, Business Standard, CNBC-TV18, Moneycontrol, Google News)</td><td>Headlines on the news page; between sessions also for the Nazar List, with the media's own "stocks to watch" lists</td><td>Free RSS; for the list every 30 min after the close, every 10 min before the open</td><td>None</td></tr>
           <tr><td>RBI, SEBI, PIB, NSE / BSE circulars</td><td>Official news and orders: event risk on alerts, Telegram for high-impact ones</td><td>Free RSS, read every 2 min in market hours</td><td>None</td></tr>
         </tbody></table></div>
         <p class="small muted" style="margin:6px 0 0">Live prices come only from Upstox; Dhan is never a second price feed, so the two can't disagree in the scanner. Market data only: no orders anywhere.</p></div>

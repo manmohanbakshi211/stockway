@@ -10,10 +10,11 @@ stock ~3x its normal hour; after-close order wins and results gap the next morni
 says why a name is on it, and a movement notice says what happened; neither says buy or sell.
 
 Phases (Indian time, trading days from rules/health.json):
-  closed  after 15:30 and on holidays: the list for the NEXT session (its results and board meetings, filings since the
-          close, names that broke from their peers, the day's hottest and coldest sectors, your watchlist, the indices)
+  closed  after 15:30 and on holidays: the list for the NEXT session (4.01, live/nextday.py: the last session's chart, the
+          headlines and filings since its close; its results and board meetings, names that broke from their peers, the
+          day's hottest and coldest sectors, your watchlist, the indices)
   pre     07:30-09:15: the same plus where each stock should open (GIFT Nifty's gap x the stock's beta)
-  live    09:15-15:30: plus the in-play rank, the movers, Focus alerts; every minute each listed name is checked for a
+  live    09:15-15:30: the names picked before the open stay; plus the in-play rank, the movers, Focus alerts; every minute each listed name is checked for a
           movement (a break of the day's high / low, the opening range or yesterday's high / low, a volume burst, new
           filing, a break from its peers, a high big-move reading; a sector turning hot or cold)
 
@@ -96,9 +97,10 @@ def _filing_ts(s) -> float | None:
 
 
 # ------------------------------------------------------------------ building the list
-def build(e, now: dt.datetime, c: dict | None = None) -> dict:
+def build(e, now: dt.datetime, c: dict | None = None, carry: dict | None = None) -> dict:
     """{key: item} with each name's reasons (source, words, weight); indices always, then your watchlist, then the
-    highest scores up to max_stocks, and the hottest / coldest sectors."""
+    highest scores up to max_stocks, and the hottest / coldest sectors. carry: this session's list so far (4.01): during the
+    session the names chosen before the open stay as they were."""
     c = c or cfg()
     src = c.get("sources") or {}
     ph = phase(now, c)
@@ -119,6 +121,8 @@ def build(e, now: dt.datetime, c: dict | None = None) -> dict:
     uni = getattr(e, "uni", None)
     if uni is not None:
         known |= set(getattr(uni, "underlyings", {}) or {})
+    ix_known = set(known)
+    known |= set(getattr(getattr(e, "context", None), "fo_symbols", None) or ())      # 4.01: also before the scanner starts
     em = {}
     try:
         em = e.expmove_now(now) or {}
@@ -131,7 +135,7 @@ def build(e, now: dt.datetime, c: dict | None = None) -> dict:
         except Exception:
             og = None
     for s in c.get("indices") or []:
-        if known and s not in known:
+        if ix_known and s not in ix_known:
             continue
         x = em.get(s) or {}
         if x.get("pct") is not None:
@@ -229,12 +233,93 @@ def build(e, now: dt.datetime, c: dict | None = None) -> dict:
             word = "hot (most stocks up, above VWAP)" if s["temp"] >= float(sh.get("hot", 80)) else "cold (most stocks down, below VWAP)"
             add(s["sector"], "sector", "sector_heat", f"{word}: {s['chg']:+.1f}% on average, {s['n']} stocks", 0, {"temp": s["temp"]})
 
+    nx = carried(items, carry) if carry and (ph == "live" or getattr(e, "_session_worker", False)) else next_reasons(e, now, day, c, items, known)       # 4.01
+
     keep = {k: v for k, v in items.items() if v["kind"] in ("index", "sector")}
     stocks = sorted((v for v in items.values() if v["kind"] == "stock"),
                     key=lambda v: (-any(r["src"] == "manual" for r in v["reasons"]), -v["score"], v["sym"]))
+    stocks = [v for v in stocks if v["score"] > 0 or any(r["src"] == "manual" for r in v["reasons"])]
     for v in stocks[: int(c.get("max_stocks", 15))]:
-        keep[v["key"]] = v
+        keep[v["key"]] = dict(v, base=True)                       # what the list was until 4.00 (the GPT account asks for it)
+    for v in nx:
+        keep.setdefault(v["key"], v)
     return keep
+
+
+NEXT_SRC = ("chart", "headline", "filing", "results_day")
+
+
+def carried(items: dict, carry: dict) -> list:
+    """The names picked before the open, with the reasons they had then."""
+    out = []
+    for k, old in carry.items():
+        if old.get("kind") != "stock" or not old.get("next"):
+            continue
+        it = items.setdefault(k, dict(key=k, sym=old["sym"], kind="stock", reasons=[], score=0.0))
+        have = {r["src"] for r in it["reasons"]}
+        it["reasons"] += [r for r in old.get("reasons") or [] if r["src"] in NEXT_SRC and r["src"] not in have]
+        it.update(next=old["next"], **({"levels": old["levels"]} if old.get("levels") else {}))
+        out.append(it)
+    return out
+
+
+def next_reasons(e, now: dt.datetime, day: dt.date, c: dict, items: dict, known: set) -> list:
+    """4.01: the names for `day` by what is known before its open (live/nextday.py): adds the reasons, the "next" score and
+    the last session's levels to `items`; returns the best next.max stocks. The other sources keep their own places."""
+    x = c.get("next") or {}
+    if not x.get("on"):
+        return []
+    from . import nextday as ND
+    fo = ND.names(e) or {s for s in known if s not in ND.INDEX}
+    a, z = last_close(day), dt.datetime.combine(day, dt.time(9, 15), IST).timestamp()
+    prev = dt.datetime.fromtimestamp(a, IST).date().isoformat()
+    try:
+        ch = ND.chart(e.data_dir, prev, c)
+    except Exception:
+        ch = {}
+    news = getattr(getattr(e, "news", None), "items", None) or []
+    hl = ND.headlines([*news, *(getattr(e, "next_news", None) or [])], a, z, fo)
+    fil: dict = {}
+    for f in list(getattr(getattr(e, "context", None), "filings", None) or []):
+        ts = _filing_ts(f.get("time"))
+        if f.get("sym") in fo and f.get("label") and ts is not None and a <= ts < z:
+            w = float((x.get("filing_w") or {}).get(f["label"], (x.get("filing_severity_w") or {}).get(str(f.get("severity") or 0), 0)))
+            if w > (fil.get(f["sym"]) or (0,))[0]:
+                fil[f["sym"]] = (w, f, ts)
+    cal = {ev["sym"] for ev in getattr(getattr(e, "context", None), "events_cal", None) or []
+           if ev.get("date") == day.isoformat() and ev.get("results") and ev.get("sym") in fo}
+    out = []
+    for s in sorted({s for s, r in ch.items() if r["score"] >= float(x.get("chart_min", 0.5)) and s in fo} | set(hl) | set(fil) | cal):
+        key = f"stock:{s}"
+        it = items.get(key) or dict(key=key, sym=s, kind="stock", reasons=[], score=0.0)
+        have = {r["src"] for r in it["reasons"]}
+        w = 0.0
+        r = ch.get(s)
+        if r:
+            w += max(0.0, r["score"])
+            it["levels"] = {"day": prev, "h": r["h"], "l": r["l"], "c": r["c"]}
+            if r["score"] >= float(x.get("chart_min", 0.5)):
+                it["reasons"].append({"src": "chart", "words": ND.words(r, prev)})
+        if s in hl:
+            h = hl[s]
+            w += min(h["n"], int(x.get("headline_max", 3))) * float(x.get("headline_w", 1)) \
+                + min(h["lists"], int(x.get("list_max", 2))) * float(x.get("list_w", 0.5))
+            it["reasons"].append({"src": "headline", "words": ND.headline_words(h), "tone": h["tone"]})
+        if s in fil:
+            w += fil[s][0]
+            if "filing" not in have:
+                f = fil[s][1]
+                it["reasons"].append({"src": "filing", "words": f"{f['label']} filed {dt.datetime.fromtimestamp(fil[s][2], IST):%d %b %H:%M}", "seq": f.get("seq")})
+        if s in cal:
+            w += float(x.get("results_day_w", 4))
+        if w > 0:
+            it["next"] = round(w, 3)
+            items.setdefault(key, it)
+            out.append(it)
+    best = sorted(out, key=lambda v: (-ch.get(v["sym"], {}).get("score", 0), v["sym"]))[: int(x.get("chart_always", 0))]
+    first = {v["sym"] for v in best if any(r["src"] == "chart" for r in v["reasons"])}
+    out.sort(key=lambda v: (v["sym"] not in first, -v["next"], v["sym"]))
+    return out[: int(x.get("max", 25))]
 
 
 def day_moves(e) -> dict:
@@ -367,6 +452,56 @@ class Nazar:
                       "sent": st.get("sent") or [], "list_sent": st.get("list_sent"), "feed_day": st.get("feed_day")}
         self._last_check = 0.0
         self._last_bm = 0.0
+        self._next_at = 0.0
+        self._next_news()
+
+    # ---- 4.01: what is gathered between the sessions
+    def _next_file(self) -> Path:
+        return Path(self.e.data_dir) / "nextday" / "headlines.json"
+
+    def _next_news(self, fetch: bool = False, since: float = 0.0):
+        """The headlines since the last close from the list's own feeds (rules/nazar.json next.feeds), kept across
+        restarts. They only make the list: no alert comes from them."""
+        kept = []
+        try:
+            kept = json.loads(self._next_file().read_text())
+        except (OSError, ValueError):
+            pass
+        if fetch:
+            from .notify import News, match_symbols
+            words = getattr(self.e, "words", None) or {}
+            n = News(getattr(self.e, "log", print), (cfg().get("next") or {}).get("feeds") or {})
+            n.seen = {x["title"] for x in kept}
+            kept = [x for x in [*n.fetch({}), *kept] if x["ts"] >= since]
+            for x in kept:
+                if words:
+                    x["syms"] = match_symbols(x["title"], words, 12)
+            self.news_errors = dict(n.errors)
+            self._next_file().parent.mkdir(parents=True, exist_ok=True)
+            self._next_file().write_text(json.dumps(kept[:1500]))
+        self.e.next_news = kept
+
+    def _gather(self, now: dt.datetime, ph: str, c: dict):
+        """Outside the session, every refresh_min: the feeds, the daily candles, and the grade of the lists that are over."""
+        x = c.get("next") or {}
+        every = 60 * float((x.get("refresh_min") or {}).get(ph, 0) or 0)
+        if not x.get("on") or not every or time.time() - self._next_at < every or not getattr(self.e, "words", None):
+            return
+        self._next_at = time.time()
+        from . import nextday as ND
+
+        def run():
+            try:
+                self._next_news(True, last_close(for_day(now)))
+                ND.refresh(self.e.data_dir, now, ND.names(self.e), c, log=getattr(self.e, "log", print))
+                ND.grade(self.e.data_dir, getattr(self.e, "log", print))
+                with self.lock:
+                    self.state["built_at"] = None                       # the list is made again with it at the next look
+            except Exception as ex:
+                getattr(self.e, "log", print)(f"Nazar list, gathering for the next session: {ex}")
+        if getattr(self, "_gathering", None) is None or not self._gathering.is_alive():
+            self._gathering = threading.Thread(target=run, daemon=True, name="nazar-gather")
+            self._gathering.start()
 
     def _save(self):
         try:
@@ -385,7 +520,10 @@ class Nazar:
             due = (self.state.get("for_day") != day or self.state.get("phase") != ph or not self.state.get("built_at")
                    or time.time() - float(self.state["built_at"]) > 60 * float((c.get("rebuild_min") or {}).get(ph, 15)))
         if due:
-            items = build(self.e, now, c)
+            with self.lock:
+                same = self.state.get("for_day") == day
+                carry = {k: v for k, v in (self.state.get("items") or {}).items() if v.get("next")} if same else {}
+            items = build(self.e, now, c, carry)
             with self.lock:
                 old = self.state.get("items") or {}
                 for k, v in items.items():
@@ -393,11 +531,28 @@ class Nazar:
                     v["last"] = (old.get(k) or {}).get("last")
                 self.state.update(items=items, for_day=day, phase=ph, built_at=time.time())
             self._save()
+        own = not getattr(self.e, "_session_worker", False)            # a replay of a recorded day gathers and keeps nothing
+        if own and ph in ("closed", "pre"):
+            self._gather(now, ph, c)
+        if own and (c.get("next") or {}).get("on") and _trading(now.date()) and dt.time(9, 8) <= now.time() < dt.time(9, 15):
+            self._freeze(now)
+        if ph == "pre":
+            self._send_list(now, c)                                 # 4.01: before the open, not in the first minute after it
         if ph == "live":
             self._send_list(now, c)
             if time.time() - self._last_check >= float(c.get("check_s", 60)):
                 self._last_check = time.time()
                 self._movements(now, c)
+
+    def _freeze(self, now: dt.datetime):
+        from . import nextday as ND
+        try:
+            with self.lock:
+                items = {k: dict(v) for k, v in (self.state.get("items") or {}).items()}
+            if ND.freeze(self.e.data_dir, now.date().isoformat(), items):
+                getattr(self.e, "log", print)(f"Nazar list for today kept: {sum(1 for v in items.values() if v.get('next'))} names from the last session, the news and the filings")
+        except Exception as ex:
+            getattr(self.e, "log", print)(f"Nazar list not kept: {ex}")
 
     def _movements(self, now: dt.datetime, c: dict):
         new = []
@@ -544,14 +699,26 @@ class Nazar:
             v.update(chg_pct=m.get("chg_pct"), spot=m.get("spot"), rel_vol=m.get("rel_vol"))
         order = {"index": 0, "sector": 1, "stock": 2}
         ix = {s_: i for i, s_ in enumerate(c.get("indices") or [])}
-        items.sort(key=lambda v: (order.get(v["kind"], 3), ix.get(v["sym"], 99), -v.get("score", 0), v["sym"]))
+        by = "score" if phase(now, c) == "live" else "next"
+        items.sort(key=lambda v: (order.get(v["kind"], 3), ix.get(v["sym"], 99), -(v.get(by) or 0), -v.get("score", 0), v["sym"]))
+        rec, src = None, {}
+        try:
+            from . import nextday as ND
+            rec, src = ND.record(self.e.data_dir), ND.load(self.e.data_dir)
+        except Exception:
+            pass
+        last = max(src.get("days") or {"": 0})
         return {"phase": phase(now, c), "phase_words": PHASE_WORDS.get(phase(now, c)), **st, "items": items, "feed": feed[:100],
+                "next": {"record": rec, "candles": {"day": last or None, "src": (src.get("src") or {}).get(last), "error": src.get("error")},
+                         "headlines": len(getattr(self.e, "next_news", None) or []), "feed_errors": getattr(self, "news_errors", {}),
+                         "filings": len(getattr(getattr(self.e, "context", None), "filings", None) or [])},
                 "telegram": (c.get("telegram") or {}).get("on"), "rules": {k: c.get(k) for k in ("max_stocks", "max_sectors")}}
 
 
-PHASE_WORDS = {"closed": "Market closed: the list for the next session (results, filings since the close, peer breaks, "
-                         "hot and cold sectors, your watchlist)",
-               "pre": "Before the open: the list with where each stock should open (GIFT Nifty x its beta)",
+PHASE_WORDS = {"closed": "Market closed: the list for the next session (the last session's chart, news and filings since the "
+                         "close, results, your watchlist)",
+               "pre": "Before the open: the last session's chart, news and filings since its close, and where each stock should "
+                      "open (GIFT Nifty x its beta)",
                "live": "Session: every listed name checked every minute for a movement"}
 
 

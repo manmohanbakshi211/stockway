@@ -1140,6 +1140,18 @@ def static_checks(cfg: dict | None = None) -> list:
                       "information only"))
     except Exception as e:
         out.append(_c("nazar", "Nazar list", False, f"could not load: {e}"))
+    try:                                                  # 4.01: the next session's part of the list (live/nextday.py)
+        from live import context as _cx01, nazar as _nz01, nextday as _nd01, notify as _nt01
+        x01, sd01 = _nz01.cfg()["next"], inspect.getsource(_nd01)
+        nm01 = _nt01._name_rules()
+        ok01 = (bool(x01.get("on")) and 0 < int(x01["chart_always"]) <= int(x01["max"]) <= 40 and len(nm01) > 50
+                and "histwin.since()" in sd01 and "announcements(frm)" in inspect.getsource(_cx01.Context.poll_filings)
+                and not any(w in sd01 for w in ("place_" + "order", "try_" + "open", "sqlite")))
+        out.append(_c("nazar_next", "Nazar list for the next session: last chart, news, filings; kept before the open, graded after the close (4.01)", ok01,
+                      f"up to {x01['max']} F&O stocks; {len(x01.get('feeds') or {})} headline feeds and NSE's end-of-day server (no login), "
+                      f"filings asked by date after a pause, corrected words for {len(nm01)} company names; information only"))
+    except Exception as e:
+        out.append(_c("nazar_next", "Nazar list for the next session", False, f"could not load: {e}"))
     try:                                                  # 3.47: the 5-year code is cut; research runs on the recorded days
         import importlib.util as _iu47
         from lab import proc as _pr47

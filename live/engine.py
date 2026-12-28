@@ -382,7 +382,10 @@ class LiveEngine:
 
     def _filings_wanted(self):
         now = dt.datetime.now(IST)
-        return self.cfg()["live"].get("filings") and now.weekday() < 5 and dt.time(7, 30) <= now.time() <= dt.time(20, 0)
+        if not self.cfg()["live"].get("filings"):
+            return False
+        # 4.01: every evening, night and weekend too: the next session's list is made from them
+        return 60 if now.weekday() < 5 and dt.time(7, 30) <= now.time() <= dt.time(20, 0) else 900
 
     # ------------------------------------------------------------ control
     def start(self, source: str | None = None) -> dict:
@@ -755,7 +758,7 @@ class LiveEngine:
             self.log(f"Candle scanner off: {e}")
         self.ranker = Ranker(self.data_dir, self.source, self.log)
         if self.source != "sim":
-            self.context.fo_symbols = set(self.uni.underlyings)
+            self.context.set_fo(self.uni.underlyings)
             if not is_practice(self.source):
                 try:                                     # 3.06: corporate actions as soon as the F&O list is known
                     self.context.corp_refresh()          # (its own thread; at most every refresh_hours)
@@ -2027,12 +2030,29 @@ class LiveEngine:
             if self._every("moments_err", 600, clock_time=False):
                 self.log(f"Moment record skipped: {e}")
 
+    def _names_ready(self):
+        """4.01: the F&O names before the scanner has started, from the public instrument file: without them the evening's
+        and the morning's headlines had no stock on them and the filings were not cut to F&O names."""
+        if self.words or self.running or not self._every("names_ready", 600, clock_time=False):
+            return
+        try:
+            from .universe import load
+            uni = load(self.data_dir, log=lambda m: None)
+            self.context.set_fo(uni.underlyings)
+            words = symbol_words(uni)
+            for n in self.news.items:
+                n["syms"] = sorted(set(n.get("syms") or []) | set(match_symbols(n["title"], words)))[:5]
+            self.words = words
+        except Exception as e:
+            self.log(f"F&O names before the start not loaded: {e}")
+
     def _nazar_tick(self, now=None):
         """3.43: the Nazar list (live/nazar.py): built after the close for the next session, refreshed before the open,
         and during the session each listed name is checked for a movement. Never for a practice source."""
         from .practice import PRACTICE
         if self.source in PRACTICE:
             return
+        self._names_ready()
         try:
             if getattr(self, "nazar", None) is None:
                 from .nazar import Nazar
@@ -3176,15 +3196,15 @@ class LiveEngine:
                 syms.append(x)
         for x in sorted((getattr(self, "inplay", None) or {}).items(), key=lambda kv: kv[1]):
             add(x[0])
-        try:
-            for x in ((getattr(self, "nazar", None).state or {}).get("items") or {}) if getattr(self, "nazar", None) else []:
-                add(x)
-        except Exception:
-            pass
         cut = now.timestamp() - float(c["recent_min"]) * 60
         for a in reversed(list(self.alerts_mem)):
             if a.get("ts", 0) >= cut and a.get("direction") in ("up", "down"):
                 add(a.get("sym"))
+        try:                                             # 4.01: by the stock's name (its list key, "stock:X", never matched)
+            for x in list(((getattr(self, "nazar", None).state or {}).get("items") or {}).values()) if getattr(self, "nazar", None) else []:
+                add(x.get("sym"))
+        except Exception:
+            pass
         ex_tok = getattr(self.uni, "ex_tok", None) or {}
         insts = {}
         for sym in syms:

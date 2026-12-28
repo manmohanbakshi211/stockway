@@ -160,6 +160,48 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.01 · Nazar List: made for the next session, from the close on (28 Dec 2026)
+
+Mandeep, 28 Dec 2026, 08:49: "nazar list humein session close hone ke baad se next session ke liye ... vo banti hi nahi ... chart or price
+action agar last session mein bana toh next session mein agar move aa sakta ye bhi dekhna hai". He was right. That morning the list had two
+stocks, ANNU and SIRCA, and neither is in F&O.
+
+**Why it was empty**
+- NSE's filings page gives only its newest 20 filings when it is asked without dates. Christmas and the weekend had hundreds. It is
+  now asked by date after every pause, also at night and on weekends.
+- Headlines read before the scanner started carried no stock names, because the F&O names were loaded only at the start.
+- Some names were wrong: any headline with "bank" was about Bank of India, "oil" about Oil India, "federal" (the US central bank) about
+  Federal Bank. SBI, Dr Reddy's, Sun Pharma, HCL Tech and Bank of Baroda were never recognised. Corrected in `rules/names.json`. **This also
+  corrects the news alerts and the news facts from now on.**
+- The last session's chart was not a reason at all.
+
+**What it does now** (`live/nextday.py`, `rules/nazar.json` "next")
+- After the close it ranks every F&O stock by the last session's volume and range against its own usual, and a 20-day break; adds the
+  headlines and filings since the close, results due, and how many media "stocks to watch" lists a stock is on. Up to 25 names, 10 of them
+  always the best charts. Refreshed every 30 minutes, every 10 before the open.
+- Each name shows the last session's high and low. The list is kept as it stood before 09:15 and graded after the close.
+- Daily candles: the app's own recording, then NSE's official end-of-day file (public server, no login).
+
+**Tested on the recorded days** (28 days, 13 Nov to 23 Dec; 220 stocks; "big" = one of the day's 20 largest ranges against the stock's usual)
+| List | Names a day | Of the day's 20 big moves caught | Chance |
+|---|---|---|---|
+| Chart only | 25 | 4.5 | 2.3 |
+| Chart, news and filings, 10 best charts always in | 25 | 5.7 | 2.3 |
+
+- Both halves of the days agree (23% and 21% of the names, chance 9%). The weights were chosen on the same days, so the grade from
+  29 Dec on is the real test. Media lists were not recorded before; they count little until graded.
+- **Which way** a stock goes is not known: after a big volume or a break it went on the same way in 45% of the cases; the tone of the news
+  was right in 68% of 143 cases but made nothing when each day counts once.
+- Stocks with results: 75% were among the big moves (8 cases).
+
+**Also**
+- Proof has a fifth card: buy the break of the first 15 minutes on Nazar List stocks, counted from 29 Dec.
+- The 20-level order book now really includes the Nazar List (its names never matched); recording only.
+- NSE's live server is 1 to 5 minutes late, so live prices stay with Dhan and Upstox. The app's own daily candles equal NSE's (median
+  difference 0.00% on 4,141 stock days).
+- The GPT account's "is it on the watch list" keeps asking the old list. No account's rules changed.
+- tests/test_nextday_401.py, self-check `nazar_next`.
+
 ## 4.00 · Proof: few setups, each judged only on the days after it was written (27 Dec 2026)
 
 Mandeep, 27 Dec 2026, 23:03: "Chahe set-up kam hon but proven bane har din se hisab se, sectors ke hisab se, index ke hisab se, news ke

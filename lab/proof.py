@@ -37,7 +37,8 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 INDEX = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "SENSEX", "BANKEX", "INDIAVIX")
 RANKS = {"volume": "volume so far against the stock's usual", "move": "move since the open against its usual day range",
          "rel": "move against Nifty's, in its usual day ranges", "gap": "opening gap in its usual day ranges",
-         "range": "range so far in its usual day ranges", "news": "headlines about the stock today"}
+         "range": "range so far in its usual day ranges", "news": "headlines about the stock today",
+         "nazar": "evidence on the Nazar List made before the open (last session's chart, news, filings)"}
 SIDES = {"with": "with the stock's move since the open", "against": "against the stock's move since the open"}
 GO = {"break": "when the range so far breaks", "now": "at once", "pullback": "when it comes back to its average price and turns"}
 FACTS = {"nifty": "Nifty's move since the open, in the trade's direction, %",
@@ -52,7 +53,7 @@ FACTS = {"nifty": "Nifty's move since the open, in the trade's direction, %",
          "used": "the stock's move so far, as a share of its usual day range (1 = all of it)", "gap": "opening gap in the trade's direction, %",
          "minute": "minutes after the open at the buy", "weekday": "1 = Monday ... 5 = Friday",
          "nifty_range": "Nifty's range so far, %", "premium": "the option's price against the stock's, %"}
-VERSION = 1
+VERSION = 2                                             # 2 (4.01): headlines tied to companies by the corrected names
 _C: dict = {}
 
 
@@ -197,10 +198,14 @@ class Day:
         try:
             for r in pd.read_parquet(rec / f"{source}_{day}_news.parquet").itertuples(index=False):
                 m = (float(r.seen or r.ts) - self.start) / 60
-                for s in str(r.syms or "").split(","):
+                for s in _about(self.dir, str(getattr(r, "title", "") or ""), str(getattr(r, "source", "") or ""), str(r.syms or "").split(",")):
                     self.news.setdefault(s.strip(), []).append((m, float(r.tone or 0)))
         except (OSError, AttributeError):
             pass
+        try:                                            # 4.01: the Nazar List kept before that day's open
+            self.nazar = {x["sym"]: float(x["score"]) for x in json.loads((self.dir / "nextday" / f"list_{day}.json").read_text())["list"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            self.nazar = {}
         self.stock = np.array([s not in INDEX and (s, "CE") in self.opt for s in self.syms])
         self.mates = {s: np.array([self.stock[j] and j != i and self.sector.get(t) == self.sector.get(s)
                                    for j, t in enumerate(self.syms)]) for i, s in enumerate(self.syms)
@@ -265,6 +270,22 @@ class Day:
         return {k: (None if v is None or not np.isfinite(v) else round(float(v), 4)) for k, v in f.items()}
 
 
+def _about(data_dir, title: str, source: str, was: list) -> list:
+    """The companies a recorded headline is about, by today's names (rules/names.json): until 4.01 any headline with "bank"
+    was about Bank of India. Dhan's own tags are kept, except for the names that were wrong."""
+    try:
+        from live.notify import _name_rules, match_symbols, symbol_words
+        from live.universe import load
+        k = str(data_dir)
+        if _C.get("names_of") != k:
+            uni = load(data_dir, fetch=False, log=lambda m: None)
+            _C.update(names_of=k, names=symbol_words(uni), fixed=set(_name_rules()))
+        keep = [s.strip() for s in was if s.strip() and s.strip() not in _C["fixed"]] if source.lower().startswith("dhan") else []
+        return sorted(set(match_symbols(title, _C["names"], 12)) | set(keep))
+    except Exception:
+        return [s.strip() for s in was if s.strip()]
+
+
 def _prev_close(d: Day) -> dict:
     """The last recorded close before this day, on today's scale (split / bonus)."""
     import pandas as pd
@@ -298,7 +319,7 @@ def day_list(d: Day, s: dict) -> list:
         ratio = float(d.cv[at - 1, i] / vol)
         by = {"volume": ratio if ratio >= 1 else None, "move": abs(move) / rng, "rel": abs(move - nm) / rng,
               "gap": abs(gap) / rng if gap is not None else None, "range": (d.hi[at - 1, i] / d.lo[at - 1, i] - 1) * 100 / rng,
-              "news": sum(1 for a, _ in d.news.get(sym, []) if a <= at) or None}[s["rank"]]
+              "news": sum(1 for a, _ in d.news.get(sym, []) if a <= at) or None, "nazar": d.nazar.get(sym)}[s["rank"]]
         side = int(move > 0) - int(move < 0)
         if by is None or not np.isfinite(by):
             continue

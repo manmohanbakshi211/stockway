@@ -237,8 +237,11 @@ class NSE:
                         "net": float(r["netValue"])}
         return out
 
-    def announcements(self):
-        return self.api("/api/corporate-announcements?index=equities") or []
+    def announcements(self, frm: dt.date | None = None, to: dt.date | None = None):
+        """The exchange's filings. Without dates NSE answers with its newest 20 only (4.01: that is how a whole evening or
+        weekend of filings was missed); with dates it gives all of those days."""
+        q = f"&from_date={frm:%d-%m-%Y}&to_date={(to or dt.datetime.now(IST).date()):%d-%m-%Y}" if frm else ""
+        return self.api("/api/corporate-announcements?index=equities" + q) or []
 
     def corp_actions(self, frm: dt.date, to: dt.date):
         """3.06: NSE's corporate-actions list (splits, bonus, dividends, rights...) for ex-dates frm..to (raw rows)."""
@@ -449,8 +452,36 @@ class Context:
             self.updated["global"] = time.time()
             self._save_cache()
 
+    def _filings_from(self, now: dt.datetime | None = None) -> dt.date | None:
+        """4.01: from which day to ask, when the last answer is more than 5 minutes old (or there was none): since then, or
+        since the last session's close. None = the newest 20 are enough."""
+        now = now or dt.datetime.now(IST)
+        last = getattr(self, "_filings_ok", None)
+        if last and now.timestamp() - last <= 300:
+            return None
+        try:
+            from .nazar import for_day, last_close
+            close = dt.datetime.fromtimestamp(last_close(for_day(now)), IST).date()
+        except Exception:
+            close = now.date() - dt.timedelta(days=3)
+        return max(close, dt.datetime.fromtimestamp(last, IST).date()) if last else close
+
+    def set_fo(self, symbols):
+        """4.01: the F&O names, also when they arrive after the first filings were read."""
+        self.fo_symbols = set(symbols or ())
+        if not self.fo_symbols:
+            return
+        for x in self.all_filings:
+            x["fo"] = x.get("sym") in self.fo_symbols
+        kept = {x["seq"]: x for x in [*self.all_filings, *self.filings] if x.get("sym") in self.fo_symbols}
+        self.filings = sorted(kept.values(), key=lambda x: str(x["seq"]), reverse=True)[:300]
+
     def poll_filings(self):
-        rows = self._do("filings", self.nse.announcements) or []
+        frm = self._filings_from()
+        rows = self._do("filings", (lambda: self.nse.announcements(frm)) if frm else self.nse.announcements)
+        if rows is not None:
+            self._filings_ok = time.time()
+        rows = rows or []
         new = []
         for r in rows:
             seq = r.get("seq_id")
@@ -465,8 +496,8 @@ class Context:
             new.append(item)
         new.sort(key=lambda x: x["seq"])
         first_load = not self.all_filings
-        self.all_filings = (list(reversed(new)) + self.all_filings)[:400]
-        self.filings = [x for x in self.all_filings if x["fo"]][:150]
+        self.filings = ([x for x in reversed(new) if x["fo"]] + self.filings)[:300]        # 4.01: before the cut below
+        self.all_filings = (list(reversed(new)) + self.all_filings)[:3000 if not self.fo_symbols else 400]
         if self.on_filing and not first_load:
             for x in new:
                 if x["fo"] and x["label"]:
@@ -484,7 +515,8 @@ class Context:
                 if now - t_glob > 300:
                     t_glob = now
                     self.refresh_global()
-                if should_poll_filings() and now - t_fil > 60:
+                gap = should_poll_filings()                # 4.01: seconds between two looks (60 on a weekday, slower at night)
+                if gap and now - t_fil > (60 if gap is True else gap):
                     t_fil = now
                     self.poll_filings()
             except Exception as e:

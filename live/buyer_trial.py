@@ -36,7 +36,8 @@ def capture(e, a, now):
     if nz:
         with nz.lock:
             watched = nz.state.get("for_day") == now.date().isoformat() and any(
-                i.get("sym") == sym for i in nz.state.get("items", {}).values())
+                i.get("sym") == sym and (i.get("base") or not i.get("next"))       # 4.01: the names added for the next
+                for i in nz.state.get("items", {}).values())                      # session don't change this test
     sector = e.context.sector_of(sym) if e.context else None
     trend = daytype.trend_now(daytype.ctx_index(sym), now.timestamp()) or {}
     d["trial_context"] = {"quoted": e.state.fresh_quote(a["option"]["key"]), "watch": watched, "sector": sector, "trend": trend.get("dir"),

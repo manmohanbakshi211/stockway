@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import requests
 
@@ -513,15 +514,33 @@ def tone(title: str) -> int:
     return (p > n) - (n > p)
 
 
-def match_symbols(title: str, symbols: dict) -> list:
-    t = title.lower()
+def _word_in(w: str, title: str, low: str) -> bool:
+    """4.01: a word with a capital letter must stand in the headline exactly so (SAIL, REC, LIC); others in any case."""
+    if w != w.lower():
+        return re.search(r"(?<![A-Za-z])" + re.escape(w) + r"(?![A-Za-z])", title) is not None
+    return re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", low) is not None
+
+
+def match_symbols(title: str, symbols: dict, most: int = 5) -> list:
+    low = title.lower()
     out = []
     for sym, words in symbols.items():
-        for w in words:
-            if w and re.search(r"(?<![a-z])" + re.escape(w.lower()) + r"(?![a-z])", t):
-                out.append(sym)
-                break
-    return out[:5]
+        t, lo = title, low
+        for w in words:                              # 4.01: "!State Bank of India" is not about Bank of India
+            if w.startswith("!") and w[1:].lower() in lo:
+                t = re.sub(re.escape(w[1:]), " ", t, flags=re.I)
+                lo = t.lower()
+        if any(w and not w.startswith("!") and _word_in(w, t, lo) for w in words):
+            out.append(sym)
+    return out[:most]
+
+
+def _name_rules() -> dict:
+    """rules/names.json: the companies whose words from the instrument file are wrong or missing (4.01)."""
+    try:
+        return json.loads((Path(__file__).resolve().parents[1] / "rules" / "names.json").read_text()).get("names") or {}
+    except Exception:
+        return {}
 
 
 GENERIC = {"bharat", "state", "power", "national", "indian", "hindustan", "united", "general", "punjab", "union",
@@ -533,8 +552,11 @@ def symbol_words(universe) -> dict:
     extra = {"NIFTY": ["nifty", "sensex", "market", "stock market", "dalal street"],
              "BANKNIFTY": ["bank nifty", "banking stocks", "psu banks", "rbi"],
              "FINNIFTY": ["fin nifty", "financial stocks"], "MIDCPNIFTY": ["midcap"]}
-    out = {}
+    out, fixed = {}, _name_rules()
     for sym, u in universe.underlyings.items():
+        if sym not in extra and isinstance(fixed.get(sym), list) and fixed[sym]:
+            out[sym] = [str(w) for w in fixed[sym]]
+            continue
         if sym in extra:
             out[sym] = extra[sym]
             continue

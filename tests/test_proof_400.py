@@ -259,4 +259,4 @@ def test_wired_and_paper_only():
     assert "proof" in proc.JOBS and activity.JOBS["proof"][3] == P.OUT and eng.index('"fusion"') < eng.index('_p40.run("proof"') < eng.index('"replay_lab"')
     assert not any(w in src for w in ("requests.", "place_order", "sqlite3", "keyring"))
     assert all(P.valid_setup(x["setup"]) is None and P.valid_when(x["when"]) is None for x in C["cards"])
-    assert {x["from"] for x in C["cards"]} == {"2026-12-28"} and BAR["looks"] == [20, 40, 60]
+    assert {x["from"] for x in C["cards"][:4]} == {"2026-12-28"} and BAR["looks"] == [20, 40, 60]
