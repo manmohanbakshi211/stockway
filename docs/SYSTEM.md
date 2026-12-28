@@ -705,7 +705,8 @@ decision logs. Older scores are labelled and stay as originally recorded.
 
 **Nazar List for the next session.** (4.01, Mandeep, 28 Dec 2026) `live/nextday.py` with `live/nazar.py`, bullets in `rules/nazar.json` `next`.
 - *Gathering* (`Nazar._gather`, own thread, outside the session): the headline feeds (`data/nextday/headlines.json`), the daily candles
-  (`data/nextday/candles.json`: own recording first, NSE's end-of-day server when it has the day) and the grades.
+  (`data/nextday/candles.json`: own recording first, NSE's end-of-day server when it has the day; `checked` refuses a price that
+  is far from the recording or the last close, because that server can give a bond's price) and the grades.
 - *Names* before the scanner starts: `LiveEngine._names_ready` (public instrument file). Words per company: `rules/names.json`.
 - *Filings*: `Context.poll_filings` asks by date after any pause over 5 minutes; without dates NSE gives only 20.
 - *Score* = chart + headlines + media lists + filings + results. Items carry `next` (score) and `levels`; items of the older sources carry

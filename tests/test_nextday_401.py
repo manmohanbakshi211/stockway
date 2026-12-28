@@ -160,9 +160,20 @@ def test_candles_from_the_recording_first_and_the_exchange_when_it_has_them(tmp_
     assert d["src"] == {"2026-12-16": "NSE", "2026-12-17": "recorded", "2026-12-18": "recorded"} and r["last"] == "recorded"
     assert d["days"]["2026-12-18"]["S01"] == [100.0, 101.0, 99.0, 100.5, 3750.0]
     assert asked.count("get_bulk_quote") == 2 and asked.count("get_stock_history") == len(SYMS)       # 50 names at a time
-    late = lambda tool, args: {"quotes": [{"symbol": s, "date": "2026-12-18", "open": 1, "high": 2, "low": 1, "close": 2, "volume": 5} for s in args.get("symbols", [])]}
+    late = lambda tool, args: {"quotes": [{"symbol": s, "date": "2026-12-18", "open": 100, "high": 102, "low": 99, "close": 101, "volume": 3800} for s in args.get("symbols", [])]}
     r = ND.refresh(tmp_path, now, SYMS, c, log=lambda m: None, ask=late, sleep=lambda s: None)
-    assert r["last"] == "NSE" and ND.load(tmp_path)["days"]["2026-12-18"]["S01"] == [1, 2, 1, 2, 5]
+    assert r["last"] == "NSE" and ND.load(tmp_path)["days"]["2026-12-18"]["S01"] == [100, 102, 99, 101, 3800]
+
+
+def test_a_bonds_price_is_not_the_shares(tmp_path):
+    days = {"2026-12-17": {"S01": [100, 101, 99, 100, 10], "S02": [100, 101, 99, 100, 10], "S03": [100, 101, 99, 100, 10]},
+            "2026-12-18": {"S01": [101, 103, 100, 102, 12]}}
+    bond = [29.0, 29.5, 28.8, 29.1, 400]
+    got = ND.checked({"S01": bond, "S02": bond, "S03": [20, 20.4, 19.9, 20.2, 50]}, days, "2026-12-18", [{"sym": "S03", "ex_date": "2026-12-18", "factor": 0.2}])
+    assert got == {"S01": [101, 103, 100, 102, 12], "S03": [20, 20.4, 19.9, 20.2, 50]}          # own recording; left out; a split is fine
+    assert ND.checked({"S01": [101, 103, 100, 102.1, 13]}, days, "2026-12-18", [])["S01"][4] == 13
+    days["2026-12-17"]["S02"][4] = days["2026-12-18"]["S01"][4] = 1e6                             # the block window: right price, no volume
+    assert ND.checked({"S01": [102, 102, 102, 102, 900], "S02": [100, 100, 100, 100, 9e5]}, days, "2026-12-18", []) == {"S01": [101, 103, 100, 102, 1e6]}
 
 
 def test_no_internet_keeps_what_is_there_and_says_so(tmp_path):

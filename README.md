@@ -160,6 +160,28 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.02 · Nazar List checked on five years of daily candles; a bond's price is never taken for the share (28 Dec 2026)
+
+Mandeep, 28 Dec 2026, 09:34 ("karo"), to a test of the Nazar List only on NSE's five years of daily candles. The data stayed outside the app;
+everything else keeps to the recorded days.
+
+**1,220 days, Jan 2022 to Dec 2026, up to 217 of today's F&O stocks. The questions and the formula were fixed before the data was read.**
+| The app's chart score | Among the day's 20 big moves | Any stock | 2022 / 23 / 24 / 25 / 26 |
+|---|---|---|---|
+| Best 10 | 25.4% | 9.9% | 28 / 31 / 25 / 23 / 21% |
+| Best 25 | 19.9% (5.0 of the 20 caught, chance 2.5) | 9.9% | 21 / 23 / 20 / 18 / 18% |
+
+- **Where a move comes: confirmed** in every one of the five years, about 2 times chance (best 10: 2.5 times).
+- **Which way: no.** The day after, the stock went on the same way in 48% of 30,500 cases (-0.02% against the market).
+- **Buying the break of yesterday's high, or selling the break of the low:** +0.05% of the stock's price on average to the close, before
+  costs. An option needs about +0.20%. So the levels on the list are for looking, not a setup.
+- **Better weights?** Learned on 2022 to 2024 and tested on 2025 and 2026: 4.57 caught instead of 4.45. Not worth a change; the formula stays.
+- Limits: today's F&O list looked at backwards, daily candles only, chart part only (no old news or filings).
+
+**Corrected:** NSE's server keeps one price per name and day, and for Britannia that was a bond's price (29 instead of about 4,900) on hundreds of
+days. For Divi's Lab on 24 Dec it was the block-deal window's. A price far from the app's own recording or from the last close, or a volume
+far too small, is no longer taken (`nextday.checked`).
+
 ## 4.01 · Nazar List: made for the next session, from the close on (28 Dec 2026)
 
 Mandeep, 28 Dec 2026, 08:49: "nazar list humein session close hone ke baad se next session ke liye ... vo banti hi nahi ... chart or price

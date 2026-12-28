@@ -25,6 +25,10 @@ liye or bas live recorded days, jisme barik se barik information analysis ke liy
   `lab_cut()`; a Lab job on fewer than lab_min_days recorded days waits and saves nothing (earlier results and trained
   models stay). A new reader or download of history must use histwin too (self-check recorded_days_only).
 
+- **One exception (Mandeep, 28 Dec 2026, 09:34, "karo"):** NSE's five years of daily candles were used once, outside the app, to
+  test the Nazar List's chart score (README 4.02). It is no permission for other research: everything else stays on the
+  recorded days, and the app itself downloads nothing before research_from.
+
 ## 3 Dec 2026: option buying is the priority; the edge must come from buying
 Mandeep: "bhai ye samajh lo ki humein option buying hi priority par rakhna hai or usi mein edge chahiye. bar bar nahi
 bolunga" and "5L pe 15K banana hai roz minimum. kaise banega isi par kaam karna hai". Also (11:21): "don't depend on

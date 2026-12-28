@@ -119,6 +119,27 @@ def _candle(r: dict) -> list | None:
         return None
 
 
+def checked(got: dict, days: dict, day: str, acts: list) -> dict:
+    """4.02: NSE's server keeps one price per name and day, and for a company with listed bonds that can be the bond's (28 Dec
+    2026: Britannia at 29 instead of 4,900 on 577 days) or the block-deal window's (Divi's Lab on 24 Dec 2026). A price far from
+    the app's own recording of the day or from the last close before it, or a volume far too small, is not taken: the own
+    recording stays, or the stock has no candle that day."""
+    from .openvol import _factor
+    own = days.get(day) or {}
+    before = [k for k in sorted(days) if k < day]
+    out = {}
+    for s, r in got.items():
+        if s in own:
+            out[s] = r if abs(r[3] / own[s][3] - 1) <= 0.03 and r[4] >= 0.5 * own[s][4] else own[s]
+            continue
+        k = next((k for k in reversed(before) if days[k].get(s)), None)
+        f = _factor(acts, s, k, day) if k else 1.0
+        if k is None or (abs(r[3] / (days[k][s][3] * f) - 1) <= 0.35 and r[1] > r[2]
+                         and r[4] >= 0.05 * days[k][s][4] / f):        # one single price all day = the block window
+            out[s] = r
+    return {**{s: v for s, v in own.items() if s not in got}, **out}
+
+
 def refresh(data_dir, now: dt.datetime, symbols, c: dict, log=print, ask=None, sleep=time.sleep) -> dict:
     """Bring the candles up to the last finished session. Returns {"days": n, "added": [...], "last": src of the last day}."""
     x = c.get("next") or {}
@@ -147,7 +168,7 @@ def refresh(data_dir, now: dt.datetime, symbols, c: dict, log=print, ask=None, s
         except Exception as e:
             err = str(e)[:120]
         if len(got) >= 0.8 * len(syms):
-            days[last], src[last] = got, "NSE"
+            days[last], src[last] = checked(got, days, last, _actions(data_dir)), "NSE"
             added.append(last)
     miss = [k for k in want if k not in days]
     if x.get("nse", True) and miss and not err and d.get("filled") != now.date().isoformat():
