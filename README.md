@@ -160,6 +160,27 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.04 · The next expiry recorded next to the nearest, before a monthly expiry (30 Dec 2026)
+
+Mandeep, 30 Dec 2026, 01:18 ("okay go ahead"), after ChatGPT's finding that stock options were not tradable on the expiry day.
+
+**Spread of the stocks' at-the-money options, expiry 29 Dec (219 stocks, 09:45 to 14:45, own recording):**
+| Days left | 32 | 18 | 11 | 8 | 7 | 6 | 5 | 1 | 0 |
+|---|---|---|---|---|---|---|---|---|---|
+| Median spread | 1.2% | 1.3% | 1.6% | 1.7% | 2.1% | 2.2% | 2.8% | 4.4% | 21% |
+| Stocks usually under 2% | 185 | 177 | 149 | 141 | 102 | 91 | 54 | 10 | 0 |
+
+Account V had no trade on 28 and 29 Dec for this reason. The next expiry is in no recording, so nobody can say whether it is the better contract
+in the last week.
+
+**Gun** (`live/nextexp.py`): once a minute one Dhan quote call for the at-the-money call and put of both expiries of every F&O stock (about 870
+options, a batch may have 1,000), to `data/nextexp/<day>.parquet`; after the close the comparison in `data/nextexp.json`: the spread in % of the
+option, and the stock's move that pays it (the fair one: the next expiry's option costs more and moves less in %).
+**Bullet** (`rules/next_expiry.json`): from 10 days before the monthly expiry (15 Jan for 25 Jan), one test call at 10:00 on other days, so a fault
+shows before the days that matter.
+
+Record only: no price, alert, account or replay reads it. At most 375 of Dhan's 98,000 calls a day. Shown on System & logins, with its errors.
+
 ## 4.03 · Four faults ChatGPT found; a trade closed by hand no longer fails the replay; the "10 EMA" video tested and not added (30 Dec 2026)
 
 **Four faults from ChatGPT's audit of 28 / 29 Dec, each reproduced first:**

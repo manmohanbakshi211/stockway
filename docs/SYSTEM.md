@@ -126,7 +126,7 @@ Stockway is a personal **Indian F&O (index and stock options) alert and PAPER-tr
 | Upstox feed | `live/feedproc.py` (own **process**) wrapping `live/upstox.py` | Protobuf market-data websocket (`upstox_feed_pb2.py`). |
 | Dhan main feed | `live/dhanmain.py` `DhanMainFeed` (own **process**, 2 websockets) | Binary Live Market Feed; batches packets every 50 ms; renews its token itself. |
 | Kite backup | `live/kite.py` (optional) | Only with Kite keys and a daily Kite login; cross-check / failover (`rules/feeds.json` `failover`). |
-| Dhan extras | `live/book.py`, `dhanchain.py`, `dhancas.py`, `dhanrecord.py`, `dhanintel.py`, `dhanfeed.py` | Own threads / sockets (chapter 4). |
+| Dhan extras | `live/book.py`, `dhanchain.py`, `dhancas.py`, `dhanrecord.py`, `dhanintel.py`, `dhanfeed.py`, `nextexp.py` | Own threads / sockets (chapter 4). |
 | Background worker | `LiveEngine._bg` / `_bg_worker` | Network calls (option chains etc.) off the analysis loop. |
 | Lab jobs | `lab/proc.py` `proc.run(job, ...)` | Low-priority child processes, one Lab run per data folder (a no-clash check enforces it). |
 
@@ -232,6 +232,7 @@ its time budget (`rules/speed.json`).
 | Order book: 200-level (3 rotating stocks + Nifty / Bank Nifty futures) and 20-level (≤ 50 stocks) | Dhan depth websockets | record only, minute rows to `data/book/` | `live/book.py`, `rules/depth.json` |
 | Closing auction (CAS) | Dhan feed | 15:28-15:45 to `data/cas/` | `live/dhancas.py` |
 | Technical / company info / first quotes for Dhan-only options | Dhan Data APIs | every 15 min / weekly / as needed | `live/dhanrecord.py`, `rules/dhan_extra.json` |
+| Nearest and next expiry side by side (every F&O stock's at-the-money call and put) | Dhan `/marketfeed/quote` | **One call a minute from 10 days before the stocks' monthly expiry**, one test call at 10:00 on other days. Record only, to `data/nextexp/`; the day's comparison is in `data/nextexp.json` | `live/nextexp.py`, `rules/next_expiry.json` |
 | News headlines, market movers | Dhan + other sources | rolling | `live/dhanintel.py`, `live/notify.py` `News`, `live/newsradar.py` |
 | Daily history (daily candles, ~400 days) | Upstox REST | at start, cached per day in `kv` | `_load_daily` |
 | World markets, NSE filings / results calendar, official feeds (RBI, SEBI, ...) | Yahoo, NSE, official sites | rolling | `live/world.py`, `live/context.py`, `live/events.py` |
@@ -1025,6 +1026,7 @@ in git and let `Start Radar.command` pull.
 | `live/newsradar.py` | News radar (2.64): the fast AI reads every new headline and says what it means, next to the keyword tone. |
 | `live/nextcandle.py` | Next candle from the smaller ones (gun, 2.39): the Fortune chart's shadow candle. |
 | `live/nextday.py` | 4.01 The next session's list: what the last session, the news and the filings say about it (for live/nazar.py). |
+| `live/nextexp.py` | 4.04 The next expiry, recorded next to the nearest one (gun; rules/next_expiry.json). |
 | `live/notify.py` | Telegram alerts, AI explanations / market pulse, and market news from free RSS feeds. |
 | `live/openfacts.py` | 3.63 opening facts on the recorded days (Mandeep, 13 Dec 2026, 06:23: "apne abhi ke last results ke suggestions banao"; the third reel batch, claude/reels_1213.md). |
 | `live/opengap.py` | Opening gap estimate (3.28, gun): before 9:15, where Nifty will open, in points, and what such a gap usually does next. |
@@ -1276,6 +1278,7 @@ in git and let `Start Radar.command` pull.
 | `rules/names.json` | - | 4.01 The words by which a headline is about an F&O company (live/notify.py symbol_words). |
 | `rules/nazar.json` | - | - |
 | `rules/newsreact.json` | 2024-09-01 | - |
+| `rules/next_expiry.json` | 2026-12-30 | 4.04 (Mandeep, 30 Dec 2026, 01:18: 'okay go ahead'): towards a stock's monthly expiry its options get dear to trade (at-the-money, expiry 29 Dec 2026: 185 of 219 stocks under a 2% spread 32 days before, 102 at 7 days, 54 at 5, 10 at 1, ... |
 | `rules/night_jobs.json` | 2026-12-25 | 3.98 (Mandeep, 25 Dec 2026: 'ab replay ka kya status hai'): which evening jobs run at normal Mac speed. |
 | `rules/open_facts.json` | 2026-11-04 | 3.63 opening facts (live/openfacts.py; Mandeep, 13 Dec 2026: 'apne abhi ke last results ke suggestions banao'; claude/reels_1213.md third batch). |
 | `rules/opengap.json` | 2026-12-03 | 3.28 opening gap estimate (live/opengap.py, gun). |

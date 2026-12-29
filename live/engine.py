@@ -317,6 +317,7 @@ class LiveEngine:
         self.book = None                             # 3.86: Dhan 200-level slots + 20-level list (live/book.py), record only
         self.dhanchain = None                        # 3.87: Dhan option chains -> greeks for Dhan-only options
         self.dhanrec = None                          # 3.89: Dhan technical / company records + first quotes (live/dhanrecord.py)
+        self.nextexp = None                          # 4.04: the next expiry recorded next to the nearest (live/nextexp.py)
         self.dhancas = None                          # 3.89: Dhan CAS Live Feed, the closing auction recorded (live/dhancas.py)
         self.dhan_intel = None                       # Dhan news headlines + market movers (live/dhanintel.py)
         self.ranker = None
@@ -3301,6 +3302,17 @@ class LiveEngine:
             self.log("Dhan: closing auction recorder, technical / company records and first quotes for Dhan-only options on")
         except Exception as e:
             self.log(f"Dhan extras (3.89) not started: {e}")
+        try:                                             # 4.04: its own try: a fault here stops nothing above
+            from lab.dhan import Dhan
+            from lab.dhan_token import latest
+            from . import nextexp as _ne
+            if self.nextexp is None and _ne.cfg()["on"]:
+                cl = Dhan(lab["dhan_client_id"], latest() or lab.get("dhan_token"), per_sec=1.0)
+                cl.background, cl.tries = True, 1
+                self.nextexp = _ne.NextExpiry(self, cl, self.data_dir, self.log)
+                self.nextexp.start()
+        except Exception as e:
+            self.log(f"Next expiry recorder (4.04) not started: {e}")
 
     def _cas_items(self) -> dict:
         """3.89: what the closing auction recorder watches: every F&O stock (cash id) and the indices (Dhan ids)."""
@@ -3334,7 +3346,7 @@ class LiveEngine:
             intel.stop_ev.set()
 
     def _stop_dhan_extra(self):
-        for name in ("dhanrec", "dhancas"):
+        for name in ("dhanrec", "dhancas", "nextexp"):
             x = getattr(self, name, None)
             if x is not None:
                 try:
@@ -5269,6 +5281,7 @@ class LiveEngine:
                          "chains": self.dhanchain.view() if self.dhanchain is not None else None,           # 3.87
                          "records": self.dhanrec.view() if self.dhanrec is not None else None,             # 3.89
                          "cas": self.dhancas.view() if self.dhancas is not None else None,                 # 3.89
+                         "next_expiry": self.nextexp.view() if self.nextexp is not None else None,         # 4.04
                          "movers": {k: len(v) for k, v in self.dhan_intel.movers.items()} if self.dhan_intel else None,
                          "in_play": sorted({x for v in self.dhan_intel.movers.values() for x in v[:5]})[:12] if self.dhan_intel else [],
                          "errors": dict(self.dhan_intel.errors) if self.dhan_intel else {}} if (self.depth or self.dhan_intel) else None,

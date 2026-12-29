@@ -5398,7 +5398,7 @@ async function pageSystem() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px">
         ${card(up, `<div class="small muted" style="margin-top:6px">Scanner: ${esc(up.scanner || "")}${up.last_tick ? " · last price " + esc(up.last_tick) : ""}${up.streaming ? " · " + up.streaming + " options streaming" : ""}</div>`,
           `<a class="btn primary" href="/upstox/login">Log in with Upstox</a><button class="btn" id="sy-uplogout">Log out</button><a class="btn" href="#/connect">API key &amp; secret</a>`)}
-        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${bookLine(dh.book)}${chainLine(dh.chains)}${extraLine(dh.records, dh.cas)}${mainFeedLine(dh.main_feed)}${optFeedLine(dh.options_feed)}${errorsTodayLine(dh.errors_today)}</div>
+        ${card(dh, `<div class="small muted" style="margin-top:6px">Automatic login: ${au.on ? (au.blocked ? `<span class="down">stopped</span> (${esc(au.last_error || "")})` : `on${au.last_login ? " · last " + esc(au.last_login) : ""}`) : "off"} · calls today ${(dh.calls_today || 0).toLocaleString("en-IN")} / ${(dh.cap || 0).toLocaleString("en-IN")}<br>Order book: ${depth} · news &amp; movers: ${esc(dh.news_movers || "off")}${dh.movers_at ? " (movers " + esc(dh.movers_at) + ")" : ""}${bookLine(dh.book)}${chainLine(dh.chains)}${extraLine(dh.records, dh.cas)}${nextExpLine(dh.next_expiry)}${mainFeedLine(dh.main_feed)}${optFeedLine(dh.options_feed)}${errorsTodayLine(dh.errors_today)}</div>
           <div class="form-grid" style="margin-top:10px"><label class="field">Client ID<input id="sy-cid" value="${esc(dh.client_id || "")}" autocomplete="off"></label>
             <label class="field">Paste a token (optional)<input id="sy-tok" type="password" placeholder="only if not using TOTP" autocomplete="off"></label>
             <label class="field">Dhan login PIN<input id="sy-pin" type="password" inputmode="numeric" autocomplete="off"></label>
@@ -5523,6 +5523,12 @@ function extraLine(r, c) {                        // 3.89: closing auction, tech
   const n = (x) => (x || 0).toLocaleString("en-IN");
   return `<br>Closing auction (record): ${c ? `${esc(c.state || "–")}${c.quoted ? ` · ${n(c.quoted)} quoted` : ""}${c.error ? ` <span class="down">${esc(c.error)}</span>` : ""}` : "off"}`
     + (r ? ` · first quotes for Dhan-only options: ${n(r.seeded)}${r.waiting ? ` (${n(r.waiting)} waiting)` : ""} · technical rows ${n(r.technical)} · company files ${n(r.company)}${r.error ? ` <span class="down">${r.error_at ? `${esc(r.error_at)}: ` : ""}${esc(r.error)}</span>` : ""}` : "");
+}
+
+function nextExpLine(x) {                         // 4.04: the next expiry recorded next to the nearest one
+  if (!x || !x.on) return "";
+  const l = x.last, one = (s) => s && s.quotes ? `${s.spread_pct}% (${s.stocks_under} stocks tradable)` : "no quotes";
+  return `<br>Next expiry (record): ${x.recording ? "every minute" : `one test call a day until ${esc(x.first ? dayLabel(x.first) : "–")}, then every minute`}${x.calls ? ` · today ${x.calls.toLocaleString("en-IN")} call${x.calls > 1 ? "s" : ""}, ${x.quoted} of ${x.options} options with bid and ask` : ""}${l ? ` · ${esc(dayLabel(l.day))}, ${l.days_left} days left: spread nearest ${one(l.near)}, next ${one(l.next)}` : ""}${x.error ? ` <span class="down">${x.error_at ? `${esc(x.error_at)}: ` : ""}${esc(x.error)}</span>` : ""}`;
 }
 
 function errorsTodayLine(rows) {                   // 3.92: every Dhan error of the day stays on the card (never hidden)

@@ -109,7 +109,7 @@ def test_dhan_news_and_movers_refusals_go_to_the_journal():
 
 def test_every_dhan_piece_writes_its_errors_to_the_journal():
     """Every place a Dhan piece sets an error also notes it (source scan: an error set without a note fails)."""
-    files = ["dhanchain", "dhanintel", "dhanrecord", "dhancas", "book", "dhanmain", "dhanfeed"]
+    files = ["dhanchain", "dhanintel", "dhanrecord", "dhancas", "book", "dhanmain", "dhanfeed", "nextexp"]
     for f in files:
         src = (ROOT / "live" / f"{f}.py").read_text().splitlines()
         sets = [i for i, l in enumerate(src)

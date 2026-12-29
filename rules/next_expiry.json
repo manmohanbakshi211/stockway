@@ -1,0 +1,10 @@
+{
+ "about": "4.04 (Mandeep, 30 Dec 2026, 01:18: 'okay go ahead'): towards a stock's monthly expiry its options get dear to trade (at-the-money, expiry 29 Dec 2026: 185 of 219 stocks under a 2% spread 32 days before, 102 at 7 days, 54 at 5, 10 at 1, none on the day; claude/option_spread_1230.md), and the app records only the nearest expiry. From days_before calendar days before the nearest expiry on, every F&O stock's at-the-money call and put of the nearest AND the next expiry are asked once a minute in one Dhan quote call (live/nextexp.py) and recorded. Record only: no alert, account, chart or model reads it. Outside those days one call at probe asks the same, so a fault shows before the days that matter. The question it answers: is the next expiry cheaper to trade in the last days, measured in the stock's move that pays the spread.",
+ "valid_from": "2026-12-30",
+ "on": true,
+ "days_before": 10,
+ "every_s": 60,
+ "probe": "10:00",
+ "flush_min": 15,
+ "limit_pct": 2.0
+}

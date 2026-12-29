@@ -108,10 +108,23 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"on: {', '.join(on89) or 'none'}; Live Market Feed connections in use: {conns} of 5"))
     except Exception as e:
         out.append(_c("dhan_extras_389", "Dhan extras", False, f"could not load: {e}"))
+    try:                                                  # 4.04: the next expiry, recorded only
+        from lab import market_limits as _ml404
+        from live import nextexp as _ne404
+        c404, src404 = _ne404.cfg(), inspect.getsource(_ne404)
+        per_day = 375 * 60 / max(60.0, float(c404["every_s"]))
+        ok404 = "import requests" not in src404 and "_on_ticks" not in src404 and per_day <= 0.01 * _ml404.DHAN["background"] \
+            and 1 <= int(c404["days_before"]) <= 31
+        out.append(_c("next_expiry", "Next expiry recorded next to the nearest before a monthly expiry: one Dhan quote call a minute "
+                                     "through lab/dhan.py, into no price, alert or account (4.04)", ok404,
+                      f"{'on' if c404['on'] else 'off'}, from {c404['days_before']} days before the expiry, at most "
+                      f"{per_day:.0f} calls a day; one test call at {c404['probe']} on the other days"))
+    except Exception as e:
+        out.append(_c("next_expiry", "Next expiry recorder", False, f"could not load: {e}"))
     try:                                                  # 3.95: one set of Dhan workers, whatever was restarted
         import collections as _co95
         import threading as _th95
-        names95 = ("dhan-movers", "dhan-quote-seed", "dhan-record", "dhan-cas", "book-20", "book-200-1")
+        names95 = ("dhan-movers", "dhan-quote-seed", "dhan-record", "dhan-cas", "book-20", "book-200-1", "next-expiry")
         n95 = _co95.Counter(x.name for x in _th95.enumerate() if x.name in names95)
         two = [f"{k} x{v}" for k, v in sorted(n95.items()) if v > 1]
         out.append(_c("dhan_one_worker_set", "Each Dhan worker (movers, technical, first quotes, auction, books) runs once, "
