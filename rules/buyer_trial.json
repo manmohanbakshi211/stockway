@@ -1,6 +1,7 @@
 {
   "version": "buyer-v1",
   "valid_from": "2026-12-19",
+ "prev_from": "2026-12-30",
   "fresh_from": "2026-12-11",
   "shadow": true,
   "minimum_net": 15000,

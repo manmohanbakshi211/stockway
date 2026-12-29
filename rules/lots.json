@@ -1,5 +1,9 @@
 {
  "about": "Index option lot sizes. The Lab uses the lot valid today for every past day (it answers 'what would this trade cost today'). Live trading uses the lot from the broker's instrument list. When NSE changes a lot, add an entry with its start date.",
+ "contracts_about": "4.03: the lots of contracts whose day's recording holds another expiry's lot (from the broker's list of 29 Dec 2026). From 4.03 on the recording holds the nearest expiry's own lot.",
+ "contracts": {
+  "2026-12-29": {"APOLLOHOSP": 125, "CHOLAFIN": 625, "DABUR": 1250, "GODREJCP": 500, "HDFCBANK": 650, "ICICIGI": 325, "RVNL": 1925}
+ },
  "lots": {
   "NIFTY": [
    {

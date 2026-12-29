@@ -372,13 +372,18 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None, *, evide
     def _void(r) -> bool:
         return str(r.get("status") or "").strip().lower() == "void"
 
+    def _hand(r) -> bool:
+        """4.03 (29 Dec 2026: 17,400 of a 60% gap was one trade Mandeep had closed with his own click): a replay takes the
+        trade but cannot know the click. The trade counts in the match; its result is compared with nothing."""
+        return str(r.get("reason") or "").startswith("closed by you")
+
     live = [r for r in (live_rows or []) if _acct_of(r.get("source", "")) != "main"]
     replay = [r for r in (replay_rows or []) if _acct_of(r.get("source", "")) != "main"]
     accounts = sorted({_acct_of(r["source"]) for r in live} | {_acct_of(r["source"]) for r in replay})
     per, matched, void_live = {}, 0, 0
     unpaired = []
     contract_changes = 0
-    twin = set()                                   # global replay index of a trade that matched a VOID live trade
+    twin = set()                                   # global replay index of a trade that matched a VOID or hand-closed live trade
     for a in accounts:
         L = [r for r in live if _acct_of(r["source"]) == a]
         R = [(g, r) for g, r in enumerate(replay) if _acct_of(r["source"]) == a]
@@ -399,15 +404,15 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None, *, evide
                 rk = R[best][1].get("opt_key")
                 if rk and l.get("opt_key") and rk != l["opt_key"]:
                     contract_changes += 1
-                if _void(l):
+                if _void(l) or _hand(l):
                     twin.add(R[best][0])
             else:
                 unpaired.append(("live", a, l))
         unpaired.extend(("replay", a, r) for j, (_, r) in enumerate(R) if not used[j])
         matched += n
         per[a] = {"live": len(L), "replay": len(R), "matched": n}
-    live_money = [r for r in live if not _void(r)]
-    rep_money = [r for g, r in enumerate(replay) if g not in twin]      # a void live twin's replay fill is not counted
+    live_money = [r for r in live if not _void(r) and not _hand(r)]
+    rep_money = [r for g, r in enumerate(replay) if g not in twin]      # the replay fill of a void or hand-closed trade is not counted
     live_net = sum(float(r["net"] or 0) for r in live_money)
     rep_net = sum(float(r.get("net") or 0) for r in rep_money)
     total_abs = sum(abs(float(r["net"] or 0)) for r in live_money)      # the day's total |trade P&L| (the counted live side)
@@ -418,6 +423,7 @@ def fidelity(live_rows: list, replay_rows: list, c: dict | None = None, *, evide
     min_match, max_gap = float(c.get("fidelity_min_match_pct", 90)), float(c.get("fidelity_max_pnl_gap_pct", 15))
     gap_pct = 100.0 * gap / total_abs if total_abs else (0.0 if gap == 0 else 100.0)
     out = {"live_trades": len(live), "replay_trades": len(replay), "matched": matched, "void_live": void_live,
+           "by_hand": sum(map(_hand, live)),
            "live_reproduced_pct": round(lr, 1) if lr is not None else None,
            "replay_were_live_pct": round(rp, 1) if rp is not None else None,
            "both_ways_pct": round(both, 1) if both is not None else None,

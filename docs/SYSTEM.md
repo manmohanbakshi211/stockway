@@ -558,6 +558,7 @@ are copied to the replay's name as well. In the worker `time.time` and `datetime
 (`tools/replay_check.py recorded_time`). The gap fill after a restart is an input of its own (`filled`), and
 so are the world correlations (`context.corr`); a recording's first event is `begin`. The result is
 `data/replay_lab/tick/<day>.json`. The first `settle_s` seconds after a restart are counted apart.
+A trade Mandeep closed by hand counts in the match; its result is not compared, no replay knows his click (4.03, `by_hand`).
 
 **Steps inside a look (3.96).** One look at the market takes 1 to 3 seconds and prices keep arriving. `tape.step(engine,
 name)` writes a small `step` event before each symbol, each alert, the trackers and the paper accounts. In the tick replay
@@ -716,6 +717,8 @@ decision logs. Older scores are labelled and stay as originally recorded.
 **Proof.** (4.00, Mandeep, 27 Dec 2026: "set-up kam hon but proven") `lab/proof.py`, every night after the Fusion Lab (`_recorded_research`).
 - *A card* = `setup` (`at`, `rank`, `top`, `side`, `go`, `until`, optional `exit`) + `when` (up to three conditions on `FACTS`) + `from`.
   A new entry is a new card in `rules/proof.json`, no code. A card outside the grammar is left out, the rest go on.
+- *Version 3* (4.03): the tone of a recorded headline is worked out again by whole words, and each contract has its own lot
+  (`universe.contract_lot`, `rules/lots.json` "contracts"), so every kept day is computed once more.
 - *A day* (`Day`) is read from the recordings: 1-minute candles, the day's own contract list, the option quotes of each minute, news and
   sectors. Facts at the minute of the buy use only what was known by then. A day without a whole recording is left out with its reason
   and tried again the next night. Each setup's trades of a day are kept in `data/proof/<day>/<setup key>.json`.

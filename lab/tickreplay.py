@@ -125,6 +125,8 @@ def score_held(live: list, replay: list, within: float) -> dict:
         for t in b.get("held") or []:
             rows.setdefault(key(t), []).append(t)
         for t in a.get("held") or []:
+            if str(t.get("reason") or "").startswith("closed by you"):     # 4.03: his own click, no replay knows it
+                continue
             same_buy = rows.get(key(t)) or []              # 3.99: a trade sold in parts has several rows of one buy
             r = min(same_buy, key=lambda x: abs(x["exit_ts"] - t["exit_ts"]), default=None)
             if r:
@@ -174,7 +176,7 @@ def compare(live: list, replay: list, parts: list, c: dict, rc: dict) -> dict:
     f = RL.fidelity(*trades, dict(rc, scan_replay=False))
     out["trades"] = {k: f[k] for k in ("live_trades", "replay_trades", "matched", "live_reproduced_pct", "replay_were_live_pct",
                                        "both_ways_pct", "five_accounts_live_net", "five_accounts_replay_net", "pnl_gap",
-                                       "pnl_gap_pct", "per_account", "contract_changes")}
+                                       "pnl_gap_pct", "per_account", "contract_changes", "by_hand")}
     out["held"] = score_held(live, replay, float(rc.get("fidelity_match_s", RL.MATCH_S)))
     need = float(c["min_match_pct"])
     al, tr = out["settled"], out["trades"]

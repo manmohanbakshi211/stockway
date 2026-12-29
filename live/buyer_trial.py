@@ -42,6 +42,9 @@ def capture(e, a, now):
     trend = daytype.trend_now(daytype.ctx_index(sym), now.timestamp()) or {}
     d["trial_context"] = {"quoted": e.state.fresh_quote(a["option"]["key"]), "watch": watched, "sector": sector, "trend": trend.get("dir"),
                           "index": bool(a.get("is_index")), "observed": max(now.timestamp(), e.clock.ts())}
+    if now.date().isoformat() >= config().get("prev_from", "9999"):       # 4.03: without yesterday's high and low the sweep never fired
+        prev = ((getattr(e, "daily", None) or {}).get(sym) or {}).get("prev") or {}
+        d["trial_context"]["prev"] = {k: prev[k] for k in ("h", "l", "c") if positive(prev.get(k))}
 
 
 def positive(x):
@@ -94,7 +97,7 @@ def evaluate(a, tape, start, watch, c):
     tr = [max(h, p)-min(l, p) for h, l, p in zip(bars["h"], bars["l"], (close[0],)+close[:-1])]
     tr = tr[-c["atr_bars"]:]
     level = d.get("level")
-    v = provotes.compute(bars, side, level=level if positive(level) else edge, atr=sum(tr)/len(tr))
+    v = provotes.compute(bars, side, level=level if positive(level) else edge, atr=sum(tr)/len(tr), prev=ctx.get("prev"))
     if not v or any(v.get(k, 0) < 0 for k in c["trap"]):
         return "trap or missing votes"
     setup = next((k for k, group in c["setups"].items() if any(v.get(j) == 1 for j in group)), None)

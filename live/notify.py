@@ -507,10 +507,24 @@ class News:
         return new
 
 
+# 4.03: a word counts only where a word starts: "ban" was found in Bank, "rise" in Enterprises, "up" in Group, "cut" in
+# executive, "miss" in commission, "rally" in generally. These would still begin another word (Bandhan, mission, surgery):
+_FORMS = {"ban": "bans?|banned|banning", "cut": "cuts?|cutting", "miss": "miss(?:es|ed|ing)?", "surge": "surg(?:es?|ed|ing)",
+          "wins": "wins", "bags": "bags", "gain": "gain(?:s|ed|ing|ers?)?", "drop": "drops?|dropped|dropping", "raid": "raid(?:s|ed)?",
+          "up ": "up", "down ": "down"}
+
+
+def _words(words) -> list:
+    return [re.compile(r"(?<![a-z])(?:" + (_FORMS[w] + r")(?![a-z])" if w in _FORMS else re.escape(w) + ")")) for w in words]
+
+
+_POS, _NEG = _words(POS), _words(NEG)
+
+
 def tone(title: str) -> int:
-    t = " " + title.lower() + " "
-    p = sum(w in t for w in POS)
-    n = sum(w in t for w in NEG)
+    t = title.lower()
+    p = sum(w.search(t) is not None for w in _POS)
+    n = sum(w.search(t) is not None for w in _NEG)
     return (p > n) - (n > p)
 
 

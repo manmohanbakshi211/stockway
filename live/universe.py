@@ -78,6 +78,19 @@ def _date(ms) -> dt.date:
     return dt.datetime.fromtimestamp(ms / 1000, IST).date()
 
 
+def contract_lot(sym: str, expiry, lot: int) -> int:
+    """4.03: the lot of one contract. NSE changes lots from an expiry on, so two expiries of a stock can differ; until 4.02 a
+    recording kept one lot a stock, for seven stocks the wrong expiry's. The right ones are in rules/lots.json "contracts"."""
+    p = Path(__file__).resolve().parents[1] / "rules" / "lots.json"
+    mt = p.stat().st_mtime
+    if _LOTS.get("mt") != mt:
+        _LOTS.update(mt=mt, by=json.loads(p.read_text()).get("contracts") or {})
+    return int((_LOTS["by"].get(str(expiry)[:10]) or {}).get(sym) or lot)
+
+
+_LOTS: dict = {}
+
+
 def build(rows: list, today: dt.date | None = None) -> Universe:
     today = today or dt.datetime.now(IST).date()
     names = {r["instrument_key"]: (r.get("short_name") or r.get("name") or r.get("trading_symbol"))
@@ -113,6 +126,8 @@ def build(rows: list, today: dt.date | None = None) -> Universe:
         by_key[o.key] = ("OPT", u.symbol, o)
     for sym, u in unds.items():
         u.expiries = sorted(u.chains)
+        if u.expiries:                                # 4.03: the lot of the contract that trades, not of whichever is listed first
+            u.lot = next(iter(next(iter(u.chains[u.expiries[0]].values())).values())).lot
         live = sorted(x for x in futs.get(sym, []) if x[0] >= today)
         if live:
             u.fut_expiry, u.fut_key = live[0]

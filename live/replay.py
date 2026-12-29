@@ -505,7 +505,7 @@ def universe_for(data_dir, rec: Recording, log=print):
             e = dt.date.fromisoformat(str(r.expiry)[:10])
         except ValueError:
             continue
-        o = U.Option(key=r.key, symbol=r.sym, kind=str(r.side), strike=float(r.strike), expiry=e, lot=u.lot)
+        o = U.Option(key=r.key, symbol=r.sym, kind=str(r.side), strike=float(r.strike), expiry=e, lot=U.contract_lot(r.sym, e, u.lot))
         u.chains.setdefault(e, {}).setdefault(o.strike, {})[o.kind] = o
         uni.by_key[o.key] = ("OPT", r.sym, o)
         added += 1
@@ -517,7 +517,7 @@ def universe_for(data_dir, rec: Recording, log=print):
             for strikes in u.chains.values():
                 for pair in strikes.values():
                     for o in pair.values():
-                        o.lot = lot
+                        o.lot = U.contract_lot(s, o.expiry, lot)
     log(f"Replay universe: {len(uni.indices)} indices, {len(uni.stocks)} stocks (list {pick.name[4:14]}, "
         f"{added} expired contracts added from the recorded chains)")
     return uni

@@ -1588,7 +1588,7 @@ function bookHead(p) {
         <input id="bk-cap" inputmode="text" autocomplete="off" style="max-width:160px" placeholder="${esc(String(p.account && p.account.capital || ""))}">
         <button class="btn" type="submit">Save</button><small class="muted">Now ${rupees((p.account || {}).capital)}. Type 1 lakh, 2,00,000 or 5L.</small></form></div>
     ${prog}
-    <p class="note">${p.parts != null ? "Breaks" : "Alerts"} looked at today: <b>${p.today_seen || 0}</b>, taken: <b>${p.today_taken || 0}</b>${why.length ? `. Not taken: ${why.map(([k, n]) => `${n} × ${esc(k)}`).join(" · ")}` : ""}. Paper only.</p>
+    <p class="note">${p.parts != null ? "Breaks" : "Alerts"} looked at${p.today_from ? ` since ${esc(p.today_from)}` : " today"}: <b>${p.today_seen || 0}</b>, taken today: <b>${p.today_taken || 0}</b>${why.length ? `. Not taken: ${why.map(([k, n]) => `${n} × ${esc(k)}`).join(" · ")}` : ""}. Paper only.</p>
     ${p.error ? `<div class="banner">This account had an error and was skipped: ${esc(p.error)}</div>` : ""}`;
 }
 
@@ -1808,7 +1808,7 @@ async function pageReplayLab() {
       <td class="small">${(d.parts || []).map((p) => `${hm(p.from)}–${hm(p.to)}`).join(", ")}<br><small class="muted">${cv.pct}% of the session</small></td>
       <td class="small">${both(a)}</td><td class="small">${a.with_option ? `${a.same_option}/${a.with_option}` : "–"}</td>
       <td class="small">${w.answers ? `${w.same}/${w.answers} (${w.pct}%)` : "–"}</td>
-      <td class="small">${t.live_trades || t.replay_trades ? `${t.matched}/${t.live_trades} live again · ${t.matched}/${t.replay_trades} replay were live<br><small class="muted">P&L ${rs(t.five_accounts_live_net)} → ${rs(t.five_accounts_replay_net)}</small>` : "no new trades in these hours"}${(d.held || {}).live ? `<br>Exits of trades open at a restart: ${d.held.same_time}/${d.held.live} same time, ${d.held.same_price}/${d.held.live} same price` : ""}</td>
+      <td class="small">${t.live_trades || t.replay_trades ? `${t.matched}/${t.live_trades} live again · ${t.matched}/${t.replay_trades} replay were live<br><small class="muted">P&L ${rs(t.five_accounts_live_net)} → ${rs(t.five_accounts_replay_net)}${t.by_hand ? `<br>${t.by_hand} closed by you: its result is not compared` : ""}</small>` : "no new trades in these hours"}${(d.held || {}).live ? `<br>Exits of trades open at a restart: ${d.held.same_time}/${d.held.live} same time, ${d.held.same_price}/${d.held.live} same price` : ""}</td>
       <td class="small" style="min-width:14rem">${(d.why_not || []).map(esc).join("<br>") || "Everything within the bar"}
         <details><summary>Where it differs</summary><small>Only live: ${top(a.only_live)}<br>Only replay: ${top(a.only_replay)}${fm.live ? `<br>First minutes after a restart, counted apart: ${fm.same}/${fm.live}` : ""}${(w.differ || []).length ? "<br>" + w.differ.map(([k, n]) => `${esc(k)} (${n})`).join("<br>") : ""}</small></details></td></tr>`;
   }).join("");

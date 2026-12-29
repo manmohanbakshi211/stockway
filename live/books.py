@@ -1154,7 +1154,7 @@ class Books:
         day = now.date().isoformat()
         t = self.today.get(bid)
         if not t or t["day"] != day:
-            t = self.today[bid] = {"day": day, "seen": 0, "taken": 0, "why": Counter()}
+            t = self.today[bid] = {"day": day, "seen": 0, "taken": 0, "why": Counter(), "from": now.strftime("%H:%M")}
         t["seen"] += 1
         if why is None:
             t["taken"] += 1
@@ -1196,6 +1196,8 @@ class Books:
         now = now or dt.datetime.now(IST)
         out = bk.summary(state)
         t = self.today.get(bid) or {}
+        day = now.date().isoformat()                          # 4.03: a restart forgets the counter, the trades are still there
+        mine = {(x.get("opt_key"), x.get("entry_ts")) for x in [*(out.get("open") or []), *(out.get("closed") or [])] if x.get("day") == day}
         explain = sp.get("explain")
         if bid == self.entry_only and sp.get("exit_switch"):
             from . import openfacts
@@ -1209,7 +1211,8 @@ class Books:
                                                                          "max_daily_loss_pct", "target_pct", "stop_pct")},
                    compound=bool(sp.get("compound")), day=self.day_state(bid, state, now),
                    today_seen=t.get("seen", 0) if t.get("day") == now.date().isoformat() else 0,
-                   today_taken=t.get("taken", 0) if t.get("day") == now.date().isoformat() else 0,
+                   today_taken=max(len(mine), t.get("taken", 0) if t.get("day") == day else 0),
+                   today_from=t.get("from") if t.get("day") == day else None,
                    today_why=dict((t.get("why") or Counter()).most_common(6)) if t.get("day") == now.date().isoformat() else {},
                    error=self.errors.get(bid))
         return out

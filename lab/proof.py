@@ -53,7 +53,8 @@ FACTS = {"nifty": "Nifty's move since the open, in the trade's direction, %",
          "used": "the stock's move so far, as a share of its usual day range (1 = all of it)", "gap": "opening gap in the trade's direction, %",
          "minute": "minutes after the open at the buy", "weekday": "1 = Monday ... 5 = Friday",
          "nifty_range": "Nifty's range so far, %", "premium": "the option's price against the stock's, %"}
-VERSION = 2                                             # 2 (4.01): headlines tied to companies by the corrected names
+VERSION = 3                                             # 2 (4.01): headlines tied to companies by the corrected names
+#                                                         3 (4.03): the headline's tone by whole words, each contract's own lot
 _C: dict = {}
 
 
@@ -196,10 +197,12 @@ class Day:
             self.sector = {}
         self.news: dict = {}
         try:
+            from live.notify import tone
             for r in pd.read_parquet(rec / f"{source}_{day}_news.parquet").itertuples(index=False):
                 m = (float(r.seen or r.ts) - self.start) / 60
+                mood = float(tone(r.title) if getattr(r, "title", None) else r.tone or 0)
                 for s in _about(self.dir, str(getattr(r, "title", "") or ""), str(getattr(r, "source", "") or ""), str(r.syms or "").split(",")):
-                    self.news.setdefault(s.strip(), []).append((m, float(r.tone or 0)))
+                    self.news.setdefault(s.strip(), []).append((m, mood))
         except (OSError, AttributeError):
             pass
         try:                                            # 4.01: the Nazar List kept before that day's open
@@ -355,6 +358,7 @@ def _entry(d: Day, r: dict, s: dict) -> int | None:
 def trades(d: Day, s: dict, c: dict) -> list:
     """One lot per signal: bought at the ask of the next minutes, sold at the bid, all charges."""
     from live.paper import costs
+    from live.universe import contract_lot
     found = []
     for r in day_list(d, s):
         m = _entry(d, r, s)
@@ -364,7 +368,7 @@ def trades(d: Day, s: dict, c: dict) -> list:
         ch = d.opt.get((r["sym"], "CE" if r["side"] > 0 else "PE")) or {}
         if not ch:
             continue
-        near = ch[min(ch)]
+        near, lot = ch[min(ch)], contract_lot(r["sym"], min(ch), lot)
         spot = d.C[m, d.at_[r["sym"]]]
         k = min(near, key=lambda x: abs(x - spot))
         found.append((r, m, lot, near[k], k, spot))

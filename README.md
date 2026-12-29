@@ -160,6 +160,41 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.03 · Four faults ChatGPT found; a trade closed by hand no longer fails the replay; the "10 EMA" video tested and not added (30 Dec 2026)
+
+**Four faults from ChatGPT's audit of 28 / 29 Dec, each reproduced first:**
+- **Headline tone:** words were found inside other words, so "HDFC Bank to hold board meeting" was bad news ("ban"), "Adani Enterprises" and
+  "Tata Group" good news ("rise", "up"). A word now counts only where a word starts (`notify.tone`). News alerts and the Nazar List use it
+  from now on; Proof reads the recorded headlines again with it. A replay keeps the tone the day was recorded with.
+- **Lot size:** two expiries of a stock can have different lots (35 of 224 names on 29 Dec), and a stock's lot was the one listed first.
+  Paper trades use the contract's own lot and were right; Proof and the replay of an expired contract were wrong for seven stocks. The
+  recording now holds the nearest contract's lot, and `rules/lots.json` "contracts" has the seven for 29 Dec. V's 18-day test: +9,387 a day
+  becomes +9,373 (one trade).
+- **GPT account:** its setup "daily sweep" never fired, it was not given yesterday's high and low. From 30 Dec it is (`prev_from`).
+- **"Taken today: 0" after a restart:** counted from the trades now; the page says since when it counts the alerts it looked at.
+
+**Tick replay of 29 Dec:** 99.8% of the alerts and 4 of 4 trades again, yet "not yet": a P&L gap of 60%. All of it was one trade Mandeep had closed
+with his own click (Bank Nifty put, +17,400), which no replay can know; the other three came to -11,391 on both sides. A trade closed by hand still counts
+in the match, its result is no longer compared (`replaylab.fidelity`, `by_hand`; also for trades open at a restart).
+
+**The video (transcript from Mandeep, 29 Dec, 14:00): tested, failed on real option prices, not built in.** High-volume stocks, 5 minutes, 10 EMA:
+a first move, small candles above the EMA, buy the break of a Doji or inside bar, stop under the EMA, 3 times the risk. Rules written before
+the first look.
+| | Trades | Per trade |
+|---|---|---|
+| The stock alone, no costs, 25 days: any candle above the EMA | 64,891 | +0.02R |
+| ... first move and rest, neither Doji nor inside bar | 5,108 | +0.12R |
+| ... the video's whole pattern | 3,754 | +0.18R (t 3.8) |
+| **The option, ask to bid, all charges, 16 days (27 Nov to 28 Dec): the 20 stocks with the most volume** | 89 | **-2.0% (4 of 16 days green)** |
+| **... all stocks** | 921 | **-1.7% (t -2.4)** |
+| ... all stocks, only above a rising EMA, no pattern | 1,972 | -2.6% (t -4.2) |
+| ... the four indices, 11 days | 17 | -8.2% |
+
+- **Why:** the stock went +0.05% the trade's way. The option gained +0.1% between the middle prices; the spread took 1.3% and the charges 0.6%.
+- The pattern is real on the chart and about 1% better than no pattern, but far too small to pay for an option. Most of the chart's gain came
+  before 27 Nov. Letting winners run, or no stop on the chart, did not help (-1.6%, -2.5%).
+- 3R was reached in 21% of the trades on the chart, not "very quickly".
+
 ## 4.02 · Nazar List checked on five years of daily candles; a bond's price is never taken for the share (28 Dec 2026)
 
 Mandeep, 28 Dec 2026, 09:34 ("karo"), to a test of the Nazar List only on NSE's five years of daily candles. The data stayed outside the app;
