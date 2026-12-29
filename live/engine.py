@@ -550,6 +550,12 @@ class LiveEngine:
         except Exception as e:
             self.books = None
             self.log(f"Extra paper accounts not loaded: {e}")
+        if not is_practice(self.source):                 # 4.05: every paper trade's second result, at the real quantity
+            try:
+                from . import fillcheck
+                fillcheck.start(self.data_dir, self.log)
+            except Exception as e:
+                self.log(f"Real quantity record not started: {e}")
         try:                                         # 3.30.5: trades left open on an earlier day are closed as of that day
             now0, n0 = self.clock.now(), 0
             ledgers = [self.paper] if legacy else []

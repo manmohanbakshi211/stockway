@@ -71,7 +71,7 @@ def parse(buf: bytes) -> list:
             (p["ltp"], p["ltq"], p["ltt"], p["atp"], p["vol"], p["tsq"], p["tbq"], p["oi"], _oih, _oil,
              p["open"], p["close"], p["high"], p["low"]) = struct.unpack_from("<fHIfIIIIIIffff", buf, b)
             bq, aq, _bo, _ao, bp, ap = struct.unpack_from("<IIHHff", buf, b + 54)
-            p.update(bid=bp, ask=ap, bidq=bq, askq=aq)
+            p.update(bid=bp, ask=ap, bidq=bq, askq=aq, five=buf[b + 54:b + 154])   # 4.05: all five, unread (live/fillcheck.py)
         elif code == 4:                                  # quote (no depth)
             (p["ltp"], p["ltq"], p["ltt"], p["atp"], p["vol"], p["tsq"], p["tbq"],
              p["open"], p["close"], p["high"], p["low"]) = struct.unpack_from("<fHIfIIIffff", buf, b)

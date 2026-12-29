@@ -10,6 +10,8 @@ data/nextexp.json has each day's comparison:
   spread_pct   the spread in % of the option's price (the app's usual limit is 2%)
   move_pct     the move of the stock that pays the spread, in % of its price (at the money an option gains about half of
                the stock's move): the fair comparison, because the next expiry's option costs more and moves less in %.
+  lots_pct     4.05: the same for `lots_shown` lots (rules/real_quantity.json), bought and sold through the five prices of
+               each side; lots_share = how many of the quotes hold that many lots.
 
 Record only: nothing reads it to alert or trade, the prices do not enter the app's state. The call goes through
 lab/dhan.py (the app-wide pace and daily count) as a background call. Market data only: no account call.
@@ -23,12 +25,14 @@ import time
 from pathlib import Path
 
 from . import errlog, session
+from .universe import contract_lot
 
 CFG_FILE = Path(__file__).resolve().parents[1] / "rules" / "next_expiry.json"
 FOLDER, OUT = "nextexp", "nextexp.json"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 DEFAULTS = {"on": False, "days_before": 10, "every_s": 60, "probe": "10:00", "flush_min": 15, "limit_pct": 2.0}
-COLS = ["ts", "sym", "expiry", "next", "strike", "side", "key", "spot", "ltp", "bid", "ask", "bidq", "askq", "vol", "oi"]
+COLS = ["ts", "sym", "expiry", "next", "strike", "side", "key", "lot", "spot", "ltp", "bid", "ask", "bidq", "askq", "vol", "oi",
+        "bids", "asks"]                                   # 4.05: the five prices of each side, [price, quantity, price, ...]
 _C: dict = {}
 
 
@@ -75,11 +79,32 @@ def wanted(uni, state, today: dt.date, most: int) -> list:
                 o = u.chains[e][k].get(side)
                 if o is not None and str(o.key).startswith("NSE_FO|"):
                     rows.append({"sym": u.symbol, "expiry": e.isoformat(), "next": e == nxt, "strike": float(k), "side": side,
-                                 "key": o.key, "spot": float(spot)})
+                                 "key": o.key, "lot": contract_lot(u.symbol, e.isoformat(), u.lot), "spot": float(spot)})
         if len(out) + len(rows) > most:
             break
         out += rows
     return out
+
+
+def five(res: dict, rev: dict) -> dict:
+    """The quote answer's five prices: {key: (bids, asks)}, each [price, quantity, ...] from the best on."""
+    out = {}
+    for seg, rows in ((res or {}).get("data") or {}).items():
+        for sid, q in (rows if isinstance(rows, dict) else {}).items():
+            key, d = rev.get((seg, str(sid))), (q.get("depth") if isinstance(q, dict) else None) or {}
+            if key is not None:
+                out[key] = tuple([v for x in (d.get(s) or []) if x and x.get("price") and x.get("quantity")
+                                  for v in (round(float(x["price"]), 2), float(x["quantity"]))] for s in ("buy", "sell"))
+    return out
+
+
+def lots_move(r, lots: int) -> float | None:
+    """The stock's move in % that pays for buying and selling `lots` lots of this option at this moment."""
+    from .fillcheck import walk
+    pairs = lambda a: list(zip(a[::2], a[1::2])) if a is not None else []
+    qty = int(r.lot or 0) * lots
+    b, s = walk(pairs(r.asks), qty, "buy"), walk(pairs(r.bids), qty, "sell")
+    return None if not b or not s or b[1] or s[1] else 2 * (b[0] - s[0]) / r.spot * 100
 
 
 def compare(df, limit: float) -> dict:
@@ -96,6 +121,12 @@ def compare(df, limit: float) -> dict:
                      "under": round(100 * float((spread < limit).mean()), 1), "stocks_under": int((by < limit).sum()),
                      "move_pct": round(float((2 * (q.ask - q.bid) / q.spot * 100).median()), 3),
                      "premium_pct": round(float(((q.ask + q.bid) / 2 / q.spot * 100).median()), 2)}
+        if "asks" in q:                                    # 4.05: for several lots, through the five prices
+            from .fillcheck import cfg as real_quantity
+            lots = int(real_quantity()["lots_shown"])
+            m = [x for x in (lots_move(r, lots) for r in q.itertuples()) if x is not None]
+            out[name].update(lots=lots, lots_share=round(100 * len(m) / len(q), 1),
+                             lots_pct=round(float(sorted(m)[len(m) // 2]), 3) if m else None)
     return out
 
 
@@ -187,6 +218,7 @@ class NextExpiry:
         rev = {("NSE_FNO", r["key"].split("|", 1)[1]): r["key"] for r in want}
         res = self.d.post("/marketfeed/quote", {"NSE_FNO": [int(s) for _, s in rev]}, tries=1)
         got = {t["key"]: t for t in quote_ticks(res, rev)}
+        all5 = five(res, rev)
         day = now.date().isoformat()
         if self.day != day:
             self.flush()
@@ -194,7 +226,9 @@ class NextExpiry:
         ts = round(now.timestamp(), 1)
         for r in want:
             t = got.get(r["key"]) or {}
-            self.rows.append({**r, "ts": ts, **{k: t.get(k) for k in ("ltp", "bid", "ask", "bidq", "askq", "vol", "oi")}})
+            bids, asks = all5.get(r["key"]) or ([], [])
+            self.rows.append({**r, "ts": ts, "bids": bids, "asks": asks,
+                              **{k: t.get(k) for k in ("ltp", "bid", "ask", "bidq", "askq", "vol", "oi")}})
         n = sum(1 for t in got.values() if t.get("bid") and t.get("ask"))
         self.n["calls"] += 1
         self.n["options"], self.n["quoted"] = len(want), n

@@ -36,6 +36,7 @@ import time
 
 from . import errlog
 from .dhanfeed import REASONS, FATAL, parse
+from .fillcheck import LEVELS as FIVE_PRICES
 
 URL = "wss://api-feed.dhan.co?version=2&token={token}&clientId={cid}&authType=2"
 SEG_CODE = {"IDX_I": 0, "NSE_EQ": 1, "NSE_FNO": 2, "NSE_CURRENCY": 3, "BSE_EQ": 4, "MCX_COMM": 5, "BSE_CURRENCY": 7,
@@ -503,6 +504,8 @@ class DhanMainFeed:
                         if p.get(a):
                             t[b] = round(float(p[a]), 2)
                 if c == 8:
+                    if p.get("five") and "_FO|" in key:      # 4.05: an option's five prices, kept as they came
+                        FIVE_PRICES[key] = (recv, p["five"])
                     if p.get("oi") is not None:
                         t["oi"] = int(p["oi"])
                     if p.get("bid"):

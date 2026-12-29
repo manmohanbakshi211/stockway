@@ -160,6 +160,34 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.05 · Every paper trade a second time, at the quantity that was really there (30 Dec 2026)
+
+Mandeep, 30 Dec 2026, 02:57 ("banao"), after ChatGPT's data plan: the paper accounts never look at how many lots stand at a price.
+Its table looked at the best price only. Dhan's packets carry five prices with quantities for every option; the app read the first and
+dropped the rest.
+
+**Measured on the raw recordings of 23 and 24 Dec** (40 stocks with unusual opening volume, 4,383 minutes with a spread under 2%):
+| Lots | At the best price | Within five prices | Dearer to buy, average (1 in 10) | Worse to sell |
+|---|---|---|---|---|
+| 1 | 100% | 100% | 0 | 0 |
+| 3 | 19% | 100% | 0.19% (0.47%) | 0.19% (0.47%) |
+| 4 | 10% | 100% | 0.28% (0.63%) | 0.29% (0.64%) |
+| 5 | 6% | 100% | 0.37% (0.80%) | 0.38% (0.80%) |
+| 10 | 3% | 50% | 0.69% (1.31%) | 0.73% (1.40%) |
+
+"At the best price": tick record of 22 to 24 Dec. V's 18 days with these prices: about +7,860 a day instead of +9,387 (an estimate: two
+days' quantities on 18 days).
+
+**Gun** (`live/fillcheck.py`): keeps the last five prices of each option (100 bytes, no parsing until a trade), takes a trade's lots through
+them at every paper buy and sale, writes `data/real_quantity/<day>.jsonl`. The Paper page shows the account's result and each closed trade's
+both ways, how many sales were measured, and how many needed more lots than the five prices held.
+**Bullet** (`rules/real_quantity.json`): how old the five prices may be (120 s), what lots beyond them cost (1% worse than the fifth), and
+which account is judged on both results: V, on 22 Jan. V had no trade when this was fixed.
+**Next-expiry record (4.04):** keeps the five prices of both sides too, and compares both expiries for 4 lots (`lots_pct`).
+
+Record only: no account buys, sells, skips or sizes by it; a test runs V's day with and without it and compares every row. The simulator and
+a replay record nothing.
+
 ## 4.04 · The next expiry recorded next to the nearest, before a monthly expiry (30 Dec 2026)
 
 Mandeep, 30 Dec 2026, 01:18 ("okay go ahead"), after ChatGPT's finding that stock options were not tradable on the expiry day.

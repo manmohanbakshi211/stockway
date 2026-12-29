@@ -346,6 +346,17 @@ def static_checks(cfg: dict | None = None) -> list:
                       named or not v["on"], f"{v['lots']} lots, test {v['valid_from']} to {v['test_until']}" if v["on"] else "switched off"))
     except Exception as exc:
         out.append(_c("opening_volume", "Paper account V · Opening Volume", False, f"could not load: {exc}"))
+    try:                                                   # 4.05: the second result, at the real quantity
+        from . import fillcheck
+        q405 = fillcheck.cfg()
+        src405 = Path(fillcheck.__file__).read_text()
+        ok405 = 0 < float(q405["max_age_s"]) <= 600 and float(q405["beyond_pct"]) >= 0 and "import requests" not in src405 \
+            and "update_trade" not in src405 and "add_trade" not in src405
+        out.append(_c("real_quantity", "Paper trades also counted at the real quantity (4.05): record only, no price, size or "
+                      "exit reads it", ok405, f"{'on' if q405['on'] else 'off'} from {q405['valid_from']}, five prices at most "
+                      f"{q405['max_age_s']} s old"))
+    except Exception as exc:
+        out.append(_c("real_quantity", "Paper trades also counted at the real quantity", False, f"could not load: {exc}"))
     try:                                                   # 4.00: Proof (lab/proof.py)
         import inspect as _in40
         from lab import proc as _pr40, proof as _pf40

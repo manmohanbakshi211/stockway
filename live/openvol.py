@@ -27,7 +27,7 @@ import json
 import threading
 from pathlib import Path
 
-from . import paper, session
+from . import fillcheck, paper, session
 from .clock import IST
 from .practice import is_practice
 
@@ -207,6 +207,7 @@ class PartsBook(paper.PaperBook):
         cost = round(fees(t["entry"], px, qty, 2 if first else 1), 2)
         done = dict(exit_ts=now.timestamp(), exit=px, reason=reason, status="closed", gross=gross, costs=cost,
                     net=round(gross - cost, 2), last=px)
+        fillcheck.note(self.source, t["opt_key"], "sell", qty, int(t["lot"]), px, now.timestamp(), now.date().isoformat())   # 4.05
         if und is not None and getattr(und, "ltp", None):
             done.update(und_exit=und.ltp, und_last=und.ltp)
         left = int(t["lots"]) - lots

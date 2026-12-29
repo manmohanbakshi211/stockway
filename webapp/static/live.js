@@ -1401,6 +1401,14 @@ function accountLine(v, p) {
     <label class="small">View account <select id="pp-history">${choices.sort((a,b)=>order(a.id)-order(b.id)).map(b=>`<option value="${esc(b.id)}" ${b.id===current?"selected":""}>${esc(b.name)}</option>`).join("")}</select></label></div>
     <p class="small muted">${note} ${link} ${current===v.ranked_id && v.running && !v.trial?"GPT signal capture unavailable.":""}</p>`;
 }
+/* 4.05: the same trades at the quantity that was really there (live/fillcheck.py): shown next to the paper result, changes nothing */
+function realQuantityLine(q) {
+  if (!q) return "";
+  const missing = q.n - q.measured;
+  return `<p class="note" id="pp-realq"><b>At the real quantity: ${rupees(q.real)}</b> · on paper ${rupees(q.paper)}, since ${esc(dayLabel(q.since))}.
+    Paper buys and sells every lot at the best price. Here the lots are taken through the five prices Dhan shows with their quantities.
+    ${q.measured} of ${q.n} sales measured${missing ? `; the other ${missing} count${missing === 1 ? "s" : ""} at the paper price` : ""}${q.beyond ? `; ${q.beyond} needed more lots than all five prices held` : ""}.${q.judge ? ` <b>${esc(q.judge)}</b>` : ""}</p>`;
+}
 /* 3.99 (Mandeep, 25 Dec 2026): V · Opening Volume: today's list and how the four lots leave */
 function openvolPanel(v) {
   if (v.error) return `<p class="banner">Opening Volume: today's list could not be read (${esc(v.error)}).</p>`;
@@ -1980,7 +1988,7 @@ function drawPaper(p, first, view = {}) {
   const shortDay = (d) => { try { return new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }); } catch (_) { return d; } };
   const nShow = window.innerWidth < 700 ? 10 : 25;
   const allClosed = L.paperAll || p.closed.length <= nShow;
-  const closed = (allClosed ? p.closed : p.closed.slice(0, nShow)).map((t) => `<tr><td>${sideTag(t)} <b>${esc(t.label)}</b><br><small class="muted">${esc(KIND[t.kind] || t.kind)}${mode(t)}</small><br>${sizeLine(t)}${links(t)}</td><td>${stockClosed(t)}</td><td class="nw">${esc(shortDay(t.day))}<br><small class="muted">${hm(t.entry_ts)}–${hm(t.exit_ts)}</small></td><td class="r nw">${fx(t.entry)} → ${fx(t.exit)}</td><td class="nw">${esc(t.reason)}</td><td class="r muted">${rupees(t.costs)}</td><td class="r ${t.net >= 0 ? "up" : "down"}"><b>${rupees(t.net)}</b></td></tr>`).join("");
+  const closed = (allClosed ? p.closed : p.closed.slice(0, nShow)).map((t) => `<tr><td>${sideTag(t)} <b>${esc(t.label)}</b><br><small class="muted">${esc(KIND[t.kind] || t.kind)}${mode(t)}</small><br>${sizeLine(t)}${links(t)}</td><td>${stockClosed(t)}</td><td class="nw">${esc(shortDay(t.day))}<br><small class="muted">${hm(t.entry_ts)}–${hm(t.exit_ts)}</small></td><td class="r nw">${fx(t.entry)} → ${fx(t.exit)}</td><td class="nw">${esc(t.reason)}</td><td class="r muted">${rupees(t.costs)}</td><td class="r ${t.net >= 0 ? "up" : "down"}"><b>${rupees(t.net)}</b>${t.real_net != null ? `<br><small class="muted" title="At the real quantity">real ${rupees(t.real_net)}</small>` : ""}</td></tr>`).join("");
   const kinds = p.by_kind.map((b) => `<tr><td>${esc(KIND[b.kind] || b.kind)}</td><td class="r">${b.n}</td><td class="r">${b.win_rate}%</td><td class="r ${b.avg >= 0 ? "up" : "down"}">${rupees(b.avg)}</td><td class="r ${b.net >= 0 ? "up" : "down"}"><b>${rupees(b.net)}</b></td></tr>`).join("");
   const cls = (v) => v >= 0 ? "up" : "down";
   const keepTop = $("#pp-top"); if (keepTop) main.appendChild(keepTop);       // out of the way while the rest redraws
@@ -2000,6 +2008,7 @@ function drawPaper(p, first, view = {}) {
       <div class="kpi"><b>${rupees(A.used)}</b><span>In open positions (${p.open.length})</span></div>
       <div class="kpi"><b class="${cls(A.realised || 0)}">${rupees(A.realised)}</b><span>All booked P&amp;L (${p.n} trades, ${p.win_rate != null ? p.win_rate + "% won" : "–"})</span></div>
       <div class="kpi"><b>${rupees(A.capital)}</b><span>Starting capital</span></div></div>
+    ${realQuantityLine(p.real_quantity)}
     ${!focused && !isMain ? bookCompare() : ""}
     ${isA || isF || isGPT || isV ? `<details class="fold" data-review="rules"><summary>Account ${isV?"V":isGPT?"GPT":isF?"F":"A"} · Rules, capital and skipped alerts</summary>${bookHead(p)}${skippedLine(p.skipped_today)}</details>` : ""}
     <details class="fold" id="pp-fold" ${L.ppFold ? "open" : ""} style="${isMain && !focused ? "" : "display:none"}"><summary>Capital, prop-firm challenge and auto trading${p.aggressive ? ` <span class="pill p-amber">aggressive ON</span>` : ""}</summary>

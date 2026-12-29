@@ -7,6 +7,7 @@ import datetime as dt
 import threading
 from functools import lru_cache
 
+from . import fillcheck                              # 4.05: the second result, at the quantity that was there
 from . import session as SESSION                     # 2.48: the NSE calendar
 from .clock import IST
 
@@ -471,6 +472,7 @@ class PaperBook:
         if route:
             t["mode"] = route
         tid = self.store.add_trade(t)
+        fillcheck.note(self.source, opt["key"], "buy" if direction > 0 else "sell", qty, int(opt["lot"]), entry, t["entry_ts"], t["day"])   # 4.05
         self.log(f"Paper {'BUY' if direction > 0 else 'SELL'} {opt['label']} @ {entry:.2f} ({why})")
         if self.on_open:
             try:
@@ -514,6 +516,7 @@ class PaperBook:
                  peak=entry, last=inst.ltp, status="open", manual=0, mode="follow", und_entry=und_px, und_last=und_px,
                  qty=lot * lots, capital=round(per_lot * lots, 2), acct_capital=float(self.cfg.get("capital") or 0))
         tid = self.store.add_trade(t)
+        fillcheck.note(self.source, src["opt_key"], "buy" if d > 0 else "sell", lot * lots, lot, entry, t["entry_ts"], t["day"])   # 4.05
         self.log(f"Paper BUY {src['label']} @ {entry:.2f} (follows {why or 'another account'})")
         VER[0] += 1
         return tid
@@ -914,6 +917,8 @@ class PaperBook:
         return [x for x in (self.close_manual(t["id"], state, now) for t in self.open_trades()) if x]
 
     def _close(self, t, px, now, reason, und=None):
+        fillcheck.note(self.source, t["opt_key"], "sell" if (t.get("dir") or 1) > 0 else "buy", int(t["lot"]) * int(t["lots"]),
+                       int(t["lot"]), px, now.timestamp(), now.date().isoformat())   # 4.05: the second result, record only
         if self.cfg.get("paper_slip") and str(t.get("mode") or "").startswith("gpt:"):
             px *= 1-self.cfg["paper_slip"]
         self._waiting_for.pop(t.get("id"), None)
@@ -995,7 +1000,8 @@ class PaperBook:
             eq.append({"ts": t["exit_ts"], "equity": round(run, 2)})
         n = len(closed)
         wins = sum(t["net"] > 0 for t in closed)
-        return {"open": opened, "closed": closed[:200], "by_route": routes, "by_kind": sorted(by.values(), key=lambda b: -b["net"]),
+        real = fillcheck.add({}, closed, self.source)      # 4.05: the same trades at the quantity that was really there
+        return {**real, "open": opened, "closed": closed[:200], "by_route": routes, "by_kind": sorted(by.values(), key=lambda b: -b["net"]),
                 "equity": eq, "n": n, "win_rate": round(wins / n * 100) if n else None,
                 "first_day": min((str(t.get("day")) for t in closed if t.get("day")), default=None),   # 3.74: since when
                 "net": round(sum(t["net"] for t in closed), 2), "costs": round(sum(t["costs"] or 0 for t in closed), 2),

@@ -1,0 +1,17 @@
+{
+ "about": "4.05 (Mandeep, 30 Dec 2026, 02:57: 'banao'): the second result of every paper trade, at the quantity that was really there (live/fillcheck.py). The paper accounts buy all their lots at the best ask; in the raw recordings of 23 and 24 Dec the best price held 4 lots in 10% of the minutes, the first five prices always did, 0.28% dearer on average (claude/gpt_data_plan_1230.md). Dhan's feed sends five prices with their quantities for every option; the lots are taken through them. Record only: no account buys, sells, skips or sizes by it.",
+ "valid_from": "2026-12-30",
+ "on": true,
+ "max_age_s": 120,
+ "max_diff_pct": 3.0,
+ "beyond_pct": 1.0,
+ "lots_shown": 4,
+ "judge": {"openvol": "On the last day of the test both results have to pass: this one and the one on paper."},
+ "words": {
+  "max_age_s": "five prices older than this at the moment of the trade are not used: the trade counts as not measured",
+  "max_diff_pct": "the best of the five prices may be this far from the paper price; further away the two are not the same moment",
+  "beyond_pct": "lots that all five prices together cannot fill are counted this much worse than the fifth price, and the trade is marked",
+  "lots_shown": "the lots for which the next-expiry record (live/nextexp.py) compares the cost of the nearest and the next expiry",
+  "judge": "accounts whose test is judged on this result too, with the words the page shows"
+ }
+}

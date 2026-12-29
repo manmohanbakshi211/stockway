@@ -394,6 +394,13 @@ Paper only. Fills are real prices:
 - A fill at a frozen quote is voided after the fact (`live/badfill.py`).
 - A trade left open on an earlier day is closed at that day's recorded prices (`settle_stale`).
 
+**Two results of every paper trade.** (4.05) An account trades all its lots at the best price. `live/fillcheck.py` counts the
+same trade a second time: Dhan's full packet carries five prices with their quantities on both sides (`dhanfeed.parse` `five`, the last
+packet of each option in `fillcheck.LEVELS`), and the lots are taken through them. Hooks: `PaperBook._open`, `clone_open`, `_close`
+and V's `PartsBook._sell`. One line a trade side in `data/real_quantity/<day>.jsonl`; `summary()` adds `real_quantity` for the account
+and `real_net` for each closed trade. Without five prices of the last 120 seconds a side is "not measured" and the paper price
+stands. Record only: no account reads it. Bullets: `rules/real_quantity.json`. V is judged on both results on 22 Jan 2027.
+
 ### 8.1 The main account (`live/paper.py` `PaperBook`; the measuring stick)
 
 **Settings** (Mac, 18 Dec 2026)
@@ -990,6 +997,7 @@ in git and let `Start Radar.command` pull.
 | `live/export.py` | Everything the app tests, in one Excel file (gun, 2.49). |
 | `live/feedproc.py` | The Upstox price feed in its own process (gun, 2.71). |
 | `live/feeds.py` | The feed router (gun, 2.52): Upstox stays the main live feed; Kite runs next to it as a backup and a cross-check. |
+| `live/fillcheck.py` | 4.05 The real quantity: what a paper trade's lots would have cost and brought at the quantity that was there (gun; rules/real_quantity.json). |
 | `live/focuslab.py` | Shadow Focus (gun, 2.37): other ways of choosing Focus, run in shadow next to the current Focus. |
 | `live/footprint.py` | 3.12: footprint chart: inside every candle, how much was bought and sold at each price. |
 | `live/fortune.py` | Fortune chart (gun): honest ranges for the candle forming now and the next few, from the symbol's own history. |
@@ -1295,6 +1303,7 @@ in git and let `Start Radar.command` pull.
 | `rules/quotes.json` | 2026-12-17 | 3.76 quote freshness (live/state.py MarketState._quote_age; Mandeep, 16 Dec 2026: AUBANK 960 CE kept its 09:01 bid / ask 21.05 / 21.20 all day while it traded at 16.50, and two accounts bought it at 21.20). |
 | `rules/radar_indices.json` | 2026-11-11 | Daily Radar indices (radar/indices.py, 2.67). |
 | `rules/range_sell.json` | 2026-11-11 | 2.55 range-day sell playbook (Mandeep, 11 Nov 2026: sell only in sideways markets and risk-controlled; 'i think it's not hedging'; then 'yes go for it'). |
+| `rules/real_quantity.json` | 2026-12-30 | 4.05 (Mandeep, 30 Dec 2026, 02:57: 'banao'): the second result of every paper trade, at the quantity that was really there (live/fillcheck.py). |
 | `rules/regime.json` | 2026-12-13 | 3.61 market regime by clustering (live/regime.py, gun, own k-means; Mandeep, 13 Dec 2026: 'Okay go', the K-means pick of claude/reels_1213.md). |
 | `rules/replay_lab.json` | 2026-12-14 | 3.69 Replay Lab (lab/replaylab.py; Mandeep, 13 Dec 2026: 'live day replay ho ... |
 | `rules/router.json` | 2026-11-30 | 3.16 Day Router (live/router.py, tested by lab/router_lab.py): Mandeep, 29 Nov 2026: 'ek aisa app jisme smartly engines ... |
