@@ -252,6 +252,7 @@ class LiveEngine:
         except Exception as e:
             self.indication = None
             self.log(f"Market indication off: {e}")
+        self.swing = None                            # 4.07: every share's analysis, swing calls on paper (live/swing.py)
         threading.Thread(target=self._watch_loop, daemon=True, name="live-watch").start()
         threading.Thread(target=self._news_loop, daemon=True, name="live-news").start()
         threading.Thread(target=self.context.run_forever, args=(self._filings_wanted,), daemon=True,
@@ -2052,6 +2053,13 @@ class LiveEngine:
             self.words = words
         except Exception as e:
             self.log(f"F&O names before the start not loaded: {e}")
+
+    def swing_account(self):
+        """4.07: the swing pages' object, made once (its thread is started by the watcher)."""
+        if self.swing is None:
+            from .swing import Swing
+            self.swing = Swing(self)
+        return self.swing
 
     def _nazar_tick(self, now=None):
         """3.43: the Nazar list (live/nazar.py): built after the close for the next session, refreshed before the open,
@@ -4765,6 +4773,11 @@ class LiveEngine:
             except Exception as e:
                 if self._every("nazar_watch_err", 3600, clock_time=False):
                     self.log(f"Nazar list: {e}")
+            try:                                     # 4.07: daily candles, every share's analysis, the 15:18 look (its own thread)
+                self.swing_account().start()
+            except Exception as e:
+                if self._every("swing_err", 3600, clock_time=False):
+                    self.log(f"Swing: {e}")
             try:                                     # 2.42: a safe copy of the databases once a day after the close
                 from . import backup
                 backup.tick(self)

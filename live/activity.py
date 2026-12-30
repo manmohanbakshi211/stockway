@@ -22,10 +22,10 @@ from .clock import IST
 NIGHTLY = "nightly"               # a process kind (not an alert kind: kept out of the alert registry's scan)
 PAGES = {"live": ("Live", "#/live"), "alerts": ("Alerts", "#/alerts"), "paper": ("Paper trades", "#/paper"),
          "market": ("Day read and market", "#/dayread"), "lab": ("Research", "#/lab"), "results": ("Evidence", "#/scorecard"),
-         "system": ("System", "#/system")}
+         "swing": ("Swing", "#/swing"), "system": ("System", "#/system")}
 # 3.67: the menu's new groups (Day read, Evidence, Research) map onto the same categories
 ROUTE_PAGE = {"live": "live", "pro": "live", "chart": "live", "sym": "live", "lens": "live", "scanner": "live",
-              "watchlist": "live", "alerts": "alerts", "paper": "paper",
+              "watchlist": "live", "alerts": "alerts", "paper": "paper", "swing": "swing", "swingfo": "swing",
               "dayread": "market", "grand": "market", "tomorrow": "market", "history": "market", "biggest": "market",
               "drivers": "market", "check": "market",
               "context": "market", "moves": "market", "world": "market", "insiders": "market", "briefs": "market",
@@ -65,6 +65,8 @@ JOBS = {
                    "its pattern; the walk-forward picker", "replay_lab.json"),                       # 3.69
     "tape_cloud": ("lab", "Tick recording: pack and cloud copy", "the day's ticks packed with every line checked, then a "
                    "locked copy in the private Backblaze bucket", "cloud/state.json"),               # 3.96
+    "swing": ("swing", "Daily candles and share analysis", "NSE's daily files, every share's facts and rank, the frozen lists "
+              "(evening); today's facts of the F&O shares (15:18)", "swing/view.json"),              # 4.07
 }
 
 # 3.65 (claude/fit_audit_1213.md item 6): everything added since 3.26 that runs after the close (not a Lab job), on its page

@@ -99,7 +99,7 @@ Stockway is a personal **Indian F&O (index and stock options) alert and PAPER-tr
 | `lab/` (~21K lines) | Research and shared trading maths: the Strategy Lab, exits, costs, the Dhan client, day-type / router models, replay lab, history window. Also imported by `live/`. |
 | `radar/` | Config (`config.py`), secrets (`vault.py`), and the old "Daily radar" (Bank Nifty big-move-day model). The radar is frozen: it waits for enough recorded days. |
 | `webapp/` | FastAPI server (`server.py`, `live_api.py`) and the single-page front end (`static/index.html`, `app.js`, `live.js`, `app.css`; chart library `lightweight-charts`, `plotly`). |
-| `rules/` (~90 JSON files) | **Bullets**: every threshold, setup, account, exit, schedule and dated market fact. Hot-reloaded by mtime in most readers. |
+| `rules/` (~95 JSON files) | **Bullets**: every threshold, setup, account, exit, schedule and dated market fact. Hot-reloaded by mtime in most readers. |
 | `tests/` (~190 files, ~1,340 tests) | Offline tests, including `test_no_clash.py` (shared limits and single owners of each resource). |
 | `tools/` | Maintenance scripts: Lab regression check, secrets check / migration, research helpers, this doc's generator. |
 | `docs/` | This document. |
@@ -127,6 +127,7 @@ Stockway is a personal **Indian F&O (index and stock options) alert and PAPER-tr
 | Dhan main feed | `live/dhanmain.py` `DhanMainFeed` (own **process**, 2 websockets) | Binary Live Market Feed; batches packets every 50 ms; renews its token itself. |
 | Kite backup | `live/kite.py` (optional) | Only with Kite keys and a daily Kite login; cross-check / failover (`rules/feeds.json` `failover`). |
 | Dhan extras | `live/book.py`, `dhanchain.py`, `dhancas.py`, `dhanrecord.py`, `dhanintel.py`, `dhanfeed.py`, `nextexp.py` | Own threads / sockets (chapter 4). |
+| Swing | `live/swing.py` (thread `swing`, started by the watcher) | One look a day at 15:18; the evening files in a second thread (`swing-files`) and a child process (job `swing`), so a download never delays the look. |
 | Background worker | `LiveEngine._bg` / `_bg_worker` | Network calls (option chains etc.) off the analysis loop. |
 | Lab jobs | `lab/proc.py` `proc.run(job, ...)` | Low-priority child processes, one Lab run per data folder (a no-clash check enforces it). |
 
@@ -233,6 +234,7 @@ its time budget (`rules/speed.json`).
 | Closing auction (CAS) | Dhan feed | 15:28-15:45 to `data/cas/` | `live/dhancas.py` |
 | Technical / company info / first quotes for Dhan-only options | Dhan Data APIs | every 15 min / weekly / as needed | `live/dhanrecord.py`, `rules/dhan_extra.json` |
 | Nearest and next expiry side by side (every F&O stock's at-the-money call and put) | Dhan `/marketfeed/quote` | **One call a minute from 10 days before the stocks' monthly expiry**, one test call at 10:00 on other days. Record only, to `data/nextexp/`; the day's comparison is in `data/nextexp.json` | `live/nextexp.py`, `rules/next_expiry.json` |
+| Daily candles of every share with delivery, every index, stock options' closing prices | NSE's own files (`nsearchives.nseindia.com`, no login) | After 18:15, three small files a day; the first time every day since `swing_from` (about 2,500 files, ten minutes). To `data/swing/` by month | `lab/swingdata.py`, `rules/swing.json` |
 | News headlines, market movers | Dhan + other sources | rolling | `live/dhanintel.py`, `live/notify.py` `News`, `live/newsradar.py` |
 | Daily history (daily candles, ~400 days) | Upstox REST | at start, cached per day in `kv` | `_load_daily` |
 | World markets, NSE filings / results calendar, official feeds (RBI, SEBI, ...) | Yahoo, NSE, official sites | rolling | `live/world.py`, `live/context.py`, `live/events.py` |
@@ -516,7 +518,29 @@ and these shared rules (3.56):
 **Gate order in `consider`:** account pick (kind, segment, in-play, first per stock, grade, demotion) → zones → spread
 → risk lots → chart R:R / risk check → against the trend day → `try_open` with the account's own guard.
 
-### 8.3 Known behaviour (measured: the owner's project doc `claude/hold_vs_quick.md`, and 18 Dec 2026)
+### 8.3 Swing: held for days (`live/swing.py`, `lab/swingdata.py`, `rules/swing.json`; 4.07)
+
+Two pages, one set of daily candles. Nothing of it touches the intraday accounts, alerts or models, and its book is a file of its own
+(`data/swing/book.json`), because everything in `live/paper.py` closes on the day it opened.
+
+**Share analysis (`#/swing`, no trades).** `swingdata.run` in the evening: `update` (NSE's files, by month; a file served under a holiday's
+name is recognised by the date inside and left out), `adjust` (splits and bonuses: a jump at the open no share can make in a day, or a step
+the app's own list names), `facts` (one row a share, all known at that close), the setups (`rules/swing.json` `setups`: conditions written
+as [fact, op, fact or number, times], so a new setup needs no code), `score` (a share's place in four facts: delivery trend, delivery share,
+nearness to the 52-week high, 12-month strength), sectors, market. Companies only: funds are not on NSE's company list. The best 20 of each evening
+are frozen in `lists.json` and graded after 5, 10 and 20 sessions against the average share.
+
+**Swing calls (`#/swingfo`, paper).** 15:18, `Swing.decide`: the exits first, then today's candle so far goes to a child process
+(`swingdata.decide`), and `funnel` walks from all F&O shares to at most two buys: score, setup, sessions to the expiry, corporate actions,
+spread and price of a lot, held already, places and money. Every step's count and every "why not" is kept (`days`). Quotes: one Dhan
+`/marketfeed/quote` call with five prices a side (through `lab/dhan.py`), the app's feed when Dhan does not answer. The fill is the average
+through the five prices. Exits (`exit_reason`) are looked at only at that time, because the five years they were tested on had one price a
+day. No price: held on and said. The app was off: the official close stands in for the look (`_fill_marks`); it can raise the best gain, never sell.
+
+**The test.** After 40, 80 and 120 closed trades (`verdict`): money made after charges, and better than calls picked blind on the same
+evenings (`luck`, NSE's official closes, 5% divided by the three looks).
+
+### 8.4 Known behaviour (measured: the owner's project doc `claude/hold_vs_quick.md`, and 18 Dec 2026)
 - Holding with a trail wins **trend** days: 7 trend days, +38R a day vs +8R for quick booking.
 - Quick booking wins **range** days (5 of 8).
 - No account changes its exit during the day, and the day type is known only ~58-65% right by 11:15-12:15.
@@ -767,7 +791,7 @@ decision logs. Older scores are labelled and stay as originally recorded.
 ## 13. The web app
 
 **Front end**
-- Single page: `webapp/static/index.html` with `app.js` (router, radar pages) and `live.js` (every live page). Hash
+- Single page: `webapp/static/index.html` with `app.js` (router, radar pages), `live.js` (every live page) and `swing.js` (swing). Hash
   routes `#/<page>`.
 - Menu groups with tabs (`TABS` in `app.js`):
 
@@ -780,6 +804,7 @@ decision logs. Older scores are labelled and stay as originally recorded.
 | Option chain | `sym` (chain), `lens` (options lens) |
 | Scanner | all symbols |
 | Paper trades | accounts, open / closed trades, calendar |
+| Swing | swing (every share's analysis), swingfo (swing calls on paper); own script `swing.js` |
 | Watchlist | pinned |
 | Day read | dayread, moves, radar pages |
 | Market & news | context, world, insiders, briefs |
@@ -906,7 +931,7 @@ in git and let `Start Radar.command` pull.
 
 **Known gaps**
 - **Moves seen but not ridden.** The alerts see moves, but quick exits and filters keep the paper accounts from riding
-  them. See 8.3.
+  them. See 8.4.
 - **Owner's latest request:** a deep profit study, with a prompt in the project docs `claude/fable_profit_study_prompt.md`.
 
 **Recent releases**
@@ -1077,6 +1102,7 @@ in git and let `Start Radar.command` pull.
 | `live/store.py` | SQLite storage for alerts, paper trades and small cached values. |
 | `live/stream.py` | The chart's live stream (gun, 2.51). Mandeep, 10 Nov 2026: "what if we connect the websocket for charting because we need TBT and price at the same time". |
 | `live/strict.py` | 2.77 Strict track: which alert types beat luck after every real cost (Tanu's pass test, ADR-0005, copied). |
+| `live/swing.py` | 4.07 Swing F&O: calls held for days, from the analysis to the paper trade, once a day at 15:18 (paper only). |
 | `live/ta.py` | Technical indicators on numpy arrays. Pure functions: the same code feeds the chart, live setups and backtests. |
 | `live/tape.py` | Session recording. Sequential compressed market inputs and a separate audit of live decisions. |
 | `live/temperature.py` | Market temperature (3.32): one reading of which side has the heat right now, and how hot the market is. |
@@ -1160,6 +1186,7 @@ in git and let `Start Radar.command` pull.
 | `lab/situation.py` | Market situation picker (gun, 2.73): which live Strategy Lab rule fits today's market. |
 | `lab/stock_hist.py` | 1-minute option history for F&O *stocks* (Upstox Plus expired-instrument API), so the Strategy Lab and the conviction model can learn stock options, not only Nifty and Bank Nifty. |
 | `lab/strategies.py` | Institution-style intraday index option strategies. |
+| `lab/swingdata.py` | 4.07 Swing: daily candles of every NSE share, what each share's chart says, and which shares look best (gun). |
 | `lab/synth.py` | Synthetic history in Dhan's rolling-option format, ONLY for testing the pipeline offline. |
 | `lab/tapepack.py` | 3.96: a finished session recording, packed to about a fifth of its size. |
 | `lab/tapeparts.py` | 3.96: a day recorded in several parts, because the app was started again during the session. |
@@ -1316,6 +1343,7 @@ in git and let `Start Radar.command` pull.
 | `rules/stocks.json` | - | Named stock lists. liquid: order used to rank stocks when volume history is missing; lab_first: the stocks the history downloads take first; banks: bank stocks (a fact for the conviction model). |
 | `rules/strict.json` | - | Strict track (2.77, live/strict.py): the pass test copied from Tanu (ADR-0005). |
 | `rules/strikes.json` | 2026-11-11 | 2.57 strike choice for option-buying rules (Mandeep, 11 Nov 2026: 'go ahead' on choosing strikes by premium; the Lab could only buy at the money). |
+| `rules/swing.json` | 2026-12-31 | 4.07 Swing. Mandeep, 30 Dec 2026, 16:15: 'for equity and cash it will only give the analysis ... |
 | `rules/tape_cloud.json` | 2026-12-23 | 3.96 (Mandeep, 23 Dec 2026: 'mac will record and after market close the test will be run ... |
 | `rules/temperature.json` | - | - |
 | `rules/tf_facts.json` | 2026-11-10 | 2.47: which indicators run on which timeframe for the Lab and live facts (lab/tfacts.py). |
@@ -1330,7 +1358,7 @@ in git and let `Start Radar.command` pull.
 ## Appendix C. Every web route (generated)
 
 <!-- BEGIN generated:routes -->
-203 routes.
+207 routes.
 
 | Method | Path | Handler | Note |
 |---|---|---|---|
@@ -1512,6 +1540,10 @@ in git and let `Start Radar.command` pull.
 | GET | `/api/status` | `server.py:status` | - |
 | GET | `/api/strict` | `live_api.py:strict_view` | 2.77 Strict track: the strict test's latest result (live/strict.py) and the head-to-head since it began: the main account (Explore: every alert it takes), the ... |
 | POST | `/api/strict/run` | `live_api.py:strict_run` | 2.77: run the strict test now (it also runs by itself every evening after the close). |
+| GET | `/api/swing` | `live_api.py:swing_shares` | 4.07: every share's analysis from the daily candles (lab/swingdata.py): no trades. |
+| GET | `/api/swing/account` | `live_api.py:swing_account` | 4.07: the swing paper account (live/swing.py): funnel, trades, rules, test. |
+| GET | `/api/swing/brief` | `live_api.py:swing_brief` | 4.07: for every open page: how many swing calls are held and the last buy or sell. |
+| GET | `/api/swing/share` | `live_api.py:swing_share` | 4.07: one share's daily candles and what the app knows about the company. |
 | GET | `/api/symbols` | `live_api.py:symbols` | Indices and F&O stocks for the symbol pickers (works before the scanner starts). |
 | GET | `/api/system` | `server.py:system_view` | - |
 | POST | `/api/system/check` | `server.py:system_check` | Live checks against each service (one small call each; no AI call, no Telegram message). |

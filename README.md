@@ -160,6 +160,37 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.07 · Swing: every share's analysis on one page, and calls held for days on paper (30 Dec 2026)
+
+Mandeep, 30 Dec 2026, 16:15: "we are now planing for swing trading also ... for equity and cash it will only give the analysis ... ek page par har
+stock ka analysis ... is se kuch trade nahi lena abhi. but swing fno ka system banao aur pura funnel analysis se lekar trade tak", with seven
+transcripts. (4.06 is the "Console look", which waits for his yes in another chat.)
+
+**The transcripts, sorted.** Gun: daily candles of every share, week and month candles, delivery, sectors, a book that holds overnight, one look a
+day. Bullets (`rules/swing.json`): pull-back to the 44 average (Siddharth), month and week RSI strong with a dip on the day (Vishal), strong shares at the 21 average,
+52-week high on 4x volume, the tight base (Harsh), five times the delivery (Chandan), week Heikin Ashi with the 55 band. The seventh (pivot R1 with VWAP on 5 minutes)
+is intraday and was not taken here.
+
+**Tested on NSE's daily files, June 2020 to December 2026** (outside the app; the lock of 11 Dec is open for daily candles only, see CLAUDE.md):
+- No setup alone beat the average share of the same day by more than luck can: -0.2% to +0.2% in 10 sessions, t under 1.5.
+- **A share's place in four facts did:** delivery share rising, delivery share high, near the 52-week high, strong over 12 months. The best 20 of the shares that trade
+  ₹10 crore a day, renewed every 20 sessions: +24.6% a year after 0.3% cost a change; twenty picked blind +9.5%, Nifty 500 +10.5%. Worst fall 26%, 2025 -10%. Among F&O shares only it is
+  worth far less (+10.9% against +6.6%).
+- **Buying options for days:** every call bought blind lost 1 to 5% a trade, every put 3 to 5%, puts on a new low 28%. Neither a learned model nor call spreads were better.
+  The only lead: calls on strong shares after a pull-back, 14 to 24 sessions before the expiry.
+- **The account's own code on five years of official option closes:** 597 trades, 36% won, +₹2,655 a trade, +₹3.15 lakh a year on ₹5 lakh, about ₹1,260 a market day. By year in
+  thousands: -343, +1,436, -140, +285, +346. Calls picked blind on the same days did better in 1 of 100 tries, but about 60 versions were tried first. Without the best 10 trades it lost ₹3.9 lakh; the worst fall was ₹4.96 lakh, the whole account. A lead, not a proof.
+- Found on the way: NSE serves the day before under a holiday's name (77 days since June 2020). Counted twice they made every setup look 0.1 to 0.4% better.
+  The app reads the date inside the file.
+
+**Built:** `lab/swingdata.py` (files, candles, facts, setups as data, score, frozen lists and their grade), `live/swing.py` (funnel, account, exits, luck test), pages `#/swing` and
+`#/swingfo` (`webapp/static/swing.js`). The app's facts and setups equal the research table on six days of five years (every setup, every share).
+
+**The account, "S · Swing calls":** from 31 Dec 2026, paper, once a day at 15:18. At most 2 new and 6 open calls, about 5% of the capital each. Out at -40%, when half of a gain above
+40% is gone, after 15 sessions, or 3 sessions before the expiry. Judged after 40, 80 and 120 closed trades against calls picked blind on the same days. The numbers stay until then.
+
+Nothing of the intraday side changed: no other account, alert, model or replay reads any of it.
+
 ## 4.05 · Every paper trade a second time, at the quantity that was really there (30 Dec 2026)
 
 Mandeep, 30 Dec 2026, 02:57 ("banao"), after ChatGPT's data plan: the paper accounts never look at how many lots stand at a price.

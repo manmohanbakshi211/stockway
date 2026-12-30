@@ -1742,6 +1742,32 @@ async def live_paper_settings(request: Request):
     return {"ok": True, **upd}
 
 
+@router.get("/api/swing")
+def swing_shares():
+    """4.07: every share's analysis from the daily candles (lab/swingdata.py): no trades."""
+    from live import swing
+    return swing.shares_view(engine().data_dir)
+
+
+@router.get("/api/swing/share")
+def swing_share(s: str):
+    """4.07: one share's daily candles and what the app knows about the company."""
+    from live import swing
+    return swing.share_view(engine().data_dir, s.strip().upper())
+
+
+@router.get("/api/swing/brief")
+def swing_brief():
+    """4.07: for every open page: how many swing calls are held and the last buy or sell."""
+    return engine().swing_account().brief()
+
+
+@router.get("/api/swing/account")
+def swing_account():
+    """4.07: the swing paper account (live/swing.py): funnel, trades, rules, test."""
+    return engine().swing_account().account()
+
+
 @router.get("/api/nazar")
 def nazar_view():
     """3.43 Nazar list (live/nazar.py): the supervised list (indices, sectors, stocks with why) and today's movements."""

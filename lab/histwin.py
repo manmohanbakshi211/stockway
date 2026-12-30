@@ -47,6 +47,15 @@ def since() -> dt.date:
         return DEFAULT
 
 
+def swing_since() -> dt.date:
+    """4.07: the first day of NSE's own daily files the swing pages read (rules/history_window.json swing_from). Only daily
+    candles, only lab/swingdata.py: a 200 day average, a 52-week high or a monthly RSI does not exist on recorded days."""
+    try:
+        return dt.date.fromisoformat(str(cfg().get("swing_from"))[:10])
+    except Exception:
+        return since()
+
+
 def since_ts() -> float:
     """since() at 00:00 IST, as epoch seconds."""
     return dt.datetime.combine(since(), dt.time(0, 0), IST).timestamp()

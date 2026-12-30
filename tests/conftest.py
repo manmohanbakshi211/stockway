@@ -5,8 +5,11 @@ A test module that checks the real file sets REAL_BOOKS = True (tests/test_five_
 3.57: the history window (lab/histwin.py) cuts research reads to the recorded days; tests built on older synthetic
 history run with no cut, unless the module sets REAL_WINDOW = True (tests/test_window_357.py, tests/test_no_clash.py)."""
 import copy
+import os
 
 import pytest
+
+os.environ["STOCKWAY_NO_DAILY_FILES"] = "1"     # 4.07: a test's engine never downloads NSE's daily files (live/swing.py)
 
 
 @pytest.fixture(autouse=True)

@@ -1058,3 +1058,20 @@ html:not([data-practice="true"]) :is(.practice-only, [data-paper], #ch-buy, #ch-
 @media (max-width: 480px) { .proof-nums { grid-auto-flow: row; gap: 8px; } }
 /* 4.01 Nazar List: the last session's levels */
 .nz-item .nz-lv { margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* 4.07 Swing */
+.kpi b span { font-size: inherit; color: inherit; } .kpi b span.up { color: var(--up); } .kpi b span.down { color: var(--down); }
+.sw-scroll { max-height: 340px; overflow: auto; }
+.sw-find { min-width: 200px; }
+.sw-wide { min-width: 820px; }
+.sw-table .sw-words { min-width: 300px; max-width: 460px; }
+.sw-funnel { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(8, 1fr); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); }
+.sw-funnel li { padding: 12px 14px; border-left: 1px solid var(--rule-soft); }
+.sw-funnel li:first-child { border-left: 0; }
+.sw-funnel b { display: block; font-size: 22px; font-weight: 700; }
+.sw-funnel span { font-size: 13px; color: var(--muted); }
+.sw-funnel li.nil b { color: var(--muted); }
+.sw-rule { max-width: 78ch; padding-left: 18px; }
+.sw-rule li { margin: 6px 0; }
+@media (max-width: 1000px) { .sw-funnel { grid-template-columns: repeat(4, 1fr); } .sw-funnel li:nth-child(5) { border-left: 0; } .sw-funnel li:nth-child(n+5) { border-top: 1px solid var(--rule-soft); } }
+@media (max-width: 560px) { .sw-funnel { grid-template-columns: repeat(2, 1fr); } .sw-funnel li:nth-child(odd) { border-left: 0; } .sw-funnel li:nth-child(n+3) { border-top: 1px solid var(--rule-soft); } .sw-find { width: 100%; } }

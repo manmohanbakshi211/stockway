@@ -357,6 +357,20 @@ def static_checks(cfg: dict | None = None) -> list:
                       f"{q405['max_age_s']} s old"))
     except Exception as exc:
         out.append(_c("real_quantity", "Paper trades also counted at the real quantity", False, f"could not load: {exc}"))
+    try:                                                   # 4.07: swing: its own candles, its own book, paper only
+        from lab import histwin as _hw407, swingdata as _sd407
+        from . import swing as _sw407
+        c407 = _sd407.cfg()
+        a407, src407 = c407["account"], Path(_sw407.__file__).read_text()
+        ids407 = {x["id"] for x in c407["setups"]}
+        ok407 = set(a407["setups"]) <= ids407 and a407["entry_at"] < a407["buy_until"] <= "15:30" and 0 < a407["exit"]["stop_pct"] < 100 \
+            and a407["sessions_left"][0] > a407["exit"]["sessions_before_expiry"] and "add_trade" not in src407 \
+            and all(w[1] in _sd407.OPS for x in c407["setups"] for w in x["when"])
+        out.append(_c("swing", "Swing: every share's analysis from NSE's daily files, swing calls on paper in their own book (4.07)", ok407,
+                      f"candles from {_hw407.swing_since()}, {len(ids407)} setups; {a407['name']}: {'on' if a407['on'] else 'off'} from {c407['valid_from']}, "
+                      f"one look a day at {a407['entry_at']}, at most {a407['max_open']} calls; no other account, alert or model reads it"))
+    except Exception as exc:
+        out.append(_c("swing", "Swing pages and paper account", False, f"could not load: {exc}"))
     try:                                                   # 4.00: Proof (lab/proof.py)
         import inspect as _in40
         from lab import proc as _pr40, proof as _pf40

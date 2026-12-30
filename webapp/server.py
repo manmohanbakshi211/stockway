@@ -1900,7 +1900,9 @@ ROLES = {
     "stream": ["2.51: open charts get each new price from this app over a websocket (about 0.1 s), instead of asking every "
                "2 seconds", "Reads the app's own prices: no new connection to any broker, no login"],
     "nse": ["Insider trades and company filings, F&O ban list, end-of-day files (free, no login)",
-            "Upcoming results / board meetings (event calendar, every 6 hours): warnings on alerts"],
+            "Upcoming results / board meetings (event calendar, every 6 hours): warnings on alerts",
+            "4.07: one daily candle of every share and index, and the stock options' closing prices, for the Swing pages: three "
+            "small files after 18:15, the first time every day since January 2022 (about ten minutes)"],
 }
 
 
@@ -2034,8 +2036,14 @@ def system_view():
     cal_at = ((getattr(getattr(e, "context", None), "updated", None) or {}).get("events"))
     cal_txt = (f" · results calendar: {len(cal):,} board meetings ({sum(1 for x in cal if x.get('results')):,} results), "
                f"updated {_ago(cal_at)}" if cal else " · results calendar: not loaded yet")
-    svcs.append(_svc("nse", "NSE (free files)", "ok" if ins and time.time() - ins < 2 * 86400 else "warn",
-                     (f"Filings read {_ago(ins)}" if ins else "Not read yet") + cal_txt, updated=_ago(ins)))
+    try:                                                                          # 4.07: the Swing pages' daily files
+        sw = e.swing_account().status()
+        sw_txt = f" · swing candles up to {sw['day'] or 'not read yet'}" + (", reading now" if sw["loading"] else "") + (
+            f" · swing error: {sw['error']}" if sw["error"] else "")
+    except Exception as ex:
+        sw, sw_txt = {"error": True}, f" · swing: {str(ex)[:120]}"
+    svcs.append(_svc("nse", "NSE (free files)", "ok" if ins and time.time() - ins < 2 * 86400 and not sw.get("error") else "warn",
+                     (f"Filings read {_ago(ins)}" if ins else "Not read yet") + cal_txt + sw_txt, updated=_ago(ins)))
     # 2.35 official feeds (event engine)
     evs = getattr(e, "events", None)
     if evs is not None:
@@ -2240,6 +2248,6 @@ def index():
     from fastapi.responses import HTMLResponse as _H
     v = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else str(int(time.time()))
     html = (STATIC / "index.html").read_text()
-    for f in ("app.css", "app.js", "live.js"):
+    for f in ("app.css", "app.js", "live.js", "swing.js"):
         html = html.replace(f'/static/{f}"', f'/static/{f}?v={v}"')
     return _H(html, headers={"Cache-Control": "no-cache"})

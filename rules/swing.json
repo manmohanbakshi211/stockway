@@ -1,0 +1,417 @@
+{
+ "about": "4.07 Swing. Mandeep, 30 Dec 2026, 16:15: 'for equity and cash it will only give the analysis ... is se kuch trade nahi lena abhi. but swing fno ka system banao aur pura funnel analysis se lekar trade tak'. The setups come from the seven transcripts he gave that day. Everything here is a bullet; the guns are lab/swingdata.py (candles, facts, ranking) and live/swing.py (funnel and paper account).",
+ "valid_from": "2026-12-31",
+ "on": true,
+ "options_from": "2026-12-31",
+ "pace_s": 0.2,
+ "evening": "18:15",
+ "min_value_cr": 10,
+ "min_price": 30,
+ "score": {
+  "facts": [
+   "deliv_trend",
+   "deliv20",
+   "near_high",
+   "mom12"
+  ],
+  "best": 20,
+  "words": {
+   "deliv_trend": "delivery share rising against three months ago",
+   "deliv20": "share of the volume taken home",
+   "near_high": "near its 52-week high",
+   "mom12": "strong over the last 12 months"
+  },
+  "record": {
+   "what": "The best 20 of every company's share traded for Rs 10 crore a day, renewed every 20 sessions, June 2021 to December 2026, 0.3% cost on every change",
+   "best_pa": 24.6,
+   "range": "21 to 29",
+   "random_pa": 9.5,
+   "nifty500_pa": 10.5,
+   "worst_fall": -26,
+   "years": {
+    "2022": 5,
+    "2023": 37,
+    "2024": 54,
+    "2025": -10,
+    "2026": 16
+   },
+   "in_fo_only": 10.9,
+   "random_fo": 6.6,
+   "note": "The four facts were chosen on the same five years, so the lists frozen from now on are the real test."
+  }
+ },
+ "record_words": "NSE's daily files, June 2020 to December 2026: what the share did in the next 10 sessions beyond the average share of the same day, bought at the next open, before costs; and what an at-the-money call (for a falling setup: a put) bought at that day's close made in up to 15 sessions with a 40% stop, after costs, December 2021 to December 2026.",
+ "setups": [
+  {
+   "id": "avg44",
+   "name": "Pull-back to the 44 day average",
+   "from": "Siddharth: rising 44 average, price comes back to it, green candle",
+   "side": "up",
+   "when": [
+    [
+     "avg44",
+     ">",
+     "avg44_5"
+    ],
+    [
+     "avg44_5",
+     ">",
+     "avg44_15"
+    ],
+    [
+     "low",
+     "<=",
+     "avg44",
+     1.01
+    ],
+    [
+     "close",
+     ">",
+     "avg44"
+    ],
+    [
+     "close",
+     ">",
+     "open"
+    ]
+   ],
+   "record": {
+    "n": 31276,
+    "extra10": -0.05,
+    "t": -0.0,
+    "option": -2.6
+   }
+  },
+  {
+   "id": "gfs",
+   "name": "Month and week strong, day dipped and turned",
+   "from": "Vishal: RSI above 60 on month and week, the day's RSI falls to 45 and turns up",
+   "side": "up",
+   "when": [
+    [
+     "rsi_month",
+     ">",
+     60
+    ],
+    [
+     "rsi_week",
+     ">",
+     60
+    ],
+    [
+     "rsi_min5",
+     "<=",
+     45
+    ],
+    [
+     "rsi",
+     ">",
+     "rsi_1"
+    ],
+    [
+     "close",
+     ">",
+     "open"
+    ]
+   ],
+   "record": {
+    "n": 9628,
+    "extra10": 0.19,
+    "t": 1.4,
+    "option": 0.1
+   }
+  },
+  {
+   "id": "back21",
+   "name": "Strong share back at its 21 day average",
+   "from": "Harsh: hold strong shares on the 21 average; a dip to it that turns",
+   "side": "up",
+   "when": [
+    [
+     "r60",
+     ">",
+     0.15
+    ],
+    [
+     "close",
+     ">",
+     "avg50"
+    ],
+    [
+     "low",
+     "<=",
+     "ema21",
+     1.005
+    ],
+    [
+     "close",
+     ">",
+     "ema21"
+    ],
+    [
+     "close",
+     ">",
+     "open"
+    ]
+   ],
+   "record": {
+    "n": 25517,
+    "extra10": 0.09,
+    "t": -0.1,
+    "option": -4.6
+   }
+  },
+  {
+   "id": "rsi60",
+   "name": "Week strong, day's RSI crosses 60",
+   "from": "Vishal: momentum starts above 60",
+   "side": "up",
+   "when": [
+    [
+     "rsi_week",
+     ">",
+     60
+    ],
+    [
+     "rsi",
+     ">",
+     60
+    ],
+    [
+     "rsi_1",
+     "<=",
+     60
+    ]
+   ],
+   "record": {
+    "n": 23116,
+    "extra10": 0.22,
+    "t": 1.0,
+    "option": -5.1
+   }
+  },
+  {
+   "id": "high_vol",
+   "name": "New 52-week high on 4x volume",
+   "from": "Chandan and Harsh: break of the high on 4 to 5 times the volume",
+   "side": "up",
+   "when": [
+    [
+     "close",
+     ">",
+     "high250"
+    ],
+    [
+     "vol_x",
+     ">=",
+     4
+    ],
+    [
+     "pos",
+     ">=",
+     0.5
+    ]
+   ],
+   "record": {
+    "n": 3088,
+    "extra10": 0.14,
+    "t": -0.0,
+    "option": -4.5
+   }
+  },
+  {
+   "id": "vcp",
+   "name": "Tight base broken",
+   "from": "Harsh (Minervini's VCP): each pull-back smaller, then a break on volume",
+   "side": "up",
+   "when": [
+    [
+     "width40",
+     ">",
+     "width20"
+    ],
+    [
+     "width20",
+     ">",
+     "width10"
+    ],
+    [
+     "width10",
+     "<",
+     0.09
+    ],
+    [
+     "near_high",
+     ">",
+     0.85
+    ],
+    [
+     "close",
+     ">",
+     "avg50"
+    ],
+    [
+     "avg50",
+     ">",
+     "avg200"
+    ],
+    [
+     "close",
+     ">",
+     "high20"
+    ],
+    [
+     "vol_x",
+     ">=",
+     1.5
+    ]
+   ],
+   "record": {
+    "n": 1078,
+    "extra10": 0.07,
+    "t": -1.0,
+    "option": 5.5
+   }
+  },
+  {
+   "id": "ha55",
+   "name": "Green week, above the 55 band, MACD turns up",
+   "from": "Heikin Ashi week colour, 55 EMA band and MACD cross",
+   "side": "up",
+   "when": [
+    [
+     "ha_week",
+     ">",
+     0
+    ],
+    [
+     "close",
+     ">",
+     "band55"
+    ],
+    [
+     "macd_side",
+     ">",
+     0
+    ],
+    [
+     "macd_side_1",
+     "<=",
+     0
+    ]
+   ],
+   "record": {
+    "n": 16842,
+    "extra10": 0.18,
+    "t": 1.2,
+    "option": -6.7
+   }
+  },
+  {
+   "id": "delivery",
+   "name": "Delivery 5x its usual, closed up",
+   "from": "Chandan: five times the usual delivery",
+   "side": "up",
+   "when": [
+    [
+     "deliv_x",
+     ">=",
+     5
+    ],
+    [
+     "close",
+     ">",
+     "prev_close"
+    ]
+   ],
+   "record": {
+    "n": 5426,
+    "extra10": -0.17,
+    "t": -1.4,
+    "option": -3.2
+   }
+  },
+  {
+   "id": "new_low",
+   "name": "New 52-week low",
+   "from": "the breakout rule turned over",
+   "side": "down",
+   "when": [
+    [
+     "close",
+     "<",
+     "low250"
+    ]
+   ],
+   "record": {
+    "n": 5108,
+    "extra10": -0.24,
+    "t": 0.3,
+    "option": -27.8
+   }
+  }
+ ],
+ "account": {
+  "on": true,
+  "id": "swing",
+  "name": "S · Swing calls",
+  "entry_at": "15:18",
+  "buy_until": "15:28",
+  "mark_every_s": 300,
+  "setups": [
+   "avg44",
+   "gfs",
+   "back21"
+  ],
+  "min_score": 70,
+  "side": "CE",
+  "sessions_left": [
+   14,
+   24
+  ],
+  "nearest_from": 10,
+  "new_a_day": 2,
+  "max_open": 6,
+  "premium_pct": 5,
+  "max_lot_pct": 9,
+  "max_spread_pct": 3,
+  "no_action_days": 35,
+  "exit": {
+   "stop_pct": 40,
+   "trail_from_pct": 40,
+   "trail_keep": 0.5,
+   "max_sessions": 15,
+   "sessions_before_expiry": 3
+  },
+  "test": {
+   "looks": [
+    40,
+    80,
+    120
+   ],
+   "p": 0.05,
+   "until": "2027-12-31"
+  },
+  "record": {
+   "what": "This account's own code, run day by day on NSE's official option closes, December 2021 to December 2026, each year started with ₹5 lakh: real lots, every charge, 1% worse price on each side",
+   "trades": 597,
+   "win": 36,
+   "each": 2655,
+   "a_year": 315078,
+   "worst_fall": -496342,
+   "years": {
+    "2022": -343,
+    "2023": 1436,
+    "2024": -140,
+    "2025": 285,
+    "2026": 346
+   },
+   "without_best_10": -392101,
+   "without_best_20": -1332437,
+   "months_up": 46,
+   "tried": 60,
+   "note": "Nearly all of it was made in 2023: the other four years together made about ₹1.5 lakh. Without its ten best trades it lost. Its worst fall was as large as the whole account. About 60 versions were tried before this one. So it is a lead, not a proof: the paper trades from now on decide."
+  }
+ },
+ "puts": "No puts: bought on a new 52-week low and held for days they lost 28% on average in the same five years; on a bounce in a falling share 4 to 13%."
+}

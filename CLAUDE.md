@@ -10,6 +10,17 @@ that only ... you don't need to code again for same features just take from tanu
   account, comparison). Its research ledger and measured costs are kept in data/archive/tanu_2026-11 on the Mac.
   Never start a second app again: new ideas go into Stockway as bullets, in shadow first.
 
+## 30 Dec 2026: swing trading next to intraday; daily candles are open for it
+Mandeep (16:15): "we are now planing for swing trading also. because only intraday is not matching 15K on 5L per day ... so now we
+have to change the only things that are locked ... for equity and cash it will only give the analysis ... ek page par har stock ka
+analysis ... is se kuch trade nahi lena abhi. but swing fno ka system banao aur pura funnel analysis se lekar trade tak".
+- Intraday stays as it is. Swing (live/swing.py, lab/swingdata.py, rules/swing.json) is its own page, book and test next to it.
+- Cash shares: analysis only, no trade, not even on paper, until he says so. Swing F&O: calls on paper, one look a day.
+- The lock of 11 Dec is open for one thing: NSE's own **daily** files (one candle a day, delivery, indices, option closes), read only by
+  lab/swingdata.py from `swing_from` (rules/history_window.json). Intraday research, the Lab and every other download stay on the
+  recorded days.
+- The numbers in rules/swing.json "account" stay as they are until the test's looks (40, 80, 120 closed trades). A change is a new account.
+
 ## 11 Dec 2026: live recorded days only; the 5-year code is cut; fresh paper accounts
 Mandeep: "jo bhi abhi tak trainings or set-ups hai vo ab saare fresh paper account mein test honge. pichli saare trades
 clear. just jo learnings hain or jo system hai vo same rahega. saari 5year wala code permanently cut karna hai abhi ke
@@ -27,7 +38,7 @@ liye or bas live recorded days, jisme barik se barik information analysis ke liy
 
 - **One exception (Mandeep, 28 Dec 2026, 09:34, "karo"):** NSE's five years of daily candles were used once, outside the app, to
   test the Nazar List's chart score (README 4.02). It is no permission for other research: everything else stays on the
-  recorded days, and the app itself downloads nothing before research_from.
+  recorded days, and the app itself downloads nothing before research_from (30 Dec: except swing's daily files, above).
 
 ## 3 Dec 2026: option buying is the priority; the edge must come from buying
 Mandeep: "bhai ye samajh lo ki humein option buying hi priority par rakhna hai or usi mein edge chahiye. bar bar nahi

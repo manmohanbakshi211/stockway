@@ -23,5 +23,7 @@
   "newsreact.json",
   "candlecast/*",
   "ranker2_upstox.joblib"
- ]
+ ],
+ "swing_from": "2022-01-01",
+ "about_swing": "4.07 (Mandeep, 30 Dec 2026, 16:15: \"we are now planing for swing trading also ... so now we have to change the only things that are locked\"): the swing pages (lab/swingdata.py) read NSE's own daily files from swing_from on: one candle a day for every share, with its delivery, and one for every index. Nothing else may read them: intraday research, the Lab and every other download stay on research_from."
 }
