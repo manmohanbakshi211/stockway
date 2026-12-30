@@ -1573,12 +1573,14 @@ def lab_dhan_test():
 
 @app.post("/api/lab/dhan/renew")
 def lab_dhan_renew():
-    """Renew now (to check that auto-renew works with this token)."""
+    """Renew now (to check that auto-renew works with this token). 4.08: a token of the automatic login cannot be renewed,
+    a new one is made."""
     from lab import dhan_token
     r = dhan_token.maybe_renew(force=True, log=lambda m: None)
     st = dhan_token.status()
-    if r != "renewed":
-        raise HTTPException(400, st.get("error") or "Dhan did not renew the token.")
+    if r not in ("renewed", "auto"):
+        raise HTTPException(400, st.get("error") or (st.get("auto") or {}).get("last_error")
+                            or "No new token: the last login was less than five minutes ago, or automatic login is off.")
     return {"ok": True, "token": st}
 
 
@@ -1965,7 +1967,8 @@ def system_view():
     elif tk.get("dead"):
         st, msg = "warn", "Token expired: automatic login is making a new one"
     elif tk.get("expires"):
-        st, msg = "ok", f"Token valid till {tk['expires']} ({tk.get('hours_left')} h); renews by itself"
+        st, msg = "ok", f"Token valid till {tk['expires']} ({tk.get('hours_left')} h); " + (
+            "a new one is made by itself once a day, after the close" if au.get("on") else "renews by itself")
     else:
         st, msg = ("warn", "No token yet") if not dhan_token.latest() else ("ok", "Token saved")
     dp = getattr(e, "depth", None)

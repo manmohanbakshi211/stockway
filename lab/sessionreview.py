@@ -305,7 +305,8 @@ def run(root, now, deadline, stop, log):
             reports[day] = row
         except Exception as exc:
             errors[day] = str(exc)[:140]
-            log(f"Session review held for {day} ({type(exc).__name__}). Original retained.")
+            why = errors[day] if isinstance(exc, ValueError) else type(exc).__name__      # 4.08: in words, not "ValueError"
+            log(f"Session review left out for {day}: {why[:1].lower() + why[1:]}. The recording is kept.")
     keep = c["keep_sessions"]
     window = days[-(keep+1):]
     summary = dict(window=window, reviewed=sorted(reports), errors=errors, code=key, promotion=False,

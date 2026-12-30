@@ -146,7 +146,7 @@ its time budget (`rules/speed.json`).
 |---|---|---|
 | 05:15 on | GIFT Nifty read for the opening estimate | `live/giftnifty.py`, `opengap.py` |
 | ~06:00 | Upstox's instrument file is refreshed (the app reads it at start) | `live/universe.py` |
-| any time | The Dhan token renews itself about once a day (around 00:30 on 18 Dec 2026; Dhan auto-login / TOTP) | `lab/dhan_token.py`, `lab/dhan_auto.py` |
+| after 15:50 | One new Dhan token a day by the automatic login (PIN + TOTP; 4.08: Dhan does not renew such tokens, so it is not asked). A token made by hand on Dhan Web is renewed in its last three hours | `lab/dhan_token.py`, `lab/dhan_auto.py` |
 | before 09:00 | **Owner logs in with Upstox** in the app (Upstox ends every token at 03:30); without it the scanner does not start | `live/upstox.py` `TokenStore` |
 | 08:45 | Pre-market brief | `live/briefs.py` |
 | 09:00 | Watcher auto-starts the scanner (`live.auto_start`); universe, starting prices, feeds, subscriptions, daily history | `_watch_loop`, `_run` |

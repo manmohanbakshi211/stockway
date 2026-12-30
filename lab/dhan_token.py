@@ -11,6 +11,12 @@ Dhan Web tokens last 24 hours. GET /v2/RenewToken with the current, still-active
 another 24 hours (Dhan docs: Authentication -> Access Token -> Renew Token). An expired token can't be renewed: then
 a new one has to be made on web.dhan.co once, and from there it renews by itself again.
 
+4.08 (Mandeep, 30 Dec 2026, 18:59: "why dhan token creation fails ... what if it may lead to block the account"): a token
+the automatic login made (lab/dhan_auto.py, PIN + TOTP) can NOT be renewed: "Renewal of token not allowed for this token
+type". Until 4.07 the app asked all the same, every 10 minutes for the token's last three hours, was refused every time
+and then logged in again. Now it does not ask: such a token is replaced by one new login a day, after the close, early
+enough to last through the next session. Dhan's refusal of any other token is remembered too and not asked again.
+
 No PIN, no TOTP, no password is stored or used. Only the market-data token the user pasted. Nothing here orders
 anything or reads the trading account.
 """
@@ -204,6 +210,37 @@ def _auto(cid, log, tok=None) -> str | None:
     return "auto" if r == "ok" else None
 
 
+QUIET_FROM = dt.time(15, 50)   # 4.08: after this the day's market work is done: a new token disturbs nothing
+BUSY_FROM = dt.time(9, 0)
+LAST_CALL_S = 900             # 4.08: a token that cannot be renewed and has less than this left is replaced whatever the time
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def _cannot_renew(tok: str, st: dict) -> bool:
+    """Made by the automatic login (PIN + TOTP), or Dhan has already said that this one cannot be renewed."""
+    from . import dhan_auto
+    return bool(tok) and _id(tok) in (dhan_auto.state().get("made"), st.get("no_renew"))
+
+
+def replace_now(exp: float, now: float) -> bool:
+    """4.08: is this the moment for a new login instead of a renewal? In the market only in the token's last minutes. Else when
+    the token ends before the next session's work does and a new one (24 hours) would last through it: one login a day."""
+    from live import session
+    t = dt.datetime.fromtimestamp(now, IST)
+    day, last = t.date(), exp - now < LAST_CALL_S
+    if session.session(day) is not None and BUSY_FROM <= t.time() < QUIET_FROM:
+        return last and exp < dt.datetime.combine(day, QUIET_FROM, IST).timestamp()
+    if last:
+        return True
+    if session.session(day) is None or t.time() >= QUIET_FROM:
+        for _ in range(15):
+            day += dt.timedelta(days=1)
+            if session.session(day) is not None:
+                break
+    end = dt.datetime.combine(day, QUIET_FROM, IST).timestamp()
+    return exp < end <= now + 24 * 3600
+
+
 LOCK = threading.RLock()       # one token change at a time: scheduler, Renew now, TOTP turn-on, Log in with Dhan
 
 
@@ -244,6 +281,8 @@ def _maybe_renew(now: float | None = None, force: bool = False, log=print) -> st
             st.update({"for": _id(tok), "renewed_ts": now})
             _write(st)
             return None
+    if exp > now and _cannot_renew(tok, st):          # 4.08: never asked: Dhan refuses it every time
+        return (_auto(cid, log) or ("failed" if force else None)) if force or replace_now(exp, now) else None
     if not force and exp - now > RENEW_BEFORE_H * 3600:
         return None
     if exp <= now:
@@ -261,6 +300,8 @@ def _maybe_renew(now: float | None = None, force: bool = False, log=print) -> st
         return "expired"
     except Exception as e:
         st.update({"for": _id(tok), "error": str(e)[:200]})
+        if "not allowed for this token type" in str(e).lower():     # 4.08: asked once, not every 10 minutes
+            st["no_renew"] = _id(tok)
         _write(st)
         log(str(e))
         if exp - now < 3600:                          # renew keeps failing and the token is nearly gone

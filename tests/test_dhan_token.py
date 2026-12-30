@@ -223,3 +223,78 @@ def test_an_expired_token_is_never_revived(box, monkeypatch):
     monkeypatch.setattr(T, "_auto", lambda *a, **k: None)
     assert T.maybe_renew(now=now) == "expired" and T.is_dead(tok)
     assert T.plan_active({}) and T.plan_active({"dataPlan": "Active"}) and not T.plan_active({"dataPlan": "Inactive"})
+
+
+# ---------------------------------------------------------------- 4.08: a token of the automatic login cannot be renewed
+NOT_ALLOWED = {"errorCode": "INVALID_REQUEST", "errorMessage": "Renewal of token not allowed for this token type"}
+
+
+def ist(*a):
+    import datetime as dt
+    return dt.datetime(*a, tzinfo=T.IST).timestamp()
+
+
+@pytest.fixture
+def auto(box, monkeypatch):
+    """Automatic login on; every login is counted and its token lasts 24 hours from the test's clock."""
+    from lab import dhan_auto as A
+    A.store("1234", base64.b32encode(b"12345678901234567890").decode())
+    clock, made = {"now": ist(2026, 12, 29, 21, 43)}, []
+    monkeypatch.setattr(A, "_last_try", 0.0)
+    monkeypatch.setattr(A, "MIN_GAP_S", 0)
+    monkeypatch.setattr(T, "REFUSED_FRESH_WAIT_S", 0)        # the state keeps the real clock, this test runs on its own
+
+    def fake_post(url, params=None, timeout=None):
+        made.append(clock["now"])
+        return Resp(200, {"accessToken": jwt(clock["now"] + 86400)})
+    monkeypatch.setattr(A.requests, "post", fake_post)
+    monkeypatch.setattr(T.requests, "get", lambda *a, **k: pytest.fail("Dhan is not asked to renew a token of the automatic login"))
+    box["tok"] = None
+    assert T.maybe_renew(now=clock["now"]) == "auto" and len(made) == 1
+    return clock, made
+
+
+def run(clock, until, step=600):
+    out = []
+    while clock["now"] < until:
+        clock["now"] += step
+        out.append((clock["now"], T.maybe_renew(now=clock["now"])))
+    return [x for x in out if x[1]]
+
+
+def test_a_login_token_is_never_renewed_and_one_login_a_day_after_the_close(auto):
+    import datetime as dt
+    clock, made = auto
+    run(clock, ist(2027, 1, 8, 12, 0))                       # ten days, a check every ten minutes, a weekend in between
+    at = [dt.datetime.fromtimestamp(t, T.IST) for t in made[1:]]
+    from live import session
+    for t in at:                                             # never while the market works
+        assert session.session(t.date()) is None or not T.BUSY_FROM <= t.time() < T.QUIET_FROM, t
+    assert len(at) <= 11 and max(sum(x.date() == t.date() for x in at) for t in at) <= 2
+    assert [t.strftime("%d %H") for t in at[-3:]] == ["05 15", "06 15", "07 15"]
+
+
+def test_a_token_that_ends_in_the_session_is_replaced_before_it(auto):
+    assert T.replace_now(ist(2026, 12, 31, 13, 0), ist(2026, 12, 31, 8, 30))
+    assert not T.replace_now(ist(2026, 12, 31, 13, 0), ist(2026, 12, 31, 11, 0))       # the market works: only in its last minutes
+    assert T.replace_now(ist(2026, 12, 31, 13, 0), ist(2026, 12, 31, 12, 50))
+    assert not T.replace_now(ist(2027, 1, 2, 16, 0), ist(2027, 1, 1, 18, 0))            # Friday evening: a new one would not reach Monday's close
+
+
+def test_a_refusal_for_the_token_type_is_asked_once(box, monkeypatch):
+    now = time.time()
+    box["tok"] = jwt(now + 2 * 3600)
+    asked, said = [], []
+    monkeypatch.setattr(T.requests, "get", lambda *a, **k: asked.append(1) or Resp(400, NOT_ALLOWED))
+    for k in range(6):
+        T.maybe_renew(now=now + 700 * k, log=said.append)
+    assert len(asked) == 1 and len(said) == 1 and "not allowed" in T.status()["error"]
+
+
+def test_a_refused_pin_still_stops_everything(auto, monkeypatch):
+    from lab import dhan_auto as A
+    clock, made = auto
+    calls = []
+    monkeypatch.setattr(A.requests, "post", lambda *a, **k: calls.append(1) or Resp(400, {"errorMessage": "Invalid TOTP"}))
+    run(clock, ist(2027, 1, 1, 12, 0))
+    assert len(calls) == 1 and A.status()["blocked"]

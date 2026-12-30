@@ -1,4 +1,5 @@
 """Start the Bank Nifty Radar app and open it in your browser."""
+import os
 import socket
 import threading
 import time
@@ -7,6 +8,8 @@ import webbrowser
 import uvicorn
 
 HOST, PORT = "127.0.0.1", 8765
+for _k in ("MallocStackLogging", "MallocStackLoggingNoCompact"):     # 4.08: a Mac debugging switch some terminals pass on: every
+    os.environ.pop(_k, None)                                         # Python the app starts printed a line about it, and real errors got lost
 
 
 def _port_in_use() -> bool:

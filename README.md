@@ -160,6 +160,20 @@ app log, the self-check, the code paths that price a fill, the test suite. Nothi
   still has no valid bot token (the old fields held autofill copies).
 - tests/test_qa_376.py; self-checks `qa_376` (wiring) and `quotes` (frozen quotes dropped this session).
 
+## 4.08 · Dhan is no longer asked to renew a token it never renews (30 Dec 2026)
+
+Mandeep, 30 Dec 2026, 18:59, with a picture of the Terminal: "are these errors and why dhan token creation fails ... what if it may lead to block
+the account".
+
+- **Dhan renews only tokens made by hand on Dhan Web.** The app's come from the automatic login (PIN + TOTP). For the token's last three hours it asked for a renewal every
+  10 minutes, was refused each time ("Renewal of token not allowed for this token type"), then logged in again with less than an hour left. No PIN or code goes with those
+  requests, so they were no failed logins; they were useless calls.
+- **Now:** such a token is never sent for renewal. One new login a day, after the close (15:50), early enough to last through the next session. The old way came an hour earlier every
+  day and would have reached market hours in the first week of January. In the market a token is replaced only in its last 15 minutes. "Renew now" makes a new token.
+- Unchanged: a refused PIN or code stops the automatic login at once, and there are never two logins within five minutes.
+- **"Session review held (ValueError)"** now says the reason: the app was restarted that day, so the review of a whole session leaves it out.
+- **"MallocStackLogging: can't turn off ..."** is a line from macOS, not an error; the app no longer passes the switch behind it to the programs it starts.
+
 ## 4.07 · Swing: every share's analysis on one page, and calls held for days on paper (30 Dec 2026)
 
 Mandeep, 30 Dec 2026, 16:15: "we are now planing for swing trading also ... for equity and cash it will only give the analysis ... ek page par har
